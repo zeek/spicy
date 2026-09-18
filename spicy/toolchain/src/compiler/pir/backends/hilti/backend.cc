@@ -1,0 +1,567 @@
+// Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
+
+#include <limits>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include <hilti/ast/builder/builder.h>
+#include <hilti/ast/declarations/module.h>
+#include <hilti/base/util.h>
+
+#include <spicy/compiler/detail/pir/backends/hilti/backend.h>
+
+using ::hilti::util::fmt;
+
+namespace spicy::detail::pir::backend::hilti {
+
+namespace {
+
+::hilti::Meta metaFor(const ir::Package& package, ir::SourceSpanId id) {
+    if ( ! package.sourceManager().isValid(id) )
+        return {};
+    const auto& span = package.sourceManager().span(id);
+    std::string file;
+    if ( package.sourceManager().isValid(span.file) )
+        file = package.sourceManager().file(span.file).diagnostic_path;
+    return ::hilti::Meta(::hilti::Location(file, span.begin_line, span.end_line, span.begin_column, span.end_column));
+}
+
+std::string unitName(ir::TypeDeclId id) { return fmt("Unit_%u", id.index); }
+std::string fieldName(ir::DeclId id) { return fmt("field_%u", id.index); }
+
+struct FunctionNames {
+    std::string function;
+    std::string result;
+    bool root = false;
+};
+
+using NameMap = std::unordered_map<uint32_t, FunctionNames>;
+
+NameMap makeNames(const ir::Package& package) {
+    NameMap names;
+    for ( size_t i = 0; i < package.functions().size(); ++i )
+        names.emplace(static_cast<uint32_t>(i),
+                      FunctionNames{.function = fmt("parse_child_%zu", i), .result = fmt("ParseResultChild_%zu", i)});
+    for ( size_t i = 0; i < package.parserRoots().size(); ++i ) {
+        auto& entry = names.at(package.parserRoots()[i].function.index);
+        entry = FunctionNames{.function = fmt("parse_root_%zu", i), .result = fmt("ParseResult_%zu", i), .root = true};
+    }
+    return names;
+}
+
+::hilti::QualifiedType* unitReferenceType(::hilti::Builder& b, ir::TypeDeclId unit) {
+    return b.qualifiedType(b.typeValueReference(
+                               b.qualifiedType(b.typeName(::hilti::ID(unitName(unit))), ::hilti::Constness::Mutable)),
+                           ::hilti::Constness::Mutable);
+}
+
+::hilti::QualifiedType* targetType(::hilti::Builder& b, const ir::Package& package, ir::TypeId id) {
+    const auto& type = package.type(id);
+    switch ( type.kind ) {
+        case ir::TypeKind::UInt8: return b.qualifiedType(b.typeUnsignedInteger(8), ::hilti::Constness::Mutable);
+        case ir::TypeKind::UInt64: return b.qualifiedType(b.typeUnsignedInteger(64), ::hilti::Constness::Mutable);
+        case ir::TypeKind::Bytes: return b.qualifiedType(b.typeBytes(), ::hilti::Constness::Mutable);
+        case ir::TypeKind::Unit:
+            return b.qualifiedType(b.typeName(::hilti::ID(unitName(type.declaration))), ::hilti::Constness::Mutable);
+        case ir::TypeKind::Vector:
+            return b.qualifiedType(b.typeVector(targetType(b, package, type.type_arguments[0])),
+                                   ::hilti::Constness::Mutable);
+        default: ::hilti::util::cannotBeReached();
+    }
+}
+
+::hilti::Declaration* lowerUnitType(::hilti::Builder& b, const ir::Package& package, ir::TypeDeclId id) {
+    const auto& unit = package.typeDecl(id);
+    ::hilti::Declarations fields;
+    for ( auto field_id : unit.fields ) {
+        const auto& field = package.declaration(field_id);
+        fields.push_back(b.declarationField(::hilti::ID(fieldName(field_id)),
+                                            targetType(b, package, field.type),
+                                            static_cast<::hilti::AttributeSet*>(nullptr),
+                                            metaFor(package, field.span)));
+    }
+    return b.declarationType(::hilti::ID(unitName(id)),
+                             b.qualifiedType(b.typeStruct(fields), ::hilti::Constness::Const),
+                             ::hilti::declaration::Linkage::Public,
+                             metaFor(package, unit.span));
+}
+
+::hilti::Declaration* lowerResultType(::hilti::Builder& b,
+                                      const ir::Package& package,
+                                      ir::FunctionId id,
+                                      const FunctionNames& names) {
+    auto* unit_type = names.root ? unitReferenceType(b, package.function(id).parser_unit) :
+                                   b.qualifiedType(b.typeName(::hilti::ID(unitName(package.function(id).parser_unit))),
+                                                   ::hilti::Constness::Mutable);
+    ::hilti::Declarations fields = {
+        b.declarationField(::hilti::ID("kind"),
+                           b.qualifiedType(b.typeName(::hilti::ID("OutcomeKind")), ::hilti::Constness::Mutable),
+                           static_cast<::hilti::AttributeSet*>(nullptr)),
+        b.declarationField(::hilti::ID("unit"),
+                           b.qualifiedType(b.typeOptional(unit_type), ::hilti::Constness::Mutable),
+                           static_cast<::hilti::AttributeSet*>(nullptr)),
+        b.declarationField(::hilti::ID("cursor"),
+                           b.qualifiedType(b.typeStreamView(), ::hilti::Constness::Mutable),
+                           static_cast<::hilti::AttributeSet*>(nullptr)),
+        b.declarationField(::hilti::ID("gap_offset"),
+                           b.qualifiedType(b.typeUnsignedInteger(64), ::hilti::Constness::Mutable),
+                           static_cast<::hilti::AttributeSet*>(nullptr)),
+        b.declarationField(::hilti::ID("gap_length"),
+                           b.qualifiedType(b.typeUnsignedInteger(64), ::hilti::Constness::Mutable),
+                           static_cast<::hilti::AttributeSet*>(nullptr)),
+    };
+    return b.declarationType(::hilti::ID(names.result),
+                             b.qualifiedType(b.typeStruct(fields), ::hilti::Constness::Const),
+                             ::hilti::declaration::Linkage::Public);
+}
+
+::hilti::Expression* makeResult(::hilti::Builder& b,
+                                ::hilti::Expression* kind,
+                                ::hilti::Expression* unit,
+                                ::hilti::Expression* cursor,
+                                ::hilti::Expression* gap_offset,
+                                ::hilti::Expression* gap_length,
+                                const ::hilti::Meta& meta) {
+    ::hilti::ctor::struct_::Fields fields = {
+        b.ctorStructField(::hilti::ID("kind"), kind),
+        b.ctorStructField(::hilti::ID("unit"), unit ? unit : b.null()),
+        b.ctorStructField(::hilti::ID("cursor"), cursor),
+        b.ctorStructField(::hilti::ID("gap_offset"), gap_offset),
+        b.ctorStructField(::hilti::ID("gap_length"), gap_length),
+    };
+    return b.struct_(fields, meta);
+}
+
+using LocalBuilder = ::hilti::ExtendedBuilderTemplate<::hilti::Builder>;
+
+class FunctionEmitter {
+public:
+    FunctionEmitter(::hilti::Builder& b, const ir::Package& package, const NameMap& names, ir::FunctionId id)
+        : _b(b), _package(package), _names(names), _id(id) {}
+
+    ::hilti::Declaration* emit() {
+        const auto& fn = _package.function(_id);
+        const auto& names = _names.at(_id.index);
+        auto meta = metaFor(_package, fn.span);
+        auto* view_type = _b.qualifiedType(_b.typeStreamView(), ::hilti::Constness::Mutable);
+        auto* data = _b.parameter(::hilti::ID("data"),
+                                  _b.typeValueReference(_b.qualifiedType(_b.typeStream(), ::hilti::Constness::Mutable)),
+                                  ::hilti::parameter::Kind::InOut,
+                                  meta);
+        ::hilti::declaration::Parameters params{data};
+        if ( names.root )
+            params.push_back(_b.parameter(::hilti::ID("initial_cursor"),
+                                          _b.typeOptional(view_type),
+                                          _b.optional(view_type),
+                                          ::hilti::parameter::Kind::In,
+                                          meta));
+        else {
+            params.push_back(
+                _b.parameter(::hilti::ID("initial_cursor"), _b.typeStreamView(), ::hilti::parameter::Kind::In, meta));
+            params.push_back(
+                _b.parameter(::hilti::ID("bound_end"),
+                             _b.typeOptional(_b.qualifiedType(_b.typeUnsignedInteger(64), ::hilti::Constness::Mutable)),
+                             ::hilti::parameter::Kind::In,
+                             meta));
+        }
+
+        auto* body = _b.statementBlock(meta);
+        LocalBuilder fb(_b.context(), body);
+        if ( names.root ) {
+            fb.addLocal(::hilti::ID("cursor"),
+                        view_type,
+                        fb.ternary(fb.id(::hilti::ID("initial_cursor")),
+                                   fb.deref(fb.id(::hilti::ID("initial_cursor"))),
+                                   fb.cast(fb.deref(fb.id(::hilti::ID("data"))), view_type)),
+                        meta);
+            fb.addLocal(::hilti::ID("bound_end"),
+                        fb.qualifiedType(fb.typeOptional(
+                                             fb.qualifiedType(fb.typeUnsignedInteger(64), ::hilti::Constness::Mutable)),
+                                         ::hilti::Constness::Mutable),
+                        fb.optional(fb.qualifiedType(fb.typeUnsignedInteger(64), ::hilti::Constness::Mutable)),
+                        meta);
+            fb.addLocal(::hilti::ID("outer_cursor"), view_type, meta);
+        }
+        else
+            fb.addLocal(::hilti::ID("cursor"), view_type, fb.id(::hilti::ID("initial_cursor")), meta);
+        fb.addLocal(::hilti::ID("filters_"),
+                    fb.strongReference(
+                        fb.qualifiedType(fb.typeName(::hilti::ID("spicy_rt::Filters")), ::hilti::Constness::Mutable)),
+                    meta);
+
+        const auto& region = _package.region(fn.root_region);
+        for ( auto inst_id : _package.block(region.blocks[0]).insts )
+            _lowerInst(fb, inst_id);
+
+        return _b.function(::hilti::ID(names.function),
+                           _b.qualifiedType(_b.typeName(::hilti::ID(names.result)), ::hilti::Constness::Mutable),
+                           params,
+                           body,
+                           ::hilti::type::function::Flavor::Function,
+                           ::hilti::declaration::Linkage::Public,
+                           names.root ? ::hilti::type::function::CallingConvention::Extern :
+                                        ::hilti::type::function::CallingConvention::Standard,
+                           {},
+                           meta);
+    }
+
+private:
+    ::hilti::Expression* _value(LocalBuilder& b, ir::InstId id) { return b.id(::hilti::ID(_values.at(id.index))); }
+
+    ::hilti::Expression* _member(LocalBuilder& b, std::string_view base, std::string_view member) {
+        return b.member(b.id(::hilti::ID(base)), std::string(member));
+    }
+
+    void _return(LocalBuilder& b, std::string_view kind, ::hilti::Expression* unit, const ::hilti::Meta& meta) {
+        b.addReturn(makeResult(b,
+                               b.id(::hilti::ID(fmt("OutcomeKind::%s", kind))),
+                               unit,
+                               b.id(::hilti::ID("cursor")),
+                               b.integer(0U),
+                               b.integer(0U),
+                               meta),
+                    meta);
+    }
+
+    void _checkBound(LocalBuilder& b, uint64_t bytes, const ::hilti::Meta& meta) {
+        auto inside = b.addIf(b.id(::hilti::ID("bound_end")), meta);
+        auto over =
+            inside->addIf(inside->greater(inside->integer(bytes),
+                                          inside->difference(inside->deref(inside->id(::hilti::ID("bound_end"))),
+                                                             inside->memberCall(inside->id(::hilti::ID("cursor")),
+                                                                                "offset",
+                                                                                ::hilti::Expressions{}))),
+                          meta);
+        _return(*over, "ParseError", nullptr, meta);
+    }
+
+    void _wait(LocalBuilder& b, uint64_t bytes, const ::hilti::Meta& meta) {
+        _checkBound(b, bytes, meta);
+        auto* call = b.call(::hilti::ID("spicy_rt::waitForInputOrEod"),
+                            {b.id(::hilti::ID("data")),
+                             b.id(::hilti::ID("cursor")),
+                             b.integer(bytes),
+                             b.id(::hilti::ID("filters_"))},
+                            meta);
+        auto eod = b.addIf(b.not_(call), meta);
+        _return(*eod, "UnexpectedEod", nullptr, meta);
+    }
+
+    void _gapCatch(LocalBuilder& b, ::hilti::Statement* try_body, const ::hilti::Meta& meta) {
+        auto* catch_body = _b.statementBlock(meta);
+        LocalBuilder cb(_b.context(), catch_body);
+        cb.addLocal(::hilti::ID("gap_probe"),
+                    cb.qualifiedType(cb.typeStreamView(), ::hilti::Constness::Mutable),
+                    cb.id(::hilti::ID("cursor")),
+                    meta);
+        auto scan = cb.addWhile(cb.bool_(true), meta);
+        auto* scan_body = _b.statementBlock(meta);
+        LocalBuilder sb(_b.context(), scan_body);
+        sb.addExpression(sb.cast(sb.deref(sb.begin(sb.id(::hilti::ID("gap_probe")))),
+                                 sb.qualifiedType(sb.typeUnsignedInteger(8), ::hilti::Constness::Mutable)));
+        sb.addAssign(sb.id(::hilti::ID("gap_probe")),
+                     sb.memberCall(sb.id(::hilti::ID("gap_probe")), "advance", {sb.integer(1U)}, meta),
+                     meta);
+        auto* scan_catch_body = _b.statementBlock(meta);
+        LocalBuilder scan_catch(_b.context(), scan_catch_body);
+        scan_catch.addBreak(meta);
+        auto* scan_catch_param = _b.parameter(::hilti::ID("e"),
+                                              _b.typeName(::hilti::ID("hilti::MissingData")),
+                                              ::hilti::parameter::Kind::In);
+        auto* scan_clause = _b.statementTryCatch(scan_catch_param, scan_catch_body, meta);
+        scan->block()->_add(scan->context(),
+                            _b.statementTry(scan_body, ::hilti::statement::try_::Catches{scan_clause}, meta));
+        cb.addLocal(::hilti::ID("full_probe"),
+                    cb.memberCall(cb.cast(cb.deref(cb.id(::hilti::ID("data"))),
+                                          cb.qualifiedType(cb.typeStreamView(), ::hilti::Constness::Mutable)),
+                                  "advance",
+                                  {cb.memberCall(cb.id(::hilti::ID("gap_probe")),
+                                                 "offset",
+                                                 ::hilti::Expressions{},
+                                                 meta)},
+                                  meta),
+                    meta);
+        cb.addLocal(::hilti::ID("after_gap"),
+                    cb.memberCall(cb.id(::hilti::ID("full_probe")),
+                                  "advance_to_next_data",
+                                  ::hilti::Expressions{},
+                                  meta),
+                    meta);
+        auto* gap_start = cb.memberCall(cb.id(::hilti::ID("gap_probe")), "offset", ::hilti::Expressions{}, meta);
+        auto* gap_end = cb.memberCall(cb.id(::hilti::ID("after_gap")), "offset", ::hilti::Expressions{}, meta);
+        cb.addReturn(makeResult(cb,
+                                cb.id(::hilti::ID("OutcomeKind::Gap")),
+                                nullptr,
+                                cb.id(::hilti::ID("cursor")),
+                                gap_start,
+                                cb.difference(gap_end,
+                                              cb.memberCall(cb.id(::hilti::ID("gap_probe")),
+                                                            "offset",
+                                                            ::hilti::Expressions{},
+                                                            meta)),
+                                meta),
+                     meta);
+        auto* catch_param = _b.parameter(::hilti::ID("e"),
+                                         _b.typeName(::hilti::ID("hilti::MissingData")),
+                                         ::hilti::parameter::Kind::In);
+        auto* catch_clause = _b.statementTryCatch(catch_param, catch_body, meta);
+        b.block()->_add(b.context(), _b.statementTry(try_body, ::hilti::statement::try_::Catches{catch_clause}, meta));
+    }
+
+    void _lowerRead(LocalBuilder& b, ir::InstId id, bool integer) {
+        const auto& inst = _package.inst(id);
+        auto meta = metaFor(_package, inst.span);
+        uint64_t bytes = integer ? std::get<ir::ReadIntegerPayload>(inst.payload).width / 8 :
+                                   std::get<ir::ReadBytesPayload>(inst.payload).length;
+        _wait(b, bytes, meta);
+        auto value_name = fmt("v_%u", id.index);
+        auto* value_type = integer ? b.qualifiedType(b.typeUnsignedInteger(static_cast<unsigned>(bytes * 8)),
+                                                     ::hilti::Constness::Mutable) :
+                                     b.qualifiedType(b.typeBytes(), ::hilti::Constness::Mutable);
+        b.addLocal(::hilti::ID(value_name), value_type, meta);
+        auto* try_body = _b.statementBlock(meta);
+        LocalBuilder tb(_b.context(), try_body);
+        if ( integer ) {
+            auto* unpacked =
+                tb.deref(tb.unpack(tb.qualifiedType(tb.typeUnsignedInteger(static_cast<unsigned>(bytes * 8)),
+                                                    ::hilti::Constness::Mutable),
+                                   {tb.id(::hilti::ID("cursor")), tb.id(::hilti::ID("hilti::ByteOrder::Network"))},
+                                   meta));
+            tb.addAssign(tb.tuple({tb.id(::hilti::ID(value_name)), tb.id(::hilti::ID("cursor"))}), unpacked, meta);
+        }
+        else {
+            tb.addAssign(tb.id(::hilti::ID(value_name)),
+                         tb.call(::hilti::ID("spicy_rt::extractBytes"),
+                                 {tb.id(::hilti::ID("data")),
+                                  tb.id(::hilti::ID("cursor")),
+                                  tb.integer(bytes),
+                                  tb.bool_(false),
+                                  tb.stringLiteral(""),
+                                  tb.id(::hilti::ID("filters_"))},
+                                 meta),
+                         meta);
+            tb.addAssign(tb.id(::hilti::ID("cursor")),
+                         tb.memberCall(tb.id(::hilti::ID("cursor")), "advance", {tb.integer(bytes)}, meta),
+                         meta);
+        }
+        _gapCatch(b, try_body, meta);
+        _tuples[id.index] = {"cursor", value_name};
+    }
+
+    void _lowerInst(LocalBuilder& b, ir::InstId id) {
+        const auto& inst = _package.inst(id);
+        auto meta = metaFor(_package, inst.span);
+        switch ( inst.opcode ) {
+            case ir::Opcode::Argument:
+            case ir::Opcode::RegionArgument:
+                if ( ! _values.contains(id.index) )
+                    _values[id.index] = "cursor";
+                return;
+            case ir::Opcode::TupleGet: {
+                auto index = std::get<ir::TupleGetPayload>(inst.payload).index;
+                _values[id.index] = _tuples.at(inst.args[0].index).at(index);
+                return;
+            }
+            case ir::Opcode::UnitCreate: {
+                auto name = fmt("v_%u", id.index);
+                auto unit = std::get<ir::UnitPayload>(inst.payload).unit;
+                if ( _names.at(_id.index).root )
+                    b.addLocal(::hilti::ID(name), b.new_(b.typeName(::hilti::ID(unitName(unit))), meta), meta);
+                else
+                    b.addLocal(::hilti::ID(name),
+                               b.qualifiedType(b.typeName(::hilti::ID(unitName(unit))), ::hilti::Constness::Mutable),
+                               meta);
+                _values[id.index] = std::move(name);
+                return;
+            }
+            case ir::Opcode::PublishField: {
+                auto field = std::get<ir::FieldPayload>(inst.payload).field;
+                b.addAssign(b.member(_value(b, inst.args[0]), fieldName(field)), _value(b, inst.args[1]), meta);
+                _values[id.index] = _values.at(inst.args[0].index);
+                return;
+            }
+            case ir::Opcode::ReadInteger: _lowerRead(b, id, true); return;
+            case ir::Opcode::ReadBytes: _lowerRead(b, id, false); return;
+            case ir::Opcode::VectorEmpty: {
+                auto name = fmt("v_%u", id.index);
+                auto* type = targetType(b, _package, inst.result_type);
+                b.addLocal(::hilti::ID(name), type, b.vector(type, {}, meta), meta);
+                _values[id.index] = std::move(name);
+                return;
+            }
+            case ir::Opcode::VectorAppend:
+                b.addExpression(b.memberCall(_value(b, inst.args[0]), "push_back", {_value(b, inst.args[1])}, meta));
+                _values[id.index] = _values.at(inst.args[0].index);
+                return;
+            case ir::Opcode::EnterBound: {
+                auto* length = _value(b, inst.args[1]);
+                auto overflow = b.addIf(b.greater(length,
+                                                  b.difference(b.integer(std::numeric_limits<uint64_t>::max()),
+                                                               b.memberCall(b.id(::hilti::ID("cursor")),
+                                                                            "offset",
+                                                                            ::hilti::Expressions{},
+                                                                            meta))),
+                                        meta);
+                _return(*overflow, "ParseError", nullptr, meta);
+                b.addAssign(b.id(::hilti::ID("outer_cursor")), b.id(::hilti::ID("cursor")), meta);
+                b.addAssign(b.id(::hilti::ID("bound_end")),
+                            b.sum(b.memberCall(b.id(::hilti::ID("cursor")), "offset", ::hilti::Expressions{}, meta),
+                                  _value(b, inst.args[1])),
+                            meta);
+                b.addAssign(b.id(::hilti::ID("cursor")),
+                            b.memberCall(b.id(::hilti::ID("cursor")), "limit", {length}, meta),
+                            meta);
+                _values[id.index] = "cursor";
+                return;
+            }
+            case ir::Opcode::LeaveBound: {
+                auto incomplete =
+                    b.addIf(b.unequal(b.memberCall(b.id(::hilti::ID("cursor")), "offset", ::hilti::Expressions{}, meta),
+                                      b.deref(b.id(::hilti::ID("bound_end")))),
+                            meta);
+                _return(*incomplete, "ParseError", nullptr, meta);
+                b.addAssign(b.id(::hilti::ID("cursor")),
+                            b.memberCall(b.id(::hilti::ID("outer_cursor")),
+                                         "advance",
+                                         {b.difference(b.deref(b.id(::hilti::ID("bound_end"))),
+                                                       b.memberCall(b.id(::hilti::ID("outer_cursor")),
+                                                                    "offset",
+                                                                    ::hilti::Expressions{},
+                                                                    meta))},
+                                         meta),
+                            meta);
+                b.addAssign(b.id(::hilti::ID("bound_end")), b.null(), meta);
+                _values[id.index] = "cursor";
+                return;
+            }
+            case ir::Opcode::ParseSubunit: {
+                const auto child = std::get<ir::FunctionPayload>(inst.payload).function;
+                const auto& child_names = _names.at(child.index);
+                auto name = fmt("v_%u", id.index);
+                b.addLocal(::hilti::ID(name),
+                           b.call(::hilti::ID(child_names.function),
+                                  {b.id(::hilti::ID("data")),
+                                   b.id(::hilti::ID("cursor")),
+                                   b.id(::hilti::ID("bound_end"))},
+                                  meta),
+                           meta);
+                auto failed =
+                    b.addIf(b.unequal(_member(b, name, "kind"), b.id(::hilti::ID("OutcomeKind::Success"))), meta);
+                failed->addReturn(makeResult(*failed,
+                                             _member(*failed, name, "kind"),
+                                             nullptr,
+                                             _member(*failed, name, "cursor"),
+                                             _member(*failed, name, "gap_offset"),
+                                             _member(*failed, name, "gap_length"),
+                                             meta),
+                                  meta);
+                b.addAssign(b.id(::hilti::ID("cursor")), _member(b, name, "cursor"), meta);
+                auto unit_value = fmt("v_%u_unit", id.index);
+                b.addLocal(::hilti::ID(unit_value), b.deref(_member(b, name, "unit")), meta);
+                _tuples[id.index] = {"cursor", unit_value};
+                return;
+            }
+            case ir::Opcode::RepeatToBound: {
+                std::vector<std::string> carried{"cursor"};
+                for ( size_t i = 1; i < inst.args.size(); ++i ) {
+                    auto name = fmt("carry_%u_%zu", id.index, i);
+                    b.addLocal(::hilti::ID(name),
+                               targetType(b, _package, _package.inst(inst.args[i]).result_type),
+                               _value(b, inst.args[i]),
+                               meta);
+                    carried.push_back(std::move(name));
+                }
+                auto loop = b.addWhile(b.bool_(true), meta);
+                auto at_end = loop->addIf(loop->equal(loop->memberCall(loop->id(::hilti::ID("cursor")),
+                                                                       "offset",
+                                                                       ::hilti::Expressions{},
+                                                                       meta),
+                                                      loop->deref(loop->id(::hilti::ID("bound_end")))),
+                                          meta);
+                at_end->addBreak(meta);
+                loop->addLocal(::hilti::ID("old_offset"),
+                               loop->memberCall(loop->id(::hilti::ID("cursor")),
+                                                "offset",
+                                                ::hilti::Expressions{},
+                                                meta),
+                               meta);
+                const auto& body = _package.block(_package.region(inst.regions[0]).blocks[0]);
+                for ( size_t i = 0; i < inst.args.size(); ++i )
+                    _values[body.insts[i].index] = carried[i];
+                for ( auto child_id : body.insts ) {
+                    if ( _package.inst(child_id).opcode != ir::Opcode::Yield )
+                        _lowerInst(*loop, child_id);
+                }
+                const auto& yielded = _package.inst(body.insts.back());
+                // Evaluate all new values before assigning any of them: a yield may read a carried value that an
+                // earlier assignment would already have overwritten.
+                std::vector<std::pair<size_t, std::string>> updates;
+                for ( size_t i = 1; i < carried.size(); ++i ) {
+                    if ( _values.at(yielded.args[i].index) == carried[i] )
+                        continue;
+                    auto name = fmt("next_%u_%zu", id.index, i);
+                    loop->addLocal(::hilti::ID(name),
+                                   targetType(*loop, _package, _package.inst(inst.args[i]).result_type),
+                                   _value(*loop, yielded.args[i]),
+                                   meta);
+                    updates.emplace_back(i, std::move(name));
+                }
+                for ( const auto& [i, name] : updates )
+                    loop->addAssign(loop->id(::hilti::ID(carried[i])), loop->id(::hilti::ID(name)), meta);
+                auto no_progress =
+                    loop->addIf(loop->not_(loop->greater(loop->memberCall(loop->id(::hilti::ID("cursor")),
+                                                                          "offset",
+                                                                          ::hilti::Expressions{},
+                                                                          meta),
+                                                         loop->id(::hilti::ID("old_offset")))),
+                                meta);
+                _return(*no_progress, "ParseError", nullptr, meta);
+                _tuples[id.index] = std::move(carried);
+                return;
+            }
+            case ir::Opcode::Finish: _return(b, "Success", _value(b, inst.args[1]), meta); return;
+            case ir::Opcode::Yield: return;
+            default: ::hilti::util::cannotBeReached();
+        }
+    }
+
+    ::hilti::Builder& _b;
+    const ir::Package& _package;
+    const NameMap& _names;
+    ir::FunctionId _id;
+    std::unordered_map<uint32_t, std::string> _values;
+    std::unordered_map<uint32_t, std::vector<std::string>> _tuples;
+};
+
+} // namespace
+
+LoweringResult lower(::hilti::Builder& builder, const ir::Package& package) {
+    auto unsupported = checkCoverage(package);
+    if ( ! unsupported.empty() )
+        return Unsupported{std::move(unsupported)};
+
+    auto names = makeNames(package);
+    ::hilti::Declarations decls = {builder.import("hilti"), builder.import("spicy_rt")};
+    auto* outcome = builder.typeEnum(::hilti::type::enum_::Labels{
+        builder.typeEnumLabel(::hilti::ID("Success")),
+        builder.typeEnumLabel(::hilti::ID("UnexpectedEod")),
+        builder.typeEnumLabel(::hilti::ID("Gap")),
+        builder.typeEnumLabel(::hilti::ID("ParseError")),
+    });
+    decls.push_back(builder.declarationType(::hilti::ID("OutcomeKind"),
+                                            builder.qualifiedType(outcome, ::hilti::Constness::Const),
+                                            ::hilti::declaration::Linkage::Public));
+    for ( size_t i = 0; i < package.typeDecls().size(); ++i )
+        decls.push_back(lowerUnitType(builder, package, ir::TypeDeclId{static_cast<uint32_t>(i)}));
+    for ( size_t i = 0; i < package.functions().size(); ++i ) {
+        auto id = ir::FunctionId{static_cast<uint32_t>(i)};
+        decls.push_back(lowerResultType(builder, package, id, names.at(id.index)));
+    }
+    for ( size_t i = 0; i < package.functions().size(); ++i )
+        decls.push_back(FunctionEmitter(builder, package, names, ir::FunctionId{static_cast<uint32_t>(i)}).emit());
+    auto uid = ::hilti::declaration::module::UID(::hilti::ID("__spicy_pir_backend"), ".hlt", ".hlt");
+    return builder.declarationModule(uid, {}, decls);
+}
+
+} // namespace spicy::detail::pir::backend::hilti

@@ -1,5 +1,7 @@
 // Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
 
+#include <algorithm>
+#include <unordered_map>
 #include <unordered_set>
 #include <variant>
 
@@ -11,9 +13,75 @@ namespace spicy::detail::pir::ir {
 
 namespace {
 
+// The affine discipline of an actual instantiated type: a `Tuple` inherits affine discipline from
+// any element that itself has it (e.g. `tuple<parser.state, uint8>`), recursively.
+ValueDiscipline typeDiscipline(const Package& package, TypeId id, std::unordered_set<uint32_t>& visiting) {
+    if ( ! package.isValid(id) )
+        return ValueDiscipline::Copyable;
+
+    if ( ! visiting.insert(id.index).second )
+        return ValueDiscipline::Copyable;
+
+    const auto& type = package.type(id);
+    if ( typeKindDiscipline(type.kind) == ValueDiscipline::Affine )
+        return ValueDiscipline::Affine;
+
+    if ( type.kind == TypeKind::Tuple )
+        for ( auto element : type.type_arguments )
+            if ( typeDiscipline(package, element, visiting) == ValueDiscipline::Affine )
+                return ValueDiscipline::Affine;
+
+    visiting.erase(id.index);
+    return ValueDiscipline::Copyable;
+}
+
+ValueDiscipline typeDiscipline(const Package& package, TypeId id) {
+    std::unordered_set<uint32_t> visiting;
+    return typeDiscipline(package, id, visiting);
+}
+
 class Verifier {
 public:
     Verifier(const Package& package, std::vector<Diagnostic>& diags) : _package(package), _emitter(package, diags) {}
+
+    void verifyType(TypeId id, const Type& type) {
+        if ( type.kind == TypeKind::Unit ) {
+            if ( ! _package.isValid(type.declaration) )
+                _emitter.emit(diag::TypeMissingDeclaration, id);
+        }
+        else if ( type.declaration.isSet() )
+            _emitter.emit(diag::TypeUnexpectedDeclaration, id);
+
+        if ( type.kind == TypeKind::Tuple || type.kind == TypeKind::Vector ) {
+            if ( type.kind == TypeKind::Vector && type.type_arguments.size() != 1 )
+                _emitter.emit(diag::TypeUnexpectedTypeArguments, id);
+            for ( size_t a = 0; a < type.type_arguments.size(); ++a )
+                if ( ! _package.isValid(type.type_arguments[a]) )
+                    _emitter.emit(diag::TypeInvalidTypeArgument, id, a);
+        }
+        else if ( ! type.type_arguments.empty() )
+            _emitter.emit(diag::TypeUnexpectedTypeArguments, id);
+    }
+
+    void verifyTypeDecl(TypeDeclId id, const TypeDecl& decl) {
+        _verifySpan(decl.span, id);
+
+        for ( auto field_id : decl.fields ) {
+            if ( ! _package.isValid(field_id) ) {
+                _emitter.emit(diag::InvalidFieldDeclarationId, id);
+                continue;
+            }
+
+            const auto& field = _package.declaration(field_id);
+            if ( field.owner != id )
+                _emitter.emit(diag::FieldOwnerMismatch, field_id);
+
+            _verifySpan(field.span, field_id);
+
+            if ( ! _package.isValid(field.type) )
+                _emitter.emit(diag::InvalidFieldType, field_id);
+        }
+    }
 
     void verifyFunction(FunctionId id, const Function& fn) {
         _verifySpan(fn.span, id);
@@ -21,12 +89,24 @@ public:
         if ( ! _package.isValid(fn.result_type) )
             _emitter.emit(diag::InvalidFunctionResultType, id);
 
+        _verifyFunctionKind(id, fn);
+
         if ( ! _package.isValid(fn.root_region) ) {
             _emitter.emit(diag::InvalidRootRegion, id);
             return;
         }
 
-        const auto& region = _package.region(fn.root_region);
+        _verifyRegion(id, fn.root_region, fn, {});
+    }
+
+    void _verifyRegion(FunctionId id, RegionId region_id, const Function& fn, InstId owner) {
+        if ( ! _active_regions.insert(region_id.index).second ) {
+            _emitter.emit(diag::InvalidStructuredRegion, owner.isSet() ? owner : InstId{});
+            return;
+        }
+        if ( ! _owned_regions.insert(region_id.index).second )
+            _emitter.emit(diag::InvalidStructuredRegion, owner.isSet() ? owner : InstId{});
+        const auto& region = _package.region(region_id);
         if ( region.blocks.size() != 1 )
             _emitter.emit(diag::RegionBlockCountMismatch, id, region.blocks.size());
 
@@ -36,11 +116,87 @@ public:
                 continue;
             }
 
-            _verifyBlock(id, block_id, fn.result_type);
+            _verifyBlock(id, block_id, fn, owner);
+        }
+        _active_regions.erase(region_id.index);
+    }
+
+    // Catches orphaned or double-listed decls, in case verifyTypeDecl() misses it
+    void verifyDeclarationMembership() {
+        std::unordered_map<uint32_t, uint32_t> membership_count;
+        for ( size_t i = 0; i < _package.typeDecls().size(); ++i ) {
+            auto id = TypeDeclId{static_cast<uint32_t>(i)};
+            for ( auto field_id : _package.typeDecl(id).fields )
+                if ( _package.isValid(field_id) )
+                    ++membership_count[field_id.index];
+        }
+
+        for ( size_t i = 0; i < _package.declarations().size(); ++i ) {
+            auto id = DeclId{static_cast<uint32_t>(i)};
+            const auto& decl = _package.declaration(id);
+
+            if ( ! _package.isValid(decl.owner) ) {
+                _emitter.emit(diag::DeclarationInvalidOwner, id);
+                continue;
+            }
+
+            auto it = membership_count.find(id.index);
+            auto count = it != membership_count.end() ? it->second : 0;
+
+            if ( count == 0 )
+                _emitter.emit(diag::DeclarationNotInOwnerMembership, id);
+            else if ( count > 1 )
+                _emitter.emit(diag::DeclarationDuplicateOwnerMembership, id);
         }
     }
 
+    void verifyParserRoot(const ParserRoot& root) {
+        if ( ! _package.isValid(root.unit) ) {
+            _emitter.emit(diag::InvalidParserRootUnit, noSite());
+            return;
+        }
+
+        if ( ! _package.isValid(root.function) ) {
+            _emitter.emit(diag::InvalidParserRootFunction, root.unit);
+            return;
+        }
+
+        const auto& fn = _package.function(root.function);
+        if ( fn.kind != FunctionKind::Parser ) {
+            _emitter.emit(diag::ParserRootFunctionKindMismatch, root.function);
+            return;
+        }
+
+        if ( fn.parser_unit != root.unit )
+            _emitter.emit(diag::ParserRootUnitMismatch, root.function);
+    }
+
 private:
+    // Function kind/signature/parser-unit consistency.
+    void _verifyFunctionKind(FunctionId id, const Function& fn) {
+        if ( fn.kind == FunctionKind::Normal ) {
+            if ( fn.parser_unit.isSet() )
+                _emitter.emit(diag::NormalFunctionWithParserUnit, id);
+            return;
+        }
+
+        if ( ! _package.isValid(fn.parser_unit) ) {
+            _emitter.emit(diag::ParserFunctionMissingParserUnit, id);
+            return;
+        }
+
+        if ( fn.parameters.size() != 1 )
+            _emitter.emit(diag::ParserFunctionParameterCountMismatch, id, fn.parameters.size());
+        else if ( ! _package.isValid(fn.parameters[0]) ||
+                  _package.type(fn.parameters[0]).kind != TypeKind::ParserState )
+            _emitter.emit(diag::ParserFunctionParameterTypeMismatch, id);
+
+        if ( _package.isValid(fn.result_type) ) {
+            const auto& result = _package.type(fn.result_type);
+            if ( result.kind != TypeKind::Unit || result.declaration != fn.parser_unit )
+                _emitter.emit(diag::ParserFunctionResultTypeMismatch, id);
+        }
+    }
     bool _satisfies(const TypeConstraint& constraint, TypeId type_id, TypeId function_result_type) const {
         switch ( constraint.kind ) {
             case TypeConstraintKind::Any: return true;
@@ -76,7 +232,7 @@ private:
             _emitter.emit(diag::MalformedSourceSpanRange, site, "line");
     }
 
-    void _verifyBlock(FunctionId function_id, BlockId block_id, TypeId function_result_type) {
+    void _verifyBlock(FunctionId function_id, BlockId block_id, const Function& fn, InstId owner) {
         const auto& block = _package.block(block_id);
         if ( block.insts.empty() ) {
             _emitter.emit(diag::EmptyBlock, block_id);
@@ -84,6 +240,8 @@ private:
         }
 
         std::unordered_set<uint32_t> defined;
+        std::unordered_set<uint32_t> bounded_states;
+        std::unordered_set<uint32_t> bounded_tuples;
 
         for ( size_t i = 0; i < block.insts.size(); ++i ) {
             auto inst_id = block.insts[i];
@@ -92,8 +250,275 @@ private:
                 continue;
             }
 
-            _verifyInst(function_id, inst_id, block_id, i == block.insts.size() - 1, defined, function_result_type);
+            _verifyInst(function_id, inst_id, block_id, i == block.insts.size() - 1, defined, fn.result_type);
             defined.insert(inst_id.index);
+
+            const auto& inst = _package.inst(inst_id);
+            if ( inst.opcode == Opcode::RegionArgument && owner.isSet() &&
+                 std::get_if<ArgumentPayload>(&inst.payload) && std::get<ArgumentPayload>(inst.payload).index == 0 )
+                bounded_states.insert(inst_id.index);
+            else if ( inst.opcode == Opcode::EnterBound )
+                bounded_states.insert(inst_id.index);
+            else if ( inst.opcode == Opcode::ReadInteger || inst.opcode == Opcode::ReadBytes ||
+                      inst.opcode == Opcode::ParseSubunit ) {
+                if ( ! inst.args.empty() && bounded_states.contains(inst.args[0].index) )
+                    bounded_tuples.insert(inst_id.index);
+            }
+            else if ( inst.opcode == Opcode::TupleGet && ! inst.args.empty() &&
+                      std::get_if<TupleGetPayload>(&inst.payload) &&
+                      std::get<TupleGetPayload>(inst.payload).index == 0 &&
+                      bounded_tuples.contains(inst.args[0].index) )
+                bounded_states.insert(inst_id.index);
+            if ( inst.opcode == Opcode::LeaveBound &&
+                 (inst.args.empty() || ! bounded_states.contains(inst.args[0].index)) )
+                _emitter.emit(diag::InvalidParserOperation, inst_id);
+            if ( inst.opcode == Opcode::RepeatToBound ) {
+                if ( inst.args.empty() || ! bounded_states.contains(inst.args[0].index) )
+                    _emitter.emit(diag::RepeatRequiresBound, inst_id);
+                else
+                    bounded_tuples.insert(inst_id.index);
+                if ( inst.regions.size() != 1 || ! _package.isValid(inst.regions[0]) )
+                    _emitter.emit(diag::InvalidStructuredRegion, inst_id);
+                else
+                    _verifyRegion(function_id, inst.regions[0], fn, inst_id);
+            }
+            else if ( ! inst.regions.empty() )
+                _emitter.emit(diag::InvalidStructuredRegion, inst_id);
+        }
+
+        if ( owner.isSet() )
+            _verifyRegionSignature(block_id, owner, bounded_states);
+        else {
+            _verifyArgumentPrefix(function_id, block_id, fn);
+            for ( auto inst_id : block.insts ) {
+                if ( ! _package.isValid(inst_id) )
+                    continue;
+                const auto& inst = _package.inst(inst_id);
+                if ( inst.opcode == Opcode::RegionArgument )
+                    _emitter.emit(diag::InvalidRegionArgument, inst_id);
+                else if ( inst.opcode == Opcode::Yield )
+                    _emitter.emit(diag::InvalidYield, inst_id);
+            }
+        }
+        _verifyParserStateAffinity(function_id, block_id);
+        if ( ! owner.isSet() )
+            _verifyUnitStateAffinity(function_id, block_id, fn);
+    }
+
+    void _verifyRegionSignature(BlockId block_id, InstId owner_id, const std::unordered_set<uint32_t>& bounded_states) {
+        const auto& owner = _package.inst(owner_id);
+        const auto& block = _package.block(block_id);
+        if ( block.insts.size() < owner.args.size() + 1 ) {
+            _emitter.emit(diag::InvalidStructuredRegion, owner_id);
+            return;
+        }
+
+        for ( size_t i = 0; i < owner.args.size(); ++i ) {
+            auto id = block.insts[i];
+            if ( ! _package.isValid(id) || ! _package.isValid(owner.args[i]) )
+                continue;
+            const auto& arg = _package.inst(id);
+            const auto* payload = std::get_if<ArgumentPayload>(&arg.payload);
+            if ( arg.opcode != Opcode::RegionArgument || ! payload || payload->index != i ||
+                 arg.result_type != _package.inst(owner.args[i]).result_type )
+                _emitter.emit(diag::InvalidRegionArgument, id);
+        }
+
+        for ( size_t i = owner.args.size(); i < block.insts.size(); ++i ) {
+            auto id = block.insts[i];
+            if ( _package.isValid(id) && _package.inst(id).opcode == Opcode::RegionArgument )
+                _emitter.emit(diag::InvalidRegionArgument, id);
+        }
+
+        auto terminator = block.insts.back();
+        if ( ! _package.isValid(terminator) )
+            return;
+        const auto& yielded = _package.inst(terminator);
+        if ( yielded.opcode != Opcode::Yield || yielded.args.size() != owner.args.size() ) {
+            _emitter.emit(diag::InvalidYield, terminator);
+            return;
+        }
+        for ( size_t i = 0; i < yielded.args.size(); ++i )
+            if ( _package.isValid(yielded.args[i]) && _package.isValid(owner.args[i]) &&
+                 _package.inst(yielded.args[i]).result_type != _package.inst(owner.args[i]).result_type )
+                _emitter.emit(diag::InvalidYield, terminator);
+
+        // The owner's result is treated as bounded, so the body must yield a state that still carries the bound.
+        if ( ! yielded.args.empty() && _package.isValid(yielded.args[0]) &&
+             ! bounded_states.contains(yielded.args[0].index) )
+            _emitter.emit(diag::InvalidYield, terminator);
+    }
+
+    // Every `core.argument` in the entry block appears before any non-argument
+    // instruction, indices are 0..N-1 with no gaps or duplicates, and N matches the function's
+    // parameter count.
+    void _verifyArgumentPrefix(FunctionId function_id, BlockId block_id, const Function& fn) {
+        const auto& block = _package.block(block_id);
+
+        std::unordered_set<uint32_t> seen_indices;
+        bool prefix_ended = false;
+
+        for ( auto inst_id : block.insts ) {
+            if ( ! _package.isValid(inst_id) )
+                continue;
+
+            const auto& inst = _package.inst(inst_id);
+            if ( inst.opcode != Opcode::Argument ) {
+                prefix_ended = true;
+                continue;
+            }
+
+            if ( prefix_ended ) {
+                _emitter.emit(diag::ArgumentNotLeading, inst_id);
+                continue;
+            }
+
+            const auto* payload = std::get_if<ArgumentPayload>(&inst.payload);
+            if ( ! payload )
+                continue; // reported generically as a payload-shape mismatch already
+
+            if ( payload->index >= fn.parameters.size() ) {
+                _emitter.emit(diag::ArgumentIndexOutOfRange, inst_id, payload->index, fn.parameters.size());
+                continue;
+            }
+
+            if ( ! seen_indices.insert(payload->index).second )
+                _emitter.emit(diag::ArgumentIndexDuplicate, inst_id, payload->index);
+        }
+
+        for ( size_t i = 0; i < fn.parameters.size(); ++i )
+            if ( ! seen_indices.contains(static_cast<uint32_t>(i)) )
+                _emitter.emit(diag::ArgumentIndexMissing, function_id, i);
+    }
+
+    // Parser-state affinity. This only applies to the parser state, or tuples
+    // which use said parser state. Primarily ensures each `parser.state` value only reaches one `OperandRole::Consume`.
+    void _verifyParserStateAffinity(FunctionId /* function_id */, BlockId block_id) {
+        const auto& block = _package.block(block_id);
+
+        std::unordered_map<uint32_t, InstId> consumed_by;
+        std::unordered_map<uint64_t, InstId> projected_by;
+
+        // Kinda weird, just makes a unique key for tuple instruction + its index
+        // so we can check if this tuple instruction gets consumed multiple
+        // times from just a "key.""
+        auto slot_key = [](InstId tuple_inst, uint32_t index) -> uint64_t {
+            return (static_cast<uint64_t>(tuple_inst.index) << 32) | index;
+        };
+
+        for ( auto inst_id : block.insts ) {
+            if ( ! _package.isValid(inst_id) )
+                continue;
+
+            const auto& inst = _package.inst(inst_id);
+
+            // Ensure affine elements only projected by core.tuple_get at
+            // most once.
+            if ( inst.opcode == Opcode::TupleGet ) {
+                const auto* payload = std::get_if<TupleGetPayload>(&inst.payload);
+                if ( ! payload || inst.args.empty() || ! _package.isValid(inst.args[0]) )
+                    continue;
+
+                if ( typeDiscipline(_package, inst.result_type) != ValueDiscipline::Affine )
+                    continue;
+
+                auto [it, inserted] = projected_by.try_emplace(slot_key(inst.args[0], payload->index), inst_id);
+                if ( ! inserted )
+                    _emitter.emit(diag::ParserStateReused, inst_id);
+                continue;
+            }
+
+            const auto* schema = schemaFor(inst.opcode);
+            if ( ! schema )
+                continue;
+
+            for ( size_t a = 0; a < inst.args.size() && ! schema->operand_roles.empty(); ++a ) {
+                if ( schema->operand_roles[std::min(a, schema->operand_roles.size() - 1)] != OperandRole::Consume )
+                    continue;
+
+                auto arg = inst.args[a];
+                if ( ! _package.isValid(arg) )
+                    continue;
+
+                auto result_type = _package.inst(arg).result_type;
+                if ( typeDiscipline(_package, result_type) != ValueDiscipline::Affine )
+                    continue;
+
+                auto [it, inserted] = consumed_by.try_emplace(arg.index, inst_id);
+                if ( ! inserted )
+                    _emitter.emit(diag::ParserStateReused, inst_id);
+            }
+        }
+    }
+
+    // Tracks each unit value's publication chain from `unit.create` through
+    // `unit.publish_field` to `parser.finish`, as a direct per-function scan. Straight-line
+    // affinity checking is sufficient here; a general dataflow framework is deferred.
+    void _verifyUnitStateAffinity(FunctionId /* function_id */, BlockId block_id, const Function& fn) {
+        const auto& block = _package.block(block_id);
+
+        // Maps a unit.create's InstId to the current head of its publication chain, and the set
+        // of field DeclIds published so far along that chain.
+        struct Chain {
+            InstId head;
+            std::unordered_set<uint32_t> published;
+        };
+        std::vector<Chain> chains;
+
+        auto find_chain = [&](InstId value) -> Chain* {
+            for ( auto& chain : chains )
+                if ( chain.head == value )
+                    return &chain;
+            return nullptr;
+        };
+
+        for ( auto inst_id : block.insts ) {
+            if ( ! _package.isValid(inst_id) )
+                continue;
+
+            const auto& inst = _package.inst(inst_id);
+
+            if ( inst.opcode == Opcode::UnitCreate ) {
+                chains.push_back(Chain{.head = inst_id, .published = {}});
+                continue;
+            }
+
+            if ( inst.opcode == Opcode::PublishField ) {
+                if ( inst.args.empty() || ! _package.isValid(inst.args[0]) )
+                    continue;
+
+                auto* chain = find_chain(inst.args[0]);
+                if ( ! chain ) {
+                    _emitter.emit(diag::UnitStateStaleOrUnknownOperand, inst_id);
+                    continue;
+                }
+
+                const auto* payload = std::get_if<FieldPayload>(&inst.payload);
+                if ( payload && _package.isValid(payload->field) ) {
+                    if ( ! chain->published.insert(payload->field.index).second )
+                        _emitter.emit(diag::DuplicateFieldPublication, inst_id);
+                }
+
+                chain->head = inst_id;
+                continue;
+            }
+
+            if ( inst.opcode == Opcode::Finish ) {
+                if ( inst.args.size() < 2 || ! _package.isValid(inst.args[1]) )
+                    continue;
+
+                auto* chain = find_chain(inst.args[1]);
+                if ( ! chain ) {
+                    _emitter.emit(diag::UnitStateStaleOrUnknownOperand, inst_id);
+                    continue;
+                }
+
+                if ( _package.isValid(fn.parser_unit) ) {
+                    for ( auto field_id : _package.typeDecl(fn.parser_unit).fields )
+                        if ( ! chain->published.contains(field_id.index) )
+                            _emitter.emit(diag::MissingFieldPublication, inst_id);
+                }
+            }
         }
     }
 
@@ -110,7 +535,7 @@ private:
         if ( inst.parent != block_id )
             _emitter.emit(diag::CachedParentMismatch, inst_id, inst.parent.index, block_id.index);
 
-        auto schema = lookupSchema(inst.opcode);
+        const auto* schema = schemaFor(inst.opcode);
         if ( ! schema ) {
             _emitter.emit(diag::UnrecognizedOpcode, inst_id);
             return;
@@ -122,32 +547,222 @@ private:
         if ( ! schema->is_terminator && is_last_in_block )
             _emitter.emit(diag::MissingTerminator, block_id);
 
-        if ( inst.args.size() != schema->operand_count )
-            _emitter.emit(diag::OperandCountMismatch, inst_id, schema->operand_count, inst.args.size());
+        if ( schema->variadic ? inst.args.size() < schema->operandCount() : inst.args.size() != schema->operandCount() )
+            _emitter.emit(diag::OperandCountMismatch, inst_id, schema->operandCount(), inst.args.size());
 
-        bool payload_is_int = std::holds_alternative<int64_t>(inst.payload);
-        switch ( schema->payload_kind ) {
-            case PayloadKind::None:
-                if ( payload_is_int )
-                    _emitter.emit(diag::UnexpectedPayload, inst_id);
-                break;
-            case PayloadKind::Int64Literal:
-                if ( ! payload_is_int )
-                    _emitter.emit(diag::MissingPayload, inst_id);
-                break;
+        if ( ! payloadMatchesKind(inst.payload, schema->payload_kind) ) {
+            if ( schema->payload_kind == PayloadKind::None )
+                _emitter.emit(diag::UnexpectedPayload, inst_id);
+            else
+                _emitter.emit(diag::MissingPayload, inst_id);
         }
 
-        for ( size_t a = 0; a < inst.args.size(); ++a )
+        for ( size_t a = 0; a < inst.args.size(); ++a ) {
+            if ( schema->operand_types.empty() )
+                break;
             _verifyOperand(function_id,
                            inst_id,
                            block_id,
-                           schema->operand_type,
+                           schema->operand_types[std::min(a, schema->operand_types.size() - 1)],
                            a,
                            inst.args[a],
                            defined,
                            function_result_type);
+        }
 
         _verifyResultType(inst_id, inst, *schema);
+        _verifyOpcodeSpecific(function_id, inst_id, inst);
+    }
+
+    // Result/operand construction that depends on payload content or on
+    // the operand's actual structural type, which a static `TypeConstraint` cannot express.
+    void _verifyOpcodeSpecific(FunctionId function_id, InstId inst_id, const Inst& inst) {
+        switch ( inst.opcode ) {
+            case Opcode::Finish: {
+                if ( _package.isValid(function_id) && _package.function(function_id).kind != FunctionKind::Parser )
+                    _emitter.emit(diag::FinishInNormalFunction, inst_id);
+                return;
+            }
+
+            case Opcode::Argument: {
+                const auto* payload = std::get_if<ArgumentPayload>(&inst.payload);
+                if ( ! payload || ! _package.isValid(function_id) )
+                    return;
+
+                const auto& fn = _package.function(function_id);
+                if ( payload->index < fn.parameters.size() && inst.result_type != fn.parameters[payload->index] )
+                    _emitter.emit(diag::ArgumentResultTypeMismatch, inst_id);
+                return;
+            }
+
+            case Opcode::TupleGet: {
+                const auto* payload = std::get_if<TupleGetPayload>(&inst.payload);
+                if ( ! payload || inst.args.empty() || ! _package.isValid(inst.args[0]) )
+                    return;
+
+                const auto& operand_inst = _package.inst(inst.args[0]);
+                if ( ! _package.isValid(operand_inst.result_type) )
+                    return;
+
+                const auto& operand_type = _package.type(operand_inst.result_type);
+                if ( operand_type.kind != TypeKind::Tuple ) {
+                    _emitter.emit(diag::TupleGetOperandNotTuple, inst_id);
+                    return;
+                }
+
+                if ( payload->index >= operand_type.type_arguments.size() ) {
+                    _emitter.emit(diag::TupleGetIndexOutOfRange,
+                                  inst_id,
+                                  payload->index,
+                                  operand_type.type_arguments.size());
+                    return;
+                }
+
+                if ( inst.result_type != operand_type.type_arguments[payload->index] )
+                    _emitter.emit(diag::TupleGetResultTypeMismatch, inst_id);
+                return;
+            }
+
+            case Opcode::UnitCreate: {
+                const auto* payload = std::get_if<UnitPayload>(&inst.payload);
+                if ( ! payload )
+                    return;
+
+                if ( ! _package.isValid(payload->unit) ) {
+                    _emitter.emit(diag::UnitCreateInvalidPayload, inst_id);
+                    return;
+                }
+
+                if ( ! _package.isValid(inst.result_type) || _package.type(inst.result_type).kind != TypeKind::Unit ||
+                     _package.type(inst.result_type).declaration != payload->unit )
+                    _emitter.emit(diag::UnitCreateResultTypeMismatch, inst_id);
+                return;
+            }
+
+            case Opcode::ReadInteger: {
+                const auto* payload = std::get_if<ReadIntegerPayload>(&inst.payload);
+                if ( ! payload )
+                    return;
+
+                if ( (payload->width != 8 && payload->width != 64) || payload->signedness != Signedness::Unsigned ||
+                     payload->byte_order != ByteOrder::Network )
+                    _emitter.emit(diag::ReadIntegerUnsupportedPayload, inst_id);
+
+                bool result_ok = _package.isValid(inst.result_type);
+                if ( result_ok ) {
+                    const auto& result = _package.type(inst.result_type);
+                    result_ok = result.kind == TypeKind::Tuple && result.type_arguments.size() == 2 &&
+                                _package.isValid(result.type_arguments[0]) &&
+                                _package.type(result.type_arguments[0]).kind == TypeKind::ParserState &&
+                                _package.isValid(result.type_arguments[1]) &&
+                                _package.type(result.type_arguments[1]).kind ==
+                                    (payload->width == 64 ? TypeKind::UInt64 : TypeKind::UInt8);
+                }
+
+                if ( ! result_ok )
+                    _emitter.emit(diag::ReadIntegerResultTypeMismatch, inst_id);
+                return;
+            }
+
+            case Opcode::PublishField: {
+                const auto* payload = std::get_if<FieldPayload>(&inst.payload);
+                if ( ! payload || inst.args.size() < 2 )
+                    return;
+
+                if ( ! _package.isValid(payload->field) ) {
+                    _emitter.emit(diag::PublishFieldInvalidPayload, inst_id);
+                    return;
+                }
+
+                const auto& field = _package.declaration(payload->field);
+
+                if ( ! _package.isValid(inst.args[0]) )
+                    return;
+
+                const auto& unit_operand = _package.inst(inst.args[0]);
+                if ( ! _package.isValid(unit_operand.result_type) ||
+                     _package.type(unit_operand.result_type).kind != TypeKind::Unit ) {
+                    _emitter.emit(diag::PublishFieldOperandNotUnit, inst_id);
+                    return;
+                }
+
+                if ( _package.type(unit_operand.result_type).declaration != field.owner )
+                    _emitter.emit(diag::PublishFieldOwnerMismatch, inst_id);
+
+                if ( _package.isValid(inst.args[1]) && _package.inst(inst.args[1]).result_type != field.type )
+                    _emitter.emit(diag::PublishFieldValueTypeMismatch, inst_id);
+                return;
+            }
+
+            case Opcode::VectorEmpty:
+                if ( ! _package.isValid(inst.result_type) || _package.type(inst.result_type).kind != TypeKind::Vector )
+                    _emitter.emit(diag::InvalidParserOperation, inst_id);
+                return;
+
+            case Opcode::VectorAppend:
+                if ( inst.args.size() == 2 && _package.isValid(inst.args[0]) && _package.isValid(inst.args[1]) ) {
+                    auto vector_type = _package.inst(inst.args[0]).result_type;
+                    if ( ! _package.isValid(vector_type) || _package.type(vector_type).kind != TypeKind::Vector ||
+                         _package.type(vector_type).type_arguments.size() != 1 ||
+                         _package.type(vector_type).type_arguments[0] != _package.inst(inst.args[1]).result_type )
+                        _emitter.emit(diag::InvalidParserOperation, inst_id);
+                }
+                return;
+
+            case Opcode::EnterBound:
+                if ( inst.args.size() == 2 && _package.isValid(inst.args[1]) ) {
+                    auto length_type = _package.inst(inst.args[1]).result_type;
+                    if ( ! _package.isValid(length_type) || (_package.type(length_type).kind != TypeKind::UInt8 &&
+                                                             _package.type(length_type).kind != TypeKind::UInt64) )
+                        _emitter.emit(diag::InvalidParserOperation, inst_id);
+                }
+                return;
+
+            case Opcode::RepeatToBound: {
+                if ( inst.args.empty() || ! _package.isValid(inst.args[0]) ||
+                     ! _package.isValid(_package.inst(inst.args[0]).result_type) ||
+                     _package.type(_package.inst(inst.args[0]).result_type).kind != TypeKind::ParserState ||
+                     ! _package.isValid(inst.result_type) || _package.type(inst.result_type).kind != TypeKind::Tuple ||
+                     _package.type(inst.result_type).type_arguments.size() != inst.args.size() ) {
+                    _emitter.emit(diag::InvalidParserOperation, inst_id);
+                    return;
+                }
+                for ( size_t i = 0; i < inst.args.size(); ++i )
+                    if ( _package.isValid(inst.args[i]) &&
+                         _package.type(inst.result_type).type_arguments[i] != _package.inst(inst.args[i]).result_type )
+                        _emitter.emit(diag::InvalidParserOperation, inst_id);
+                return;
+            }
+
+            case Opcode::ParseSubunit: {
+                const auto* payload = std::get_if<FunctionPayload>(&inst.payload);
+                if ( ! payload || ! _package.isValid(payload->function) ||
+                     _package.function(payload->function).kind != FunctionKind::Parser ||
+                     ! _package.isValid(inst.result_type) ) {
+                    _emitter.emit(diag::InvalidParserOperation, inst_id);
+                    return;
+                }
+                const auto& result = _package.type(inst.result_type);
+                if ( result.kind != TypeKind::Tuple || result.type_arguments.size() != 2 ||
+                     ! _package.isValid(result.type_arguments[0]) ||
+                     _package.type(result.type_arguments[0]).kind != TypeKind::ParserState ||
+                     result.type_arguments[1] != _package.function(payload->function).result_type )
+                    _emitter.emit(diag::InvalidParserOperation, inst_id);
+                return;
+            }
+
+            case Opcode::ReadBytes:
+                if ( ! _package.isValid(inst.result_type) || _package.type(inst.result_type).kind != TypeKind::Tuple ||
+                     _package.type(inst.result_type).type_arguments.size() != 2 ||
+                     ! _package.isValid(_package.type(inst.result_type).type_arguments[0]) ||
+                     ! _package.isValid(_package.type(inst.result_type).type_arguments[1]) ||
+                     _package.type(_package.type(inst.result_type).type_arguments[0]).kind != TypeKind::ParserState ||
+                     _package.type(_package.type(inst.result_type).type_arguments[1]).kind != TypeKind::Bytes )
+                    _emitter.emit(diag::InvalidParserOperation, inst_id);
+                return;
+
+            default: return;
+        }
     }
 
     void _verifyOperand(FunctionId function_id,
@@ -219,6 +834,8 @@ private:
 
     const Package& _package;
     DiagnosticEmitter _emitter;
+    std::unordered_set<uint32_t> _active_regions;
+    std::unordered_set<uint32_t> _owned_regions;
 };
 
 } // namespace
@@ -228,9 +845,29 @@ std::vector<Diagnostic> verify(const Package& package) {
     Verifier verifier(package, diags);
     DiagnosticEmitter emitter(package, diags);
 
+    for ( size_t i = 0; i < package.types().size(); ++i ) {
+        auto id = TypeId{static_cast<uint32_t>(i)};
+        verifier.verifyType(id, package.type(id));
+    }
+
+    for ( size_t i = 0; i < package.typeDecls().size(); ++i ) {
+        auto id = TypeDeclId{static_cast<uint32_t>(i)};
+        verifier.verifyTypeDecl(id, package.typeDecl(id));
+    }
+
+    verifier.verifyDeclarationMembership();
+
     for ( size_t i = 0; i < package.functions().size(); ++i ) {
         auto id = FunctionId{static_cast<uint32_t>(i)};
         verifier.verifyFunction(id, package.function(id));
+    }
+
+    std::unordered_set<uint32_t> parser_root_units;
+    for ( const auto& root : package.parserRoots() ) {
+        if ( root.unit.isSet() && ! parser_root_units.insert(root.unit.index).second )
+            emitter.emit(diag::DuplicateParserRootUnit, root.unit);
+
+        verifier.verifyParserRoot(root);
     }
 
     auto reach = computeReachableIds(package);
