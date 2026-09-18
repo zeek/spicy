@@ -1,0 +1,11 @@
+# @TEST-EXEC: spicyc %INPUT -p --experimental-pir -D spicy-pir >/dev/null 2>on.log
+# @TEST-EXEC: btest-diff on.log
+
+# @TEST-DOC: Two ordered scalar fields compile through PIR without a shape-specific backend path.
+
+module Test;
+
+public type TwoFields = unit {
+    a: uint8;
+    b: uint8;
+};

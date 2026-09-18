@@ -56,12 +56,15 @@ set(SOURCES_COMPILER
     src/compiler/driver.cc
     src/compiler/init.cc
     src/compiler/parser/driver.cc
+    src/compiler/pir/ir/builder.cc
     src/compiler/pir/ir/diagnostic.cc
     src/compiler/pir/ir/package.cc
     src/compiler/pir/ir/printer.cc
     src/compiler/pir/ir/reachability.cc
     src/compiler/pir/ir/source.cc
     src/compiler/pir/ir/verifier.cc
+    src/compiler/pir/backends/hilti/backend.cc
+    src/compiler/pir/backends/hilti/coverage.cc
     src/compiler/pir/lowerer.cc
     src/compiler/pir/passes/constant-fold.cc
     src/compiler/pir/pir.cc
@@ -235,7 +238,10 @@ add_executable(
     tests/grammar.cc
     tests/pir/diagnostic.cc
     tests/pir/ir-core.cc
+    tests/pir/opcode.cc
     tests/pir/source.cc
+    tests/pir/backends/hilti/coverage.cc
+    tests/pir/backends/hilti/backend.cc
 )
 spicy_link_executable_in_tree(spicy-toolchain-tests PRIVATE)
 target_link_libraries(spicy-toolchain-tests PRIVATE doctest::doctest)

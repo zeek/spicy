@@ -1,7 +1,10 @@
 // Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
 
+#include <optional>
+#include <string>
 #include <string_view>
 #include <variant>
+#include <vector>
 
 #include <hilti/base/util.h>
 
@@ -15,7 +18,7 @@ namespace spicy::detail::pir::ir {
 namespace {
 
 std::string_view opcodeName(Opcode opcode) {
-    if ( auto schema = lookupSchema(opcode) )
+    if ( const auto* schema = schemaFor(opcode) )
         return schema->spelling;
 
     return "<unknown-opcode>";
@@ -23,16 +26,79 @@ std::string_view opcodeName(Opcode opcode) {
 
 std::string printOperand(InstId id) { return fmt("%%%u", id.index); }
 
+std::string_view byteOrderName(ByteOrder order) {
+    switch ( order ) {
+        case ByteOrder::Little: return "little";
+        case ByteOrder::Big: return "big";
+        case ByteOrder::Network: return "network";
+        case ByteOrder::Host: return "host";
+    }
+
+    return "<unknown-byte-order>";
+}
+
+// Absent for `std::monostate` (no payload); otherwise the payload's canonical printed form, to be
+// joined alongside operands. A multi-field payload (e.g. `ReadIntegerPayload`) is already
+// comma-joined internally so it reads as one further element in that outer join.
+std::optional<std::string> renderPayload(const Package& package, const InstPayload& payload) {
+    if ( const auto* lit = std::get_if<Int64Literal>(&payload) )
+        return fmt("%d", lit->value);
+
+    if ( const auto* arg = std::get_if<ArgumentPayload>(&payload) )
+        return fmt("%u", arg->index);
+
+    if ( const auto* tg = std::get_if<TupleGetPayload>(&payload) )
+        return fmt("%u", tg->index);
+
+    if ( const auto* ri = std::get_if<ReadIntegerPayload>(&payload) )
+        return fmt("width=%u, signed=%s, byte_order=%s",
+                   ri->width,
+                   ri->signedness == Signedness::Signed ? "true" : "false",
+                   byteOrderName(ri->byte_order));
+
+    if ( const auto* up = std::get_if<UnitPayload>(&payload) ) {
+        if ( ! package.isValid(up->unit) )
+            return std::string("@<invalid-unit>");
+        return fmt("@%%%u \"%s\"", up->unit.index, package.typeDecl(up->unit).name);
+    }
+
+    if ( const auto* fp = std::get_if<FieldPayload>(&payload) ) {
+        if ( ! package.isValid(fp->field) )
+            return std::string("@<invalid-field>");
+        const auto& field = package.declaration(fp->field);
+        if ( ! package.isValid(field.owner) )
+            return fmt("@<invalid-unit>::%%%u \"%s\"", fp->field.index, field.name);
+        return fmt(R"(@%%%u "%s"::%%%u "%s")",
+                   field.owner.index,
+                   package.typeDecl(field.owner).name,
+                   fp->field.index,
+                   field.name);
+    }
+
+    if ( const auto* child = std::get_if<FunctionPayload>(&payload) )
+        return fmt("@function %u", child->function.index);
+
+    if ( const auto* bytes = std::get_if<ReadBytesPayload>(&payload) )
+        return fmt("length=%u", bytes->length);
+
+    return std::nullopt;
+}
+
 std::string printInst(const Package& package, InstId id) {
     const auto& inst = package.inst(id);
 
     std::string body{opcodeName(inst.opcode)};
 
-    if ( const auto* value = std::get_if<int64_t>(&inst.payload) )
-        body += fmt(" %d", *value);
+    std::vector<std::string> tokens;
+    tokens.reserve(inst.args.size());
+    for ( auto arg : inst.args )
+        tokens.push_back(printOperand(arg));
 
-    for ( size_t i = 0; i < inst.args.size(); ++i )
-        body += (i == 0 ? " " : ", ") + printOperand(inst.args[i]);
+    if ( auto payload_text = renderPayload(package, inst.payload) )
+        tokens.push_back(std::move(*payload_text));
+
+    for ( size_t i = 0; i < tokens.size(); ++i )
+        body += (i == 0 ? " " : ", ") + tokens[i];
 
     body += fmt(" : %s", typeName(package, inst.result_type));
 
@@ -44,13 +110,37 @@ std::string printInst(const Package& package, InstId id) {
 
 } // namespace
 
-std::string_view typeName(const Package& package, TypeId type_id) {
+std::string typeName(const Package& package, TypeId type_id) {
     if ( ! package.isValid(type_id) )
         return "<invalid-type>";
 
-    switch ( package.type(type_id).kind ) {
+    const auto& t = package.type(type_id);
+    switch ( t.kind ) {
         case TypeKind::Void: return "void";
         case TypeKind::Int64: return "int64";
+        case TypeKind::UInt8: return "uint8";
+        case TypeKind::UInt64: return "uint64";
+        case TypeKind::Bytes: return "bytes";
+        case TypeKind::ParserState: return "parser.state";
+
+        case TypeKind::Vector:
+            return t.type_arguments.size() == 1 ? fmt("vector<%s>", typeName(package, t.type_arguments[0])) :
+                                                  "vector<<invalid-type>>";
+
+        case TypeKind::Unit: {
+            if ( ! package.isValid(t.declaration) )
+                return "unit<<invalid-decl>>";
+
+            return fmt("unit<@%%%u \"%s\">", t.declaration.index, package.typeDecl(t.declaration).name);
+        }
+
+        case TypeKind::Tuple: {
+            std::string out = "tuple<";
+            for ( size_t i = 0; i < t.type_arguments.size(); ++i )
+                out += (i == 0 ? "" : ", ") + typeName(package, t.type_arguments[i]);
+            out += '>';
+            return out;
+        }
     }
 
     return "<unknown-type>";
@@ -59,33 +149,94 @@ std::string_view typeName(const Package& package, TypeId type_id) {
 std::string print(const Package& package) {
     std::string out;
 
+    auto print_region = [&](auto&& self, RegionId region_id, const std::string& indent) -> void {
+        out += fmt("%sregion %%%u:\n", indent, region_id.index);
+        if ( ! package.isValid(region_id) ) {
+            out += indent + "  <invalid region>\n";
+            return;
+        }
+        for ( auto block_id : package.region(region_id).blocks ) {
+            out += fmt("%s  block %%%u:\n", indent, block_id.index);
+            if ( ! package.isValid(block_id) ) {
+                out += indent + "    <invalid block>\n";
+                continue;
+            }
+            for ( auto inst_id : package.block(block_id).insts ) {
+                if ( ! package.isValid(inst_id) ) {
+                    out += indent + "    <invalid instruction>\n";
+                    continue;
+                }
+                out += indent + "    " + printInst(package, inst_id) + "\n";
+                for ( auto child : package.inst(inst_id).regions )
+                    self(self, child, indent + "      ");
+            }
+        }
+    };
+
     for ( size_t i = 0; i < package.types().size(); ++i )
         out += fmt("type %%%zu: %s\n", i, typeName(package, TypeId{static_cast<uint32_t>(i)}));
+
+    for ( size_t i = 0; i < package.typeDecls().size(); ++i ) {
+        auto decl_id = TypeDeclId{static_cast<uint32_t>(i)};
+        const auto& decl = package.typeDecl(decl_id);
+        out += fmt("unit %%%zu \"%s\":\n", i, decl.name);
+
+        for ( auto field_id : decl.fields ) {
+            if ( ! package.isValid(field_id) ) {
+                out += "  <invalid field>\n";
+                continue;
+            }
+
+            const auto& field = package.declaration(field_id);
+            out += fmt("  field %%%u \"%s\" : %s\n", field_id.index, field.name, typeName(package, field.type));
+        }
+    }
 
     for ( size_t i = 0; i < package.functions().size(); ++i ) {
         auto function_id = FunctionId{static_cast<uint32_t>(i)};
         const auto& fn = package.function(function_id);
-        out += fmt("function %%%u \"%s\" -> %s:\n", function_id.index, fn.name, typeName(package, fn.result_type));
+
+        // Only print a parameter list when there's one to show, so their exact
+        // canonical dump is unaffected.
+        std::string parameters;
+        for ( size_t p = 0; p < fn.parameters.size(); ++p )
+            parameters += (p == 0 ? "" : ", ") + typeName(package, fn.parameters[p]);
+
+        // Only append the kind/parser-unit suffix for a `Parser` function, so
+        // their exact canonical dump is unaffected.
+        std::string suffix;
+        if ( fn.kind == FunctionKind::Parser ) {
+            suffix = " [parser, unit=";
+            suffix += package.isValid(fn.parser_unit) ?
+                          fmt("@%%%u \"%s\"", fn.parser_unit.index, package.typeDecl(fn.parser_unit).name) :
+                          std::string("@<invalid-unit>");
+            suffix += "]";
+        }
+
+        if ( fn.parameters.empty() )
+            out += fmt("function %%%u \"%s\" -> %s%s:\n",
+                       function_id.index,
+                       fn.name,
+                       typeName(package, fn.result_type),
+                       suffix);
+        else
+            out += fmt("function %%%u \"%s\" (%s) -> %s%s:\n",
+                       function_id.index,
+                       fn.name,
+                       parameters,
+                       typeName(package, fn.result_type),
+                       suffix);
 
         if ( ! package.isValid(fn.root_region) ) {
             out += "  <invalid root region>\n";
             continue;
         }
 
-        out += fmt("  region %%%u:\n", fn.root_region.index);
-
-        for ( auto block_id : package.region(fn.root_region).blocks ) {
-            out += fmt("    block %%%u:\n", block_id.index);
-
-            if ( ! package.isValid(block_id) ) {
-                out += "      <invalid block>\n";
-                continue;
-            }
-
-            for ( auto inst_id : package.block(block_id).insts )
-                out += "      " + printInst(package, inst_id) + "\n";
-        }
+        print_region(print_region, fn.root_region, "  ");
     }
+
+    for ( const auto& root : package.parserRoots() )
+        out += fmt("parser root: unit %%%u -> function %%%u\n", root.unit.index, root.function.index);
 
     auto reach = computeReachableIds(package);
 

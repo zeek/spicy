@@ -1,0 +1,182 @@
+// Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
+
+#include <unordered_set>
+
+#include <hilti/base/util.h>
+
+#include <spicy/compiler/detail/pir/backends/hilti/coverage.h>
+
+using ::hilti::util::fmt;
+
+namespace spicy::detail::pir::backend::hilti {
+
+namespace {
+
+::hilti::Location toLocation(const ir::Package& package, ir::SourceSpanId id) {
+    if ( ! package.sourceManager().isValid(id) )
+        return {};
+    const auto& span = package.sourceManager().span(id);
+    const auto& file = package.sourceManager().file(span.file);
+    return ::hilti::Location(file.diagnostic_path, span.begin_line, span.end_line, span.begin_column, span.end_column);
+}
+
+void report(std::vector<UnsupportedFeature>& out, std::string feature, std::string reason, ::hilti::Location loc = {}) {
+    out.push_back({.feature = std::move(feature), .reason = std::move(reason), .location = std::move(loc)});
+}
+
+// Whether the HILTI backend can materialize a value of this type as a unit field or vector element.
+bool isStorageType(const ir::Package& package, ir::TypeId id) {
+    const auto& type = package.type(id);
+    switch ( type.kind ) {
+        case ir::TypeKind::UInt8:
+        case ir::TypeKind::UInt64:
+        case ir::TypeKind::Bytes:
+        case ir::TypeKind::Unit: return true;
+        case ir::TypeKind::Vector: return isStorageType(package, type.type_arguments[0]);
+        case ir::TypeKind::Void:
+        case ir::TypeKind::Int64:
+        case ir::TypeKind::ParserState:
+        case ir::TypeKind::Tuple: return false;
+    }
+    return false;
+}
+
+void checkRegion(const ir::Package& package,
+                 ir::RegionId region,
+                 std::vector<UnsupportedFeature>& out,
+                 unsigned bound_depth) {
+    for ( auto block_id : package.region(region).blocks ) {
+        for ( auto id : package.block(block_id).insts ) {
+            const auto& inst = package.inst(id);
+            const auto* schema = ir::schemaFor(inst.opcode);
+            auto unsupported = [&](std::string reason) {
+                report(out,
+                       schema ? std::string(schema->spelling) : "instruction",
+                       std::move(reason),
+                       toLocation(package, inst.span));
+            };
+            if ( inst.opcode == ir::Opcode::EnterBound ) {
+                if ( bound_depth != 0 )
+                    unsupported("nested byte bounds are not supported by the HILTI consumer");
+                ++bound_depth;
+            }
+            else if ( inst.opcode == ir::Opcode::LeaveBound && bound_depth != 0 )
+                --bound_depth;
+            switch ( inst.opcode ) {
+                case ir::Opcode::Argument:
+                case ir::Opcode::RegionArgument:
+                case ir::Opcode::TupleGet:
+                case ir::Opcode::UnitCreate:
+                case ir::Opcode::PublishField:
+                case ir::Opcode::Finish:
+                case ir::Opcode::Yield:
+                case ir::Opcode::VectorEmpty:
+                case ir::Opcode::VectorAppend:
+                case ir::Opcode::EnterBound:
+                case ir::Opcode::LeaveBound:
+                case ir::Opcode::RepeatToBound:
+                    for ( size_t i = 1; i < inst.args.size(); ++i ) {
+                        if ( ! isStorageType(package, package.inst(inst.args[i]).result_type) )
+                            unsupported("carried values must be storage types the HILTI backend can represent");
+                    }
+                    break;
+                case ir::Opcode::ParseSubunit:
+                case ir::Opcode::ReadBytes: break;
+                case ir::Opcode::ReadInteger: {
+                    const auto* p = std::get_if<ir::ReadIntegerPayload>(&inst.payload);
+                    if ( ! p || (p->width != 8 && p->width != 64) || p->signedness != ir::Signedness::Unsigned ||
+                         p->byte_order != ir::ByteOrder::Network )
+                        unsupported("only unsigned width-8 and width-64 network-order reads are supported");
+                    break;
+                }
+                case ir::Opcode::Constant:
+                case ir::Opcode::Add:
+                case ir::Opcode::Return: unsupported("procedural lowering is not supported"); break;
+            }
+            for ( auto child : inst.regions )
+                checkRegion(package, child, out, bound_depth);
+        }
+    }
+}
+
+} // namespace
+
+std::vector<UnsupportedFeature> checkCoverage(const ir::Package& package) {
+    std::vector<UnsupportedFeature> out;
+    if ( package.parserRoots().empty() )
+        report(out, "package", "no parser root");
+
+    for ( size_t i = 0; i < package.types().size(); ++i ) {
+        const auto& type = package.type(ir::TypeId{static_cast<uint32_t>(i)});
+        switch ( type.kind ) {
+            case ir::TypeKind::Void:
+            case ir::TypeKind::Int64:
+            case ir::TypeKind::UInt8:
+            case ir::TypeKind::UInt64:
+            case ir::TypeKind::Bytes:
+            case ir::TypeKind::ParserState:
+            case ir::TypeKind::Unit:
+            case ir::TypeKind::Tuple: break;
+            case ir::TypeKind::Vector:
+                if ( ! isStorageType(package, type.type_arguments[0]) )
+                    report(out, "vector", "vector element type cannot be stored by the HILTI backend");
+                break;
+        }
+    }
+
+    for ( size_t i = 0; i < package.declarations().size(); ++i ) {
+        const auto& field = package.declaration(ir::DeclId{static_cast<uint32_t>(i)});
+        if ( ! isStorageType(package, field.type) )
+            report(out,
+                   "field",
+                   fmt("field '%s' cannot be stored by the HILTI backend", field.name),
+                   toLocation(package, field.span));
+    }
+
+    std::unordered_set<uint32_t> reached;
+    std::unordered_set<uint32_t> active;
+    std::unordered_set<uint32_t> root_functions;
+    for ( const auto& root : package.parserRoots() )
+        root_functions.insert(root.function.index);
+    auto walk = [&](auto&& self, ir::FunctionId id) -> void {
+        if ( active.contains(id.index) ) {
+            report(out, "function", "recursive parser call is not supported");
+            return;
+        }
+        if ( ! reached.insert(id.index).second )
+            return;
+        active.insert(id.index);
+        const auto& function = package.function(id);
+        if ( function.kind != ir::FunctionKind::Parser ) {
+            report(out,
+                   "function",
+                   fmt("function '%s' is not a parser function", function.name),
+                   toLocation(package, function.span));
+            active.erase(id.index);
+            return;
+        }
+        checkRegion(package, function.root_region, out, root_functions.contains(id.index) ? 0 : 1);
+        auto walk_calls = [&](auto&& region_walk, ir::RegionId region) -> void {
+            for ( auto block : package.region(region).blocks )
+                for ( auto inst_id : package.block(block).insts ) {
+                    const auto& inst = package.inst(inst_id);
+                    if ( const auto* p = std::get_if<ir::FunctionPayload>(&inst.payload) ) {
+                        if ( root_functions.contains(p->function.index) )
+                            report(out, "parser.parse_subunit", "child call targets a public parser root");
+                        self(self, p->function);
+                    }
+                    for ( auto child : inst.regions )
+                        region_walk(region_walk, child);
+                }
+        };
+        walk_calls(walk_calls, function.root_region);
+        active.erase(id.index);
+    };
+    for ( const auto& root : package.parserRoots() )
+        walk(walk, root.function);
+    if ( ! package.parserRoots().empty() && reached.size() != package.functions().size() )
+        report(out, "package", "contains a function unreachable from parser roots");
+    return out;
+}
+
+} // namespace spicy::detail::pir::backend::hilti

@@ -69,18 +69,38 @@ std::string renderEntity(const Package& package, const DiagnosticEntity& entity)
     if ( const auto* id = std::get_if<InstId>(&entity) ) {
         if ( package.isValid(*id) ) {
             const auto& inst = package.inst(*id);
-            if ( auto schema = lookupSchema(inst.opcode) )
+            if ( const auto* schema = schemaFor(inst.opcode) )
                 return fmt("instruction %%%u (%s)", id->index, schema->spelling);
         }
         return fmt("instruction %%%u", id->index);
     }
 
+    if ( const auto* id = std::get_if<TypeId>(&entity) )
+        return fmt("type %%%u \"%s\"", id->index, typeName(package, *id));
+
+    if ( const auto* id = std::get_if<TypeDeclId>(&entity) ) {
+        if ( package.isValid(*id) ) {
+            const auto& decl = package.typeDecl(*id);
+            if ( ! decl.name.empty() )
+                return fmt("unit %%%u \"%s\"", id->index, decl.name);
+            return fmt("unit %%%u", id->index);
+        }
+        return fmt("unit %%%u (invalid)", id->index);
+    }
+
+    if ( const auto* id = std::get_if<DeclId>(&entity) ) {
+        if ( package.isValid(*id) ) {
+            const auto& field = package.declaration(*id);
+            if ( ! field.name.empty() )
+                return fmt("field %%%u \"%s\"", id->index, field.name);
+            return fmt("field %%%u", id->index);
+        }
+        return fmt("field %%%u (invalid)", id->index);
+    }
+
     return "";
 }
 
-// Entity first, source location as secondary provenance: PIR diagnostics report a violated IR
-// invariant anchored at a typed entity; a source span is corroborating context; when present, it
-// is never the primary identity of the report.
 void renderOne(std::string& out,
                const Package& package,
                const DiagnosticDefinition& def,
