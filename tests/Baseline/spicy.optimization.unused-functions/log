@@ -6,7 +6,6 @@
 [debug/optimizer]       - deleting function state: foo::A::_t_parse_foo__A_stage2
 [debug/optimizer]       - deleting function state: foo::A::_t_parse_foo__A_stage2
 [debug/optimizer]       - deleting function state: foo::A::_t_parse_foo__A_stage2
-[debug/optimizer]       - deleting function state: foo::A::_t_parse_foo__A_stage2
 [debug/optimizer]       - deleting function state: foo::A::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::A::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::A::_t_parse_stage1
@@ -21,7 +20,6 @@
 [debug/optimizer]       - deleting function state: foo::A::parse2
 [debug/optimizer]       - deleting function state: foo::A::parse3
 [debug/optimizer]       - deleting function state: foo::A::parse3
-[debug/optimizer]       - deleting function state: foo::B::_t_parse_foo__B_stage2
 [debug/optimizer]       - deleting function state: foo::B::_t_parse_foo__B_stage2
 [debug/optimizer]       - deleting function state: foo::B::_t_parse_foo__B_stage2
 [debug/optimizer]       - deleting function state: foo::B::_t_parse_foo__B_stage2
@@ -49,9 +47,6 @@
 [debug/optimizer]       - deleting function state: foo::C::_t_parse_foo__C_stage2
 [debug/optimizer]       - deleting function state: foo::C::_t_parse_foo__C_stage2
 [debug/optimizer]       - deleting function state: foo::C::_t_parse_foo__C_stage2
-[debug/optimizer]       - deleting function state: foo::C::_t_parse_foo__C_stage2
-[debug/optimizer]       - deleting function state: foo::C::_t_parse_foo__C_stage2
-[debug/optimizer]       - deleting function state: foo::C::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::C::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::C::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::C::_t_parse_stage1
@@ -83,8 +78,6 @@
 [debug/optimizer]       - deleting function state: foo::D::_t_parse_foo__D_stage2
 [debug/optimizer]       - deleting function state: foo::D::_t_parse_foo__D_stage2
 [debug/optimizer]       - deleting function state: foo::D::_t_parse_foo__D_stage2
-[debug/optimizer]       - deleting function state: foo::D::_t_parse_foo__D_stage2
-[debug/optimizer]       - deleting function state: foo::D::_t_parse_foo__D_stage2
 [debug/optimizer]       - deleting function state: foo::D::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::D::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::D::_t_parse_stage1
@@ -100,7 +93,6 @@
 [debug/optimizer]       - deleting function state: foo::D::parse2
 [debug/optimizer]       - deleting function state: foo::D::parse3
 [debug/optimizer]       - deleting function state: foo::D::parse3
-[debug/optimizer]       - deleting function state: foo::F::_t_parse_foo__F_stage2
 [debug/optimizer]       - deleting function state: foo::F::_t_parse_foo__F_stage2
 [debug/optimizer]       - deleting function state: foo::F::_t_parse_foo__F_stage2
 [debug/optimizer]       - deleting function state: foo::F::_t_parse_foo__F_stage2
@@ -130,7 +122,6 @@
 [debug/optimizer]       - deleting module state: foo
 [debug/optimizer]       - deleting module state: foo
 [debug/optimizer]       - deleting module state: foo
-[debug/optimizer]       - deleting module state: foo
 [debug/optimizer]       - updating function: foo::A::_t_parse_foo__A_stage2
 [debug/optimizer]       - updating function: foo::A::_t_parse_foo__A_stage2
 [debug/optimizer]       - updating function: foo::A::_t_parse_foo__A_stage2
@@ -163,7 +154,6 @@
 [debug/optimizer]       - updating function: foo::C::_t_parse_foo__C_stage2
 [debug/optimizer]       - updating function: foo::C::_t_parse_foo__C_stage2
 [debug/optimizer]       - updating function: foo::C::_t_parse_foo__C_stage2
-[debug/optimizer]       - updating function: foo::C::_t_parse_stage1
 [debug/optimizer]       - updating function: foo::C::_t_parse_stage1
 [debug/optimizer]       - updating function: foo::C::_t_parse_stage1
 [debug/optimizer]       - updating function: foo::C::_t_parse_stage1
@@ -213,7 +203,6 @@
 [debug/optimizer]       - updating module: foo
 [debug/optimizer]       - updating module: foo
 [debug/optimizer]       - updating module: foo
-[debug/optimizer]     * computed CFGs
 [debug/optimizer]     * computed CFGs
 [debug/optimizer]     * computed CFGs
 [debug/optimizer]     * computed CFGs
@@ -249,7 +238,6 @@
 [debug/optimizer]     * function changed: foo::A::_t_parse_foo__A_stage2
 [debug/optimizer]     * function changed: foo::A::_t_parse_foo__A_stage2
 [debug/optimizer]     * function changed: foo::A::_t_parse_foo__A_stage2
-[debug/optimizer]     * function changed: foo::A::_t_parse_foo__A_stage2
 [debug/optimizer]     * function changed: foo::A::_t_parse_stage1
 [debug/optimizer]     * function changed: foo::A::_t_parse_stage1
 [debug/optimizer]     * function changed: foo::A::_t_parse_stage1
@@ -270,7 +258,6 @@
 [debug/optimizer]     * function changed: foo::A::parse3
 [debug/optimizer]     * function changed: foo::A::parse3
 [debug/optimizer]     * function changed: foo::A::parse3
-[debug/optimizer]     * function changed: foo::B::_t_parse_foo__B_stage2
 [debug/optimizer]     * function changed: foo::B::_t_parse_foo__B_stage2
 [debug/optimizer]     * function changed: foo::B::_t_parse_foo__B_stage2
 [debug/optimizer]     * function changed: foo::B::_t_parse_foo__B_stage2
@@ -303,7 +290,6 @@
 [debug/optimizer]     * function changed: foo::C::_t_parse_foo__C_stage2
 [debug/optimizer]     * function changed: foo::C::_t_parse_foo__C_stage2
 [debug/optimizer]     * function changed: foo::C::_t_parse_foo__C_stage2
-[debug/optimizer]     * function changed: foo::C::_t_parse_foo__C_stage2
 [debug/optimizer]     * function changed: foo::C::_t_parse_stage1
 [debug/optimizer]     * function changed: foo::C::_t_parse_stage1
 [debug/optimizer]     * function changed: foo::C::_t_parse_stage1
@@ -332,7 +318,6 @@
 [debug/optimizer]     * function changed: foo::C::parse3
 [debug/optimizer]     * function changed: foo::C::parse3
 [debug/optimizer]     * function changed: foo::C::parse3
-[debug/optimizer]     * function changed: foo::D::_t_parse_foo__D_stage2
 [debug/optimizer]     * function changed: foo::D::_t_parse_foo__D_stage2
 [debug/optimizer]     * function changed: foo::D::_t_parse_foo__D_stage2
 [debug/optimizer]     * function changed: foo::D::_t_parse_foo__D_stage2
@@ -368,7 +353,6 @@
 [debug/optimizer]     * function changed: foo::F::_t_parse_foo__F_stage2
 [debug/optimizer]     * function changed: foo::F::_t_parse_foo__F_stage2
 [debug/optimizer]     * function changed: foo::F::_t_parse_foo__F_stage2
-[debug/optimizer]     * function changed: foo::F::_t_parse_foo__F_stage2
 [debug/optimizer]     * function changed: foo::F::_t_parse_stage1
 [debug/optimizer]     * function changed: foo::F::_t_parse_stage1
 [debug/optimizer]     * function changed: foo::F::_t_parse_stage1
@@ -420,8 +404,6 @@
 [debug/optimizer]     * resolver
 [debug/optimizer]     * resolver
 [debug/optimizer]     * resolver
-[debug/optimizer]     * resolver
-[debug/optimizer]     -> modified
 [debug/optimizer]     -> modified
 [debug/optimizer]     -> modified
 [debug/optimizer]     -> modified
@@ -487,6 +469,11 @@
 [debug/optimizer]   [<no location>] declaration::LocalVariable "local iterator<stream> _t_begin = begin(_t_cur)" -> renaming declaration "_t_begin" -> "_t_begin_"
 [debug/optimizer]   [<no location>] declaration::LocalVariable "local iterator<stream> _t_begin = begin(_t_cur)" -> renaming declaration "_t_begin" -> "_t_begin_"
 [debug/optimizer]   [<no location>] declaration::LocalVariable "local iterator<stream> _t_begin = begin(_t_cur)" -> renaming declaration "_t_begin" -> "_t_begin_"
+[debug/optimizer]   [<no location>] expression::Assign "_t_result = (_t_cur, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" (statement result unused)
+[debug/optimizer]   [<no location>] expression::Assign "_t_result = (_t_cur, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" (statement result unused)
+[debug/optimizer]   [<no location>] expression::Assign "_t_result = (_t_cur, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" (statement result unused)
+[debug/optimizer]   [<no location>] expression::Assign "_t_result = (_t_cur, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" (statement result unused)
+[debug/optimizer]   [<no location>] expression::Assign "_t_result = (_t_cur, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" (statement result unused)
 [debug/optimizer]   [<no location>] expression::Coerced "_t_result" -> expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" (propagating constant value)
 [debug/optimizer]   [<no location>] expression::Coerced "_t_result" -> expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" (propagating constant value)
 [debug/optimizer]   [<no location>] expression::Coerced "_t_result" -> expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" (propagating constant value)
@@ -613,11 +600,11 @@
 [debug/optimizer]   [<no location>] statement::Expression "(*self)._t_error = _t_error;" -> removing unneeded error push/pop statements
 [debug/optimizer]   [<no location>] statement::Expression "(*self)._t_error = _t_error;" -> removing unneeded error push/pop statements
 [debug/optimizer]   [<no location>] statement::Expression "(*self)._t_error = _t_error;" -> removing unneeded error push/pop statements
-[debug/optimizer]   [<no location>] statement::Expression "(_t_cur, _t_lah, _t_lahe, _t_error);" -> null (removing unused expression result)
-[debug/optimizer]   [<no location>] statement::Expression "(_t_cur, _t_lah, _t_lahe, _t_error);" -> null (removing unused expression result)
-[debug/optimizer]   [<no location>] statement::Expression "(_t_cur, _t_lah, _t_lahe, _t_error);" -> null (removing unused expression result)
-[debug/optimizer]   [<no location>] statement::Expression "(_t_cur, _t_lah, _t_lahe, _t_error);" -> null (removing unused expression result)
-[debug/optimizer]   [<no location>] statement::Expression "(_t_cur, _t_lah, _t_lahe, _t_error);" -> null (removing unused expression result)
+[debug/optimizer]   [<no location>] statement::Expression "(_t_cur, _t_lah, _t_lahe, _t_error);" -> null (statement result unused)
+[debug/optimizer]   [<no location>] statement::Expression "(_t_cur, _t_lah, _t_lahe, _t_error);" -> null (statement result unused)
+[debug/optimizer]   [<no location>] statement::Expression "(_t_cur, _t_lah, _t_lahe, _t_error);" -> null (statement result unused)
+[debug/optimizer]   [<no location>] statement::Expression "(_t_cur, _t_lah, _t_lahe, _t_error);" -> null (statement result unused)
+[debug/optimizer]   [<no location>] statement::Expression "(_t_cur, _t_lah, _t_lahe, _t_error);" -> null (statement result unused)
 [debug/optimizer]   [<no location>] statement::Expression "<void expression>;" -> null (removing unused expression result)
 [debug/optimizer]   [<no location>] statement::Expression "<void expression>;" -> null (removing unused expression result)
 [debug/optimizer]   [<no location>] statement::Expression "<void expression>;" -> null (removing unused expression result)
@@ -634,11 +621,6 @@
 [debug/optimizer]   [<no location>] statement::Expression "_t_result = (*self)._t_parse_foo__C_stage2(_t_cur, _t_lah, _t_lahe, _t_error);" -> null (Removing variable propagated to return)
 [debug/optimizer]   [<no location>] statement::Expression "_t_result = (*self)._t_parse_foo__D_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error);" -> null (Removing variable propagated to return)
 [debug/optimizer]   [<no location>] statement::Expression "_t_result = (*self)._t_parse_foo__F_stage2(_t_cur, _t_lah, _t_lahe, _t_error);" -> null (Removing variable propagated to return)
-[debug/optimizer]   [<no location>] statement::Expression "_t_result = (_t_cur, _t_lah, _t_lahe, _t_error);" -> statement::Expression "(_t_cur, _t_lah, _t_lahe, _t_error);" (statement result unused)
-[debug/optimizer]   [<no location>] statement::Expression "_t_result = (_t_cur, _t_lah, _t_lahe, _t_error);" -> statement::Expression "(_t_cur, _t_lah, _t_lahe, _t_error);" (statement result unused)
-[debug/optimizer]   [<no location>] statement::Expression "_t_result = (_t_cur, _t_lah, _t_lahe, _t_error);" -> statement::Expression "(_t_cur, _t_lah, _t_lahe, _t_error);" (statement result unused)
-[debug/optimizer]   [<no location>] statement::Expression "_t_result = (_t_cur, _t_lah, _t_lahe, _t_error);" -> statement::Expression "(_t_cur, _t_lah, _t_lahe, _t_error);" (statement result unused)
-[debug/optimizer]   [<no location>] statement::Expression "_t_result = (_t_cur, _t_lah, _t_lahe, _t_error);" -> statement::Expression "(_t_cur, _t_lah, _t_lahe, _t_error);" (statement result unused)
 [debug/optimizer]   [<no location>] statement::Expression "begin(_t_cur);" -> null (removing unused expression result)
 [debug/optimizer]   [<no location>] statement::If "if ( False ) { (*_t_unit)._t_begin = begin(_t_ncur); }" -> null (removing if statement with always-false condition)
 [debug/optimizer]   [<no location>] statement::If "if ( False ) { (*_t_unit)._t_begin = begin(_t_ncur); }" -> null (removing if statement with always-false condition)
@@ -1078,9 +1060,7 @@
 [debug/optimizer]   re-processing AST, round 1
 [debug/optimizer]   re-processing AST, round 1
 [debug/optimizer]   re-processing AST, round 1
-[debug/optimizer]   re-processing AST, round 1
 [debug/optimizer]   re-resolving AST assuming guarantees <constants-folded,resolved>
-[debug/optimizer]   re-resolving AST assuming guarantees <constants-folded>
 [debug/optimizer]   re-resolving AST assuming guarantees <constants-folded>
 [debug/optimizer]   re-resolving AST assuming guarantees <constants-folded>
 [debug/optimizer]   re-resolving AST assuming guarantees <constants-folded>
@@ -1107,14 +1087,12 @@
 [debug/optimizer] pass: dead-code-cfg (round 4, pass iteration 1)
 [debug/optimizer] pass: dead-code-cfg (round 5, pass iteration 1)
 [debug/optimizer] pass: dead-code-cfg (round 6, pass iteration 1)
-[debug/optimizer] pass: dead-code-cfg (round 7, pass iteration 1)
 [debug/optimizer] pass: dead-code-static (round 1, pass iteration 1)
 [debug/optimizer] pass: dead-code-static (round 2, pass iteration 1)
 [debug/optimizer] pass: dead-code-static (round 3, pass iteration 1)
 [debug/optimizer] pass: dead-code-static (round 4, pass iteration 1)
 [debug/optimizer] pass: dead-code-static (round 5, pass iteration 1)
 [debug/optimizer] pass: dead-code-static (round 6, pass iteration 1)
-[debug/optimizer] pass: dead-code-static (round 7, pass iteration 1)
 [debug/optimizer] pass: feature-requirements (round 1, pass iteration 1)
 [debug/optimizer] pass: flatten-blocks (round 1, pass iteration 1)
 [debug/optimizer] pass: flatten-blocks (round 2, pass iteration 1)
@@ -1122,42 +1100,36 @@
 [debug/optimizer] pass: flatten-blocks (round 4, pass iteration 1)
 [debug/optimizer] pass: flatten-blocks (round 5, pass iteration 1)
 [debug/optimizer] pass: flatten-blocks (round 6, pass iteration 1)
-[debug/optimizer] pass: flatten-blocks (round 7, pass iteration 1)
 [debug/optimizer] pass: move-last-uses (round 1, pass iteration 1)
 [debug/optimizer] pass: move-last-uses (round 2, pass iteration 1)
 [debug/optimizer] pass: move-last-uses (round 3, pass iteration 1)
 [debug/optimizer] pass: move-last-uses (round 4, pass iteration 1)
 [debug/optimizer] pass: move-last-uses (round 5, pass iteration 1)
 [debug/optimizer] pass: move-last-uses (round 6, pass iteration 1)
-[debug/optimizer] pass: move-last-uses (round 7, pass iteration 1)
 [debug/optimizer] pass: optimize-parameters (round 1, pass iteration 1)
 [debug/optimizer] pass: optimize-parameters (round 2, pass iteration 1)
 [debug/optimizer] pass: optimize-parameters (round 3, pass iteration 1)
 [debug/optimizer] pass: optimize-parameters (round 4, pass iteration 1)
 [debug/optimizer] pass: optimize-parameters (round 5, pass iteration 1)
 [debug/optimizer] pass: optimize-parameters (round 6, pass iteration 1)
-[debug/optimizer] pass: optimize-parameters (round 7, pass iteration 1)
 [debug/optimizer] pass: peephole (round 1, pass iteration 1)
 [debug/optimizer] pass: peephole (round 2, pass iteration 1)
 [debug/optimizer] pass: peephole (round 3, pass iteration 1)
 [debug/optimizer] pass: peephole (round 4, pass iteration 1)
 [debug/optimizer] pass: peephole (round 5, pass iteration 1)
 [debug/optimizer] pass: peephole (round 6, pass iteration 1)
-[debug/optimizer] pass: peephole (round 7, pass iteration 1)
 [debug/optimizer] pass: propagate-function-returns (round 1, pass iteration 1)
 [debug/optimizer] pass: propagate-function-returns (round 2, pass iteration 1)
 [debug/optimizer] pass: propagate-function-returns (round 3, pass iteration 1)
 [debug/optimizer] pass: propagate-function-returns (round 4, pass iteration 1)
 [debug/optimizer] pass: propagate-function-returns (round 5, pass iteration 1)
 [debug/optimizer] pass: propagate-function-returns (round 6, pass iteration 1)
-[debug/optimizer] pass: propagate-function-returns (round 7, pass iteration 1)
 [debug/optimizer] pass: remove-unused-fields (round 1, pass iteration 1)
 [debug/optimizer] pass: remove-unused-fields (round 2, pass iteration 1)
 [debug/optimizer] pass: remove-unused-fields (round 3, pass iteration 1)
 [debug/optimizer] pass: remove-unused-fields (round 4, pass iteration 1)
 [debug/optimizer] pass: remove-unused-fields (round 5, pass iteration 1)
 [debug/optimizer] pass: remove-unused-fields (round 6, pass iteration 1)
-[debug/optimizer] pass: remove-unused-fields (round 7, pass iteration 1)
 [debug/optimizer] pass: value-propagation (round 1, pass iteration 1)
 [debug/optimizer] pass: value-propagation (round 1, pass iteration 2)
 [debug/optimizer] pass: value-propagation (round 2, pass iteration 1)
@@ -1166,4 +1138,3 @@
 [debug/optimizer] pass: value-propagation (round 4, pass iteration 1)
 [debug/optimizer] pass: value-propagation (round 5, pass iteration 1)
 [debug/optimizer] pass: value-propagation (round 6, pass iteration 1)
-[debug/optimizer] pass: value-propagation (round 7, pass iteration 1)
