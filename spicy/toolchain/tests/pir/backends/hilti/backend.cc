@@ -6,7 +6,9 @@
 
 #include <hilti/ast/ast-context.h>
 #include <hilti/ast/builder/builder.h>
+#include <hilti/ast/declarations/function.h>
 #include <hilti/ast/declarations/module.h>
+#include <hilti/ast/statements/declaration.h>
 #include <hilti/ast/types/struct.h>
 #include <hilti/compiler/context.h>
 #include <hilti/compiler/init.h>
@@ -113,6 +115,19 @@ TEST_CASE("the canonical one-byte package lowers to a detached module") {
     REQUIRE(function != declarations.end());
     CHECK_EQ((*function)->meta().location().file(), "one-byte.spicy");
     CHECK_EQ((*function)->meta().location().from(), 3);
+
+    // Read temporaries must keep the field's location on the enclosing statement too. Otherwise the statement
+    // inherits the unit's location and adds a redundant unit-to-field transition to each read.
+    size_t reads = 0;
+    for ( auto* statement : (*function)->as<::hilti::declaration::Function>()->function()->body()->statements() ) {
+        auto* declaration = statement->tryAs<::hilti::statement::Declaration>();
+        if ( ! declaration || declaration->declaration()->meta().location().from() != 4 )
+            continue;
+
+        ++reads;
+        CHECK_EQ(statement->meta().location(), declaration->declaration()->meta().location());
+    }
+    CHECK_EQ(reads, 1U);
 }
 
 TEST_CASE("an unsupported package lowers to Unsupported and constructs nothing") {
@@ -130,6 +145,102 @@ TEST_CASE("an unsupported package lowers to Unsupported and constructs nothing")
     auto result = lower(builder, package);
     REQUIRE(std::holds_alternative<Unsupported>(result));
     CHECK_FALSE(std::get<Unsupported>(result).features.empty());
+}
+
+TEST_CASE("a borrowed unit keeps its access in the helper's parameter") {
+    auto build = [](ParameterMode mode, bool writes) {
+        Package package;
+        auto builder = package.builder();
+        auto unit = builder.createUnitDecl("Cell");
+        auto field = builder.createFieldDecl(unit, "value", builder.uint8Type());
+        auto unit_type = builder.unitType(unit);
+        auto helper = builder.createFunction("helper", {Parameter(unit_type, mode)}, builder.voidType());
+        auto helper_block = builder.createBlock(package.function(helper).root_region);
+        auto place = builder.addFieldPlace(helper_block, builder.addArgument(helper, helper_block, 0), field);
+        if ( writes )
+            builder.addStore(helper_block, place, builder.addLoad(helper_block, place));
+        else
+            builder.addLoad(helper_block, place);
+        builder.addReturnVoid(helper_block);
+
+        auto parser = builder.createParserFunction(unit, builder.parserStateType(), unit_type);
+        auto block = builder.createBlock(package.function(parser).root_region);
+        auto state0 = builder.addArgument(parser, block, 0);
+        auto read = builder.addReadInteger(block,
+                                           state0,
+                                           ReadIntegerPayload{.width = 8,
+                                                              .signedness = Signedness::Unsigned,
+                                                              .byte_order = ByteOrder::Network});
+        auto state1 = builder.addTupleGet(block, read, 0);
+        auto unit1 = builder.addPublishField(block,
+                                             builder.addUnitCreate(block, unit),
+                                             builder.addTupleGet(block, read, 1),
+                                             field);
+        builder.addCall(block, helper, {unit1});
+        builder.addParserFinish(block, state1, unit1);
+        builder.addParserRoot(unit, parser);
+        REQUIRE(verify(package).empty());
+
+        ::hilti::init();
+        spicy::init();
+        ::hilti::Options options;
+        auto ctx = std::make_shared<::hilti::Context>(options);
+        ::hilti::Builder hilti_builder(ctx->astContext());
+        auto result = lower(hilti_builder, package);
+        REQUIRE(std::holds_alternative<::hilti::declaration::Module*>(result));
+        return std::get<::hilti::declaration::Module*>(result)->print();
+    };
+
+    // The parameter's mode, not the representation of the caller's unit, decides the access. A root unit is held
+    // through a reference, so the call hands over the object that the reference names.
+    auto reading = build(ParameterMode::Borrow, false);
+    CHECK(reading.find("proc_0(Unit_0 arg_0)") != std::string::npos);
+    CHECK(reading.find("proc_0((*v_") != std::string::npos);
+
+    auto writing = build(ParameterMode::BorrowMut, true);
+    CHECK(writing.find("proc_0(inout Unit_0 arg_0)") != std::string::npos);
+    CHECK(writing.find("proc_0((*v_") != std::string::npos);
+}
+
+TEST_CASE("a bound accessor lowers to the target's scope expression without a declaration") {
+    Package package;
+    auto pir_builder = package.builder();
+    auto accessor = pir_builder.createTargetForeignFunction("linked_artifact_scope", {}, pir_builder.uint64Type());
+    auto fn = pir_builder.createFunction("scope_user", pir_builder.uint64Type());
+    auto block = pir_builder.createBlock(package.function(fn).root_region);
+    pir_builder.addReturn(block, pir_builder.addOpaqueOp(block, accessor, {}));
+    pir_builder.addFunctionRoot(fn);
+    REQUIRE(verify(package).empty());
+
+    ::hilti::init();
+    spicy::init();
+
+    ::hilti::Options options;
+    auto ctx = std::make_shared<::hilti::Context>(options);
+    ::hilti::Builder builder(ctx->astContext());
+
+    // Nothing but a binding implements a function that the target provides, so the package cannot lower without one.
+    CHECK(std::holds_alternative<Unsupported>(lower(builder, package)));
+
+    auto bound = lower(builder, package, {{.function = accessor, .kind = TargetBindingKind::LinkedArtifactScope}});
+    REQUIRE(std::holds_alternative<::hilti::declaration::Module*>(bound));
+    auto text = std::get<::hilti::declaration::Module*>(bound)->print();
+    CHECK(text.find("foreign_0") == std::string::npos);
+    CHECK(text.find("$scope") != std::string::npos);
+
+    // A binding for a function that is not target-provided, or for no function at all, lowers nothing.
+    CHECK(std::holds_alternative<Unsupported>(
+        lower(builder, package, {{.function = ForeignFunctionId{3}, .kind = TargetBindingKind::LinkedArtifactScope}})));
+
+    Package native;
+    auto native_builder = native.builder();
+    auto symbol = native_builder.createForeignFunction("symbol", "::symbol", {}, native_builder.uint64Type());
+    auto native_fn = native_builder.createFunction("native_user", native_builder.uint64Type());
+    auto native_block = native_builder.createBlock(native.function(native_fn).root_region);
+    native_builder.addReturn(native_block, native_builder.addOpaqueOp(native_block, symbol, {}));
+    native_builder.addFunctionRoot(native_fn);
+    CHECK(std::holds_alternative<Unsupported>(
+        lower(builder, native, {{.function = symbol, .kind = TargetBindingKind::LinkedArtifactScope}})));
 }
 
 // Byte-identical repeated lowering is checked by a separate-process btest fixture instead of a

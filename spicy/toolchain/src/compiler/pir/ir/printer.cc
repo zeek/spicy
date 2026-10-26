@@ -17,6 +17,17 @@ namespace spicy::detail::pir::ir {
 
 namespace {
 
+// A taken parameter prints as its type alone, so that dumps of functions without borrows are unaffected.
+std::string parameterName(const Package& package, const Parameter& parameter) {
+    switch ( parameter.mode ) {
+        case ParameterMode::Take: return typeName(package, parameter.type);
+        case ParameterMode::Borrow: return "borrow " + typeName(package, parameter.type);
+        case ParameterMode::BorrowMut: return "borrow_mut " + typeName(package, parameter.type);
+    }
+
+    return typeName(package, parameter.type);
+}
+
 std::string_view opcodeName(Opcode opcode) {
     if ( const auto* schema = schemaFor(opcode) )
         return schema->spelling;
@@ -78,10 +89,57 @@ std::optional<std::string> renderPayload(const Package& package, const InstPaylo
     if ( const auto* child = std::get_if<FunctionPayload>(&payload) )
         return fmt("@function %u", child->function.index);
 
+    if ( const auto* foreign = std::get_if<ForeignFunctionPayload>(&payload) ) {
+        if ( ! package.isValid(foreign->function) )
+            return std::string("@foreign <invalid-function>");
+        return fmt("@foreign %%%u \"%s\"", foreign->function.index, package.foreignFunction(foreign->function).name);
+    }
+
     if ( const auto* bytes = std::get_if<ReadBytesPayload>(&payload) )
         return fmt("length=%u", bytes->length);
 
+    if ( const auto* boolean = std::get_if<BoolLiteral>(&payload) )
+        return std::string(boolean->value ? "true" : "false");
+
+    if ( const auto* string = std::get_if<StringLiteral>(&payload) )
+        return fmt("\"%s\"", string->value);
+
+    if ( const auto* branch = std::get_if<BranchPayload>(&payload) )
+        return fmt("then %%%u, else %%%u", branch->then_block.index, branch->else_block.index);
+    if ( const auto* jump = std::get_if<JumpPayload>(&payload) )
+        return fmt("%%%u", jump->target.index);
+    if ( const auto* global = std::get_if<GlobalPayload>(&payload) ) {
+        if ( ! package.isValid(global->global) )
+            return std::string("@<invalid-global>");
+        return fmt("@global %%%u \"%s\"", global->global.index, package.global(global->global).name);
+    }
+    if ( const auto* literal = std::get_if<Uint64Literal>(&payload) )
+        return fmt("%llu", static_cast<unsigned long long>(literal->value));
+
+    if ( const auto* port = std::get_if<PortLiteral>(&payload) ) {
+        switch ( port->transport ) {
+            case Transport::TCP: return fmt("%u/tcp", port->number);
+            case Transport::UDP: return fmt("%u/udp", port->number);
+            case Transport::ICMP: return fmt("%u/icmp", port->number);
+        }
+    }
+
+    if ( const auto* bytes = std::get_if<BytesLiteral>(&payload) )
+        return fmt("b\"%s\"", bytes->value);
+
     return std::nullopt;
+}
+
+// A foreign formal as written in a declaration: a value's type, or the generic formal its convention names.
+std::string foreignParameterName(const Package& package, const ForeignParameter& parameter) {
+    switch ( parameter.argument ) {
+        case ForeignArgument::Value: return typeName(package, parameter.type);
+        case ForeignArgument::TypeInfo: return "any";
+        case ForeignArgument::AnyPointer: return "any &cxx-any-as-ptr";
+        case ForeignArgument::AnyTuple: return "tuple<*>";
+    }
+
+    return "<unknown-argument>";
 }
 
 std::string printInst(const Package& package, InstId id) {
@@ -122,10 +180,16 @@ std::string typeName(const Package& package, TypeId type_id) {
         case TypeKind::UInt64: return "uint64";
         case TypeKind::Bytes: return "bytes";
         case TypeKind::ParserState: return "parser.state";
+        case TypeKind::Bool: return "bool";
+        case TypeKind::String: return "string";
 
         case TypeKind::Vector:
             return t.type_arguments.size() == 1 ? fmt("vector<%s>", typeName(package, t.type_arguments[0])) :
                                                   "vector<<invalid-type>>";
+
+        case TypeKind::Set:
+            return t.type_arguments.size() == 1 ? fmt("set<%s>", typeName(package, t.type_arguments[0])) :
+                                                  "set<<invalid-type>>";
 
         case TypeKind::Unit: {
             if ( ! package.isValid(t.declaration) )
@@ -133,6 +197,17 @@ std::string typeName(const Package& package, TypeId type_id) {
 
             return fmt("unit<@%%%u \"%s\">", t.declaration.index, package.typeDecl(t.declaration).name);
         }
+
+        case TypeKind::Opaque: {
+            if ( ! package.isValid(t.declaration) )
+                return "opaque<<invalid-decl>>";
+
+            return fmt("opaque<@%%%u \"%s\">", t.declaration.index, package.typeDecl(t.declaration).name);
+        }
+
+        case TypeKind::Place:
+            return t.type_arguments.size() == 1 ? fmt("place<%s>", typeName(package, t.type_arguments[0])) :
+                                                  "place<<invalid-type>>";
 
         case TypeKind::Tuple: {
             std::string out = "tuple<";
@@ -179,6 +254,14 @@ std::string print(const Package& package) {
     for ( size_t i = 0; i < package.typeDecls().size(); ++i ) {
         auto decl_id = TypeDeclId{static_cast<uint32_t>(i)};
         const auto& decl = package.typeDecl(decl_id);
+        if ( decl.kind == TypeDeclKind::Opaque ) {
+            out += fmt("opaque type %%%zu \"%s\" (native \"%s\")\n",
+                       i,
+                       decl.name,
+                       decl.opaque ? decl.opaque->cxx_name : std::string());
+            continue;
+        }
+
         out += fmt("unit %%%zu \"%s\":\n", i, decl.name);
 
         for ( auto field_id : decl.fields ) {
@@ -192,6 +275,19 @@ std::string print(const Package& package) {
         }
     }
 
+    for ( size_t i = 0; i < package.foreignFunctions().size(); ++i ) {
+        const auto& fn = package.foreignFunction(ForeignFunctionId{static_cast<uint32_t>(i)});
+        std::string parameters;
+        for ( size_t p = 0; p < fn.parameters.size(); ++p )
+            parameters += (p == 0 ? "" : ", ") + foreignParameterName(package, fn.parameters[p]);
+        out += fmt("foreign function %%%zu \"%s\" (%s) (%s) -> %s\n",
+                   i,
+                   fn.name,
+                   fn.target_provided ? std::string("target-provided") : fmt("native \"%s\"", fn.cxx_name),
+                   parameters,
+                   typeName(package, fn.result_type));
+    }
+
     for ( size_t i = 0; i < package.functions().size(); ++i ) {
         auto function_id = FunctionId{static_cast<uint32_t>(i)};
         const auto& fn = package.function(function_id);
@@ -200,7 +296,7 @@ std::string print(const Package& package) {
         // canonical dump is unaffected.
         std::string parameters;
         for ( size_t p = 0; p < fn.parameters.size(); ++p )
-            parameters += (p == 0 ? "" : ", ") + typeName(package, fn.parameters[p]);
+            parameters += (p == 0 ? "" : ", ") + parameterName(package, fn.parameters[p]);
 
         // Only append the kind/parser-unit suffix for a `Parser` function, so
         // their exact canonical dump is unaffected.
@@ -237,6 +333,9 @@ std::string print(const Package& package) {
 
     for ( const auto& root : package.parserRoots() )
         out += fmt("parser root: unit %%%u -> function %%%u\n", root.unit.index, root.function.index);
+
+    for ( auto root : package.functionRoots() )
+        out += fmt("function root: function %%%u\n", root.index);
 
     auto reach = computeReachableIds(package);
 
