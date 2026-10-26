@@ -57,6 +57,7 @@ set(SOURCES_COMPILER
     src/compiler/init.cc
     src/compiler/parser/driver.cc
     src/compiler/pir/ir/builder.cc
+    src/compiler/pir/ir/cfg.cc
     src/compiler/pir/ir/diagnostic.cc
     src/compiler/pir/ir/package.cc
     src/compiler/pir/ir/printer.cc
@@ -236,6 +237,7 @@ add_executable(
     EXCLUDE_FROM_ALL
     tests/main.cc
     tests/grammar.cc
+    tests/pir/borrow.cc
     tests/pir/diagnostic.cc
     tests/pir/ir-core.cc
     tests/pir/opcode.cc

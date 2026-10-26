@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <optional>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -15,11 +16,9 @@
 namespace spicy::detail::pir::ir {
 
 struct RegionTag {};
-struct BlockTag {};
 struct InstTag {};
 
 using RegionId = ID<RegionTag>;
-using BlockId = ID<BlockTag>;
 using InstId = ID<InstTag>;
 
 static_assert(std::is_trivially_copyable_v<TypeId> && sizeof(TypeId) == 4);
@@ -30,7 +29,7 @@ static_assert(std::is_trivially_copyable_v<InstId> && sizeof(InstId) == 4);
 
 /**
  * A structurally interned type. `type_arguments` is populated for `Tuple` and `Vector`; `declaration`
- * only for `Unit`. Compare by `TypeId`, not by rendered name.
+ * only for `Unit` and `Opaque`. Compare by `TypeId`, not by rendered name.
  */
 struct Type {
     TypeKind kind;
@@ -58,22 +57,80 @@ struct Region {
     std::vector<BlockId> blocks;
 };
 
+/**
+ * `Normal` functions are ordinary procedures. `Parser` functions are parser states that consume input.
+ */
 enum class FunctionKind { Normal, Parser };
+
+/** How a procedure receives an argument. */
+enum class ParameterMode {
+    /**
+     * An independent value. A copyable value is copied; an affine value (a unit, vector, or set) is transferred, so the
+     * caller cannot use it afterward.
+     */
+    Take,
+    /**
+     * Nonescaping read access to the caller's value for the duration of the call. The callee can neither consume the
+     * value nor write through it, and the caller keeps ownership.
+     */
+    Borrow,
+    /** As `Borrow`, and the callee may also write through the value. */
+    BorrowMut,
+};
+
+/**
+ * A formal parameter of a procedure. A borrowed parameter's `type` is the type of the access it receives: the affine
+ * value itself, such as a unit, whose identity the borrow preserves, or the `place<T>` of copyable storage, which
+ * the callee reads and writes in the caller's storage. A `Take` parameter is never a place, so a place never means an
+ * owned value, and `Borrow` and `BorrowMut` parameters do not accept independent copyable values.
+ */
+struct Parameter {
+    TypeId type;
+    ParameterMode mode = ParameterMode::Take;
+
+    Parameter(TypeId t = {}, ParameterMode m = ParameterMode::Take) : type(t), mode(m) {}
+
+    friend constexpr bool operator==(const Parameter&, const Parameter&) = default;
+};
 
 struct Function {
     std::string name;
     TypeId result_type;
     RegionId root_region;
     FunctionKind kind = FunctionKind::Normal;
-    std::vector<TypeId> parameters;
+    std::vector<Parameter> parameters;
     TypeDeclId parser_unit; /**< set only for `FunctionKind::Parser` */
     /** Invalid means absent. */
     SourceSpanId span;
 };
 
+/**
+ * What the runtime needs to tell contexts apart: the runtime compares the type information of a context that it hands
+ * from one parser to another, so a context keeps the identity that its source declared even though PIR computes with
+ * a structural tuple.
+ */
+struct ContextIdentity {
+    std::string name;                  /**< the declared type's qualified name; empty for an unnamed tuple */
+    std::vector<std::string> elements; /**< the names of the tuple's elements, in order */
+};
+
 /** One selected, fully lowered parser implementation, in source order. */
 struct ParserRoot {
     TypeDeclId unit;
+    FunctionId function;
+    std::string name; /**< the parser's exported, qualified name */
+    std::optional<ContextIdentity> context; /**< set exactly when the parser function takes a context */
+};
+
+/**
+ * A module initialization phase. Pre-initialization functions run before any global is initialized, and
+ * initialization functions run after all of them.
+ */
+enum class InitPhase { PreInit, Init };
+
+/** One module-level function run during initialization, in the order of `Package::initializers()`. */
+struct Initializer {
+    InitPhase phase;
     FunctionId function;
 };
 
@@ -98,6 +155,8 @@ public:
     const Inst& inst(InstId id) const { return _instructions.get(id); }
     const TypeDecl& typeDecl(TypeDeclId id) const { return _type_decls.get(id); }
     const Declaration& declaration(DeclId id) const { return _declarations.get(id); }
+    const ForeignFunction& foreignFunction(ForeignFunctionId id) const { return _foreign_functions.get(id); }
+    const Global& global(GlobalId id) const { return _globals.get(id); }
 
     /** Replaces an instruction while preserving its ID and result type. */
     void replaceInst(InstId id, Opcode opcode, std::vector<InstId> args, InstPayload payload = {});
@@ -109,8 +168,16 @@ public:
     const Arena<Inst, InstId>& instructions() const { return _instructions; }
     const Arena<TypeDecl, TypeDeclId>& typeDecls() const { return _type_decls; }
     const Arena<Declaration, DeclId>& declarations() const { return _declarations; }
+    const Arena<ForeignFunction, ForeignFunctionId>& foreignFunctions() const { return _foreign_functions; }
+    const Arena<Global, GlobalId>& globals() const { return _globals; }
     /** Selected parser implementations, in source order. */
     const std::vector<ParserRoot>& parserRoots() const { return _parser_roots; }
+    /** Module-level functions run at initialization, in order. */
+    const std::vector<Initializer>& initializers() const { return _initializers; }
+    /** Selected public ordinary functions, in source order. */
+    const std::vector<FunctionId>& functionRoots() const { return _function_roots; }
+    /** Native headers that the foreign declarations depend on, in source order without duplicates. */
+    const std::vector<std::string>& cxxIncludes() const { return _cxx_includes; }
 
     bool isValid(TypeId id) const { return _types.isValid(id); }
     bool isValid(FunctionId id) const { return _functions.isValid(id); }
@@ -119,6 +186,8 @@ public:
     bool isValid(InstId id) const { return _instructions.isValid(id); }
     bool isValid(TypeDeclId id) const { return _type_decls.isValid(id); }
     bool isValid(DeclId id) const { return _declarations.isValid(id); }
+    bool isValid(ForeignFunctionId id) const { return _foreign_functions.isValid(id); }
+    bool isValid(GlobalId id) const { return _globals.isValid(id); }
 
 private:
     friend class Builder;
@@ -130,7 +199,12 @@ private:
     Arena<Inst, InstId> _instructions;
     Arena<TypeDecl, TypeDeclId> _type_decls;
     Arena<Declaration, DeclId> _declarations;
+    Arena<ForeignFunction, ForeignFunctionId> _foreign_functions;
+    Arena<Global, GlobalId> _globals;
     std::vector<ParserRoot> _parser_roots;
+    std::vector<Initializer> _initializers;
+    std::vector<FunctionId> _function_roots;
+    std::vector<std::string> _cxx_includes;
 
     TypeId _void_type;
     TypeId _int64_type;
@@ -138,8 +212,20 @@ private:
     TypeId _uint64_type;       /**< invalid until first requested */
     TypeId _bytes_type;        /**< invalid until first requested */
     TypeId _parser_state_type; /**< invalid until first requested */
+    TypeId _bool_type;         /**< invalid until first requested */
+    TypeId _string_type;       /**< invalid until first requested */
 
     SourceManager _sources;
 };
+
+/** The affine discipline of an instantiated type: a tuple inherits it from any element that has it. */
+ValueDiscipline typeDiscipline(const Package& package, TypeId id);
+
+/**
+ * How `inst` treats its operand `index`. The role of a call's operand follows the callee's parameter: a taken affine
+ * value is consumed, and a borrowed or copied one is not. Every other opcode has the role its schema gives. Callers
+ * that check ownership use this one query so that they agree.
+ */
+OperandRole operandRole(const Package& package, const Inst& inst, size_t index);
 
 } // namespace spicy::detail::pir::ir

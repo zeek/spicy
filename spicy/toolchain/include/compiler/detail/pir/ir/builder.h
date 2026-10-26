@@ -25,29 +25,80 @@ public:
     TypeId bytesType();
     /** Interns `parser.state` lazily so procedural-only packages keep stable type numbering. */
     TypeId parserStateType();
+    TypeId boolType();
+    TypeId stringType();
 
     /** Interns a nominal unit type structurally by `TypeDeclId`. */
     TypeId unitType(TypeDeclId decl);
+    /** Interns an opaque value type nominally by `TypeDeclId`. */
+    TypeId opaqueType(TypeDeclId decl);
     /** Interns a tuple type structurally by its element types. */
     TypeId tupleType(std::vector<TypeId> elements);
     TypeId vectorType(TypeId element);
+    /** Interns a set type, whose elements are `element`. */
+    TypeId setType(TypeId element);
+    /** Interns a writable place holding `element`; places are never stored in other values. */
+    TypeId placeType(TypeId element);
 
     /** Declares a nominal unit type; returns its identity. */
     TypeDeclId createUnitDecl(std::string name, SourceSpanId span = {});
     /** Declares a field owned by `unit`, appended in call order. */
     DeclId createFieldDecl(TypeDeclId unit, std::string name, TypeId type, SourceSpanId span = {});
+    /** Declares a nominal opaque value type bound to the native type described by `info`. */
+    TypeDeclId createOpaqueTypeDecl(std::string name, OpaqueTypeInfo info, SourceSpanId span = {});
+    /** Declares a function implemented outside PIR and returns its identity. */
+    /** Declares a foreign function that the target adapter implements, which therefore has no native symbol. */
+    ForeignFunctionId createTargetForeignFunction(std::string name,
+                                                  std::vector<ForeignParameter> parameters,
+                                                  TypeId result_type,
+                                                  SourceSpanId span = {});
+    ForeignFunctionId createForeignFunction(std::string name,
+                                            std::string cxx_name,
+                                            std::vector<ForeignParameter> parameters,
+                                            TypeId result_type,
+                                            SourceSpanId span = {},
+                                            bool have_prototype = false);
 
     /** Adds unchecked declaration content for verifier tests: does not append to `owner`'s fields. */
+    FunctionId createParserFunctionForTesting(TypeDeclId unit, std::vector<Parameter> parameters, TypeId unit_type);
     DeclId createFieldDeclForTesting(TypeDeclId owner, std::string name, TypeId type, SourceSpanId span = {});
     /** Appends `field` to `owner`'s fields list again, for verifier tests of duplicate membership. */
     void appendFieldForTesting(TypeDeclId owner, DeclId field);
 
+    /**
+     * Declares a package-level variable of `type`. Its initializer is set by `setGlobalInitializer()`, which
+     * the caller does once the initializer function exists, so that the variable can be referenced before then.
+     */
+    GlobalId createGlobal(std::string name, TypeId type, SourceSpanId span = {});
+    void setGlobalInitializer(GlobalId global, FunctionId initializer);
+    /** Appends a module-level function to run at the given initialization phase. */
+    void addInitializer(InitPhase phase, FunctionId function);
     /** Appends a selected parser implementation; call only once the function is complete. */
-    void addParserRoot(TypeDeclId unit, FunctionId function);
+    void addParserRoot(TypeDeclId unit,
+                       FunctionId function,
+                       std::string name = {},
+                       std::optional<ContextIdentity> context = {});
+    /** Appends a selected public ordinary function; call only once the function is complete. */
+    void addFunctionRoot(FunctionId function);
+    /** Records a native header to include; repeated headers are ignored. */
+    void addCxxInclude(std::string header);
 
     FunctionId createFunction(std::string name, TypeId result_type, SourceSpanId span = {});
+    /** Creates an ordinary function whose parameters are `parameters`, in order. A bare type is a taken value. */
+    FunctionId createFunction(std::string name,
+                              std::vector<Parameter> parameters,
+                              TypeId result_type,
+                              SourceSpanId span = {});
     /** Creates a `FunctionKind::Parser` function whose one parameter is `state_type`. */
-    FunctionId createParserFunction(TypeDeclId unit, TypeId state_type, TypeId unit_type, SourceSpanId span = {});
+    /**
+     * Creates a parser function. A parser that shares a `%context` instance with other parsers also takes a writable
+     * borrow of the place that holds it, whose value type is `context`.
+     */
+    FunctionId createParserFunction(TypeDeclId unit,
+                                    TypeId state_type,
+                                    TypeId unit_type,
+                                    SourceSpanId span = {},
+                                    std::optional<TypeId> context = {});
     RegionId createRegion();
     BlockId createBlock(RegionId region);
 
@@ -69,6 +120,8 @@ public:
     InstId addConstant(BlockId block, int64_t value, SourceSpanId span = {});
     InstId addAdd(BlockId block, InstId lhs, InstId rhs, SourceSpanId span = {});
     InstId addReturn(BlockId block, InstId value, SourceSpanId span = {});
+    /** Adds the `core.return` of a function with a `void` result, which carries no operand. */
+    InstId addReturnVoid(BlockId block, SourceSpanId span = {});
 
     /**
      * Adds `core.argument` for parameter `index` of `function`; must be added in increasing
@@ -90,11 +143,54 @@ public:
     InstId addYield(BlockId block, std::vector<InstId> values, SourceSpanId span = {});
     InstId addVectorEmpty(BlockId block, TypeId element, SourceSpanId span = {});
     InstId addVectorAppend(BlockId block, InstId vector, InstId value, SourceSpanId span = {});
+    /** Adds `core.set_empty` of `element`. */
+    InstId addSetEmpty(BlockId block, TypeId element, SourceSpanId span = {});
+    /** Adds `core.set_insert`, which adds `value` to `set` and yields the set. */
+    InstId addSetInsert(BlockId block, InstId set, InstId value, SourceSpanId span = {});
     InstId addEnterBound(BlockId block, InstId state, InstId length, SourceSpanId span = {});
     InstId addLeaveBound(BlockId block, InstId state, SourceSpanId span = {});
+
+    /**
+     * Declares that input before the parser's current position is no longer needed, so the host may drop it. The
+     * result is the state after the release; the position does not change. Values already extracted from the input
+     * stay valid.
+     */
+    InstId addReleaseInput(BlockId block, InstId state, SourceSpanId span = {});
     InstId addRepeatToBound(BlockId block, std::vector<InstId> carried, RegionId body, SourceSpanId span = {});
     InstId addParseSubunit(BlockId block, InstId state, FunctionId child, SourceSpanId span = {});
     InstId addReadBytes(BlockId block, InstId state, uint64_t length, SourceSpanId span = {});
+    /** Adds `opaque.op` calling `function` with `args`; its result type is the declaration's. */
+    InstId addOpaqueOp(BlockId block, ForeignFunctionId function, std::vector<InstId> args, SourceSpanId span = {});
+    /** Adds `core.call` calling `function` with `args`; its result type is the function's. */
+    InstId addCall(BlockId block, FunctionId function, std::vector<InstId> args, SourceSpanId span = {});
+    /** Adds `core.tuple` of `elements`, in order. */
+    InstId addTuple(BlockId block, std::vector<InstId> elements, SourceSpanId span = {});
+    InstId addBoolConstant(BlockId block, bool value, SourceSpanId span = {});
+    InstId addStringConstant(BlockId block, std::string value, SourceSpanId span = {});
+    InstId addBytesConstant(BlockId block, std::string value, SourceSpanId span = {});
+    /** Adds `core.uint64_constant` holding `value`. */
+    InstId addUint64Constant(BlockId block, uint64_t value, SourceSpanId span = {});
+    InstId addUint8Constant(BlockId block, uint8_t value, SourceSpanId span = {});
+    /** Adds `core.foreign_constant` naming a native constant `spelling` of the opaque type `type`. */
+    InstId addForeignConstant(BlockId block, TypeId type, std::string spelling, SourceSpanId span = {});
+    /** Adds `core.port_constant` holding a port of type `type`, which is the opaque native port type. */
+    InstId addPortConstant(BlockId block, TypeId type, PortLiteral value, SourceSpanId span = {});
+    /** Adds `core.global_place` addressing `global`, which stays valid for the whole program. */
+    InstId addGlobalPlace(BlockId block, GlobalId global, SourceSpanId span = {});
+    /** Adds `core.local_place` that holds a copy of `initial`, and returns the place. */
+    InstId addLocalPlace(BlockId block, InstId initial, SourceSpanId span = {});
+    /** Adds `unit.field_place` addressing `field` of `unit_value`, which stays valid only while the unit is. */
+    InstId addFieldPlace(BlockId block, InstId unit_value, DeclId field, SourceSpanId span = {});
+    /** Adds `core.load` reading the element stored in `place`. */
+    InstId addLoad(BlockId block, InstId place, SourceSpanId span = {});
+    /** Adds `core.store` writing `value` into `place`. */
+    InstId addStore(BlockId block, InstId place, InstId value, SourceSpanId span = {});
+    /** Adds `core.equal` comparing two values of the same comparable type. */
+    InstId addEqual(BlockId block, InstId lhs, InstId rhs, SourceSpanId span = {});
+    /** Adds the terminating `core.branch` on `condition`, transferring control to `then_block` or `else_block`. */
+    InstId addBranch(BlockId block, InstId condition, BlockId then_block, BlockId else_block, SourceSpanId span = {});
+    /** Adds the terminating `core.jump` to `target`. */
+    InstId addJump(BlockId block, BlockId target, SourceSpanId span = {});
 
 private:
     Package& _package;

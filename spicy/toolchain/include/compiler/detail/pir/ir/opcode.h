@@ -14,28 +14,212 @@
 
 namespace spicy::detail::pir::ir {
 
+/**
+ * @defgroup pir_opcodes PIR opcodes
+ *
+ * PIR instruction semantics
+ */
+
+/**
+ * A PIR instruction's operation
+ *
+ * @ingroup pir_opcodes
+ */
 enum class Opcode {
-    Constant,
+    /**
+     * Adds two of the same integer type. Result is the type of the first.
+     *
+     * Currently only applies to int64 and uint64.
+     */
     Add,
+    /**
+     * Returns from a function. The operand must have the same type as function return.
+     */
     Return,
+    /**
+     * Gets the argument at the provided position. Same type as the resulting value.
+     */
     Argument,
+    /**
+     * Gets the tuple value at the provided position. Same type as that tuple position's value.
+     */
     TupleGet,
+    /**
+     * Parses an integer from the provided parser state. Returns a tuple with the updated
+     * parser state and the parsed value.
+     */
     ReadInteger,
+    /**
+     * Finishes parsing for the unit and returns the parsed value. This is an alternative
+     * to a simple function return, but for parse functions.
+     */
     Finish,
+    /**
+     * Initializes a unit for parsing.
+     */
     UnitCreate,
+    /**
+     * Marks the field as done parsing and returns the updated unit value. This is the
+     * point where the field will get stored and is its fully parsed value.
+     */
     PublishField,
+    /**
+     * Retrieves an argument to a nested region. Same as Argument, but for the region.
+     */
     RegionArgument,
+    /**
+     * Supplies the value(s) of a nested region. Must return what the owning operation
+     * expects.
+     */
     Yield,
+    /**
+     * Creates an empty vector of the specified type.
+     */
     VectorEmpty,
+    /**
+     * Appends an element to the supplied vector. It consumes the collection and returns
+     * the updated collection.
+     */
     VectorAppend,
+    /**
+     * Enters a bounded region, where the parser state is bounded to a certain byte
+     * length. The returned bounded parser state is used for various other bounded
+     * operations.
+     */
     EnterBound,
+    /**
+     * Leaves a bounded region, which was entered via EnterBound. Must consume the full
+     * bounded parser state.
+     */
     LeaveBound,
+    /**
+     * Repeats until a bound is reached. Returns a tuple containing the parser state and
+     * the carried value.
+     */
     RepeatToBound,
+    /**
+     * Parses a unit from within some other unit. Returns a tuple with the updated parser
+     * state and the parsed value.
+     */
     ParseSubunit,
+    /**
+     * Parses bytes. Returns a tuple with the updated parser state and the parsed value.
+     */
     ReadBytes,
+    /**
+     * Invokes a foreign function (via its payload). Operands are call arguments. Result
+     * type matches the declared result.
+     *
+     * PIR does not inspect opaque calls and their implementation. These may potentially
+     * read or write external state.
+     */
+    OpaqueOp,
+    /**
+     * A simple call for a user-defined function. Operands are call operands.
+     */
+    Call,
+    /**
+     * A local storage location. This distinguishes SSA values from the legitimate user-defined variables.
+     */
+    LocalPlace,
+    /**
+     * Retrieves the value from a place.
+     */
+    Load,
+    /**
+     * Stores the value into a place.
+     */
+    Store,
+    /**
+     * Creates a tuple with the provided operands.
+     */
+    Tuple,
+    /**
+     * Creates a boolean.
+     */
+    BoolConstant,
+    /**
+     * Creates a string.
+     */
+    StringConstant,
+    /**
+     * Creates a bytes constant.
+     */
+    BytesConstant,
+    /**
+     * Storage of a field.
+     */
+    FieldPlace,
+    /**
+     * If-then-else. First operand is the condition. The payload contains two blocks for
+     * the then/else results.
+     */
+    Branch,
+    /**
+     * An unconditional jump. Used, for example, in an if statement to jump to
+     * the next block.
+     */
+    Jump,
+    /**
+     * Checks for equality.
+     */
+    Equal,
+    /**
+     * A reference to a global variable.
+     */
+    GlobalPlace,
+    /**
+     * An int64 constant.
+     */
+    Int64Constant,
+    /**
+     * A uint64 constant.
+     */
+    Uint64Constant,
+    /**
+     * A uint8 constant.
+     */
+    Uint8Constant,
+    /**
+     * A constant for foreign values, such as hilti::Protocol.
+     */
+    ForeignConstant,
+    /**
+     * A port constant.
+     */
+    PortConstant,
+    /**
+     * Produces an empty set.
+     */
+    SetEmpty,
+    /**
+     * Inserts an element into a set. Consumes the collection and returns the updated
+     * set.
+     */
+    SetInsert,
+    /**
+     * Tells the runtime that it is done with input before the current cursor. Returns
+     * new parser state.
+     */
+    ReleaseInput,
 };
 
-enum class TypeKind { Void, Int64, UInt8, UInt64, Bytes, ParserState, Unit, Tuple, Vector };
+enum class TypeKind {
+    Void,
+    Int64,
+    UInt8,
+    UInt64,
+    Bytes,
+    ParserState,
+    Unit,
+    Tuple,
+    Vector,
+    Set,
+    Opaque,
+    Place,
+    Bool,
+    String
+};
 
 enum class TypeConstraintKind {
     Any,
@@ -74,13 +258,18 @@ constexpr ValueDiscipline typeKindDiscipline(TypeKind kind) {
     switch ( kind ) {
         case TypeKind::ParserState:
         case TypeKind::Unit:
-        case TypeKind::Vector: return ValueDiscipline::Affine;
+        case TypeKind::Vector:
+        case TypeKind::Set: return ValueDiscipline::Affine;
         case TypeKind::Void:
         case TypeKind::Int64:
         case TypeKind::UInt8:
         case TypeKind::UInt64:
         case TypeKind::Bytes:
-        case TypeKind::Tuple: return ValueDiscipline::Copyable;
+        case TypeKind::Tuple:
+        case TypeKind::Opaque:
+        case TypeKind::Place:
+        case TypeKind::Bool:
+        case TypeKind::String: return ValueDiscipline::Copyable;
     }
 
     return ValueDiscipline::Copyable;
@@ -154,10 +343,71 @@ struct FieldPayload {
     friend constexpr bool operator==(FieldPayload, FieldPayload) = default;
 };
 
+struct GlobalPayload {
+    GlobalId global;
+
+    friend constexpr bool operator==(GlobalPayload, GlobalPayload) = default;
+};
+
+struct Uint64Literal {
+    uint64_t value = 0;
+
+    friend constexpr bool operator==(Uint64Literal, Uint64Literal) = default;
+};
+
+/** The transport protocol of a port, as the runtime's `hilti::rt::Protocol` names it. */
+enum class Transport { TCP, UDP, ICMP };
+
+struct PortLiteral {
+    uint16_t number = 0;
+    Transport transport = Transport::TCP;
+
+    friend constexpr bool operator==(PortLiteral, PortLiteral) = default;
+};
+
 struct FunctionPayload {
     FunctionId function;
 
     friend constexpr bool operator==(FunctionPayload, FunctionPayload) = default;
+};
+
+struct ForeignFunctionPayload {
+    ForeignFunctionId function;
+
+    friend constexpr bool operator==(ForeignFunctionPayload, ForeignFunctionPayload) = default;
+};
+
+/** Successors of `core.branch`: `then_block` when its condition is true, `else_block` otherwise. */
+struct BranchPayload {
+    BlockId then_block;
+    BlockId else_block;
+
+    friend constexpr bool operator==(BranchPayload, BranchPayload) = default;
+};
+
+/** The successor of `core.jump`. */
+struct JumpPayload {
+    BlockId target;
+
+    friend constexpr bool operator==(JumpPayload, JumpPayload) = default;
+};
+
+struct BoolLiteral {
+    bool value = false;
+
+    friend constexpr bool operator==(BoolLiteral, BoolLiteral) = default;
+};
+
+struct StringLiteral {
+    std::string value;
+
+    friend bool operator==(const StringLiteral&, const StringLiteral&) = default;
+};
+
+struct BytesLiteral {
+    std::string value;
+
+    friend bool operator==(const BytesLiteral&, const BytesLiteral&) = default;
 };
 
 struct ReadBytesPayload {
@@ -174,7 +424,16 @@ using InstPayload = std::variant<std::monostate,
                                  UnitPayload,
                                  FieldPayload,
                                  FunctionPayload,
-                                 ReadBytesPayload>;
+                                 ReadBytesPayload,
+                                 ForeignFunctionPayload,
+                                 BoolLiteral,
+                                 StringLiteral,
+                                 BytesLiteral,
+                                 BranchPayload,
+                                 JumpPayload,
+                                 GlobalPayload,
+                                 Uint64Literal,
+                                 PortLiteral>;
 
 enum class PayloadKind {
     None,
@@ -186,6 +445,15 @@ enum class PayloadKind {
     Field,
     Function,
     ReadBytes,
+    ForeignFunction,
+    BoolLiteral,
+    StringLiteral,
+    BytesLiteral,
+    Branch,
+    Jump,
+    Global,
+    Uint64Literal,
+    Port,
 };
 
 /** Whether a suspending parser read consumes bytes and how it resumes. */
@@ -241,6 +509,15 @@ constexpr bool payloadMatchesKind(const InstPayload& payload, PayloadKind kind) 
         case PayloadKind::Field: return std::holds_alternative<FieldPayload>(payload);
         case PayloadKind::Function: return std::holds_alternative<FunctionPayload>(payload);
         case PayloadKind::ReadBytes: return std::holds_alternative<ReadBytesPayload>(payload);
+        case PayloadKind::ForeignFunction: return std::holds_alternative<ForeignFunctionPayload>(payload);
+        case PayloadKind::BoolLiteral: return std::holds_alternative<BoolLiteral>(payload);
+        case PayloadKind::StringLiteral: return std::holds_alternative<StringLiteral>(payload);
+        case PayloadKind::BytesLiteral: return std::holds_alternative<BytesLiteral>(payload);
+        case PayloadKind::Branch: return std::holds_alternative<BranchPayload>(payload);
+        case PayloadKind::Jump: return std::holds_alternative<JumpPayload>(payload);
+        case PayloadKind::Global: return std::holds_alternative<GlobalPayload>(payload);
+        case PayloadKind::Uint64Literal: return std::holds_alternative<Uint64Literal>(payload);
+        case PayloadKind::Port: return std::holds_alternative<PortLiteral>(payload);
     }
 
     return false;
@@ -251,7 +528,8 @@ namespace detail {
 inline constexpr std::span<const TypeConstraint> KNoOperandTypes{};
 inline constexpr std::span<const OperandRole> KNoOperandRoles{};
 
-inline constexpr TypeConstraint KAddOperandTypes[] = {fixedType(TypeKind::Int64), fixedType(TypeKind::Int64)};
+// Both operands have the same integer type, which the verifier checks; the result has that type too.
+inline constexpr TypeConstraint KAddOperandTypes[] = {anyType(), anyType()};
 inline constexpr OperandRole KAddOperandRoles[] = {OperandRole::Borrow, OperandRole::Borrow};
 
 inline constexpr TypeConstraint KReturnOperandTypes[] = {sameAsFunctionResult()};
@@ -271,6 +549,8 @@ inline constexpr OperandRole KPublishFieldOperandRoles[] = {OperandRole::Consume
 
 inline constexpr TypeConstraint KVectorAppendOperandTypes[] = {fixedType(TypeKind::Vector), anyType()};
 inline constexpr OperandRole KVectorAppendOperandRoles[] = {OperandRole::Consume, OperandRole::Consume};
+inline constexpr TypeConstraint KSetInsertOperandTypes[] = {fixedType(TypeKind::Set), anyType()};
+inline constexpr OperandRole KSetInsertOperandRoles[] = {OperandRole::Consume, OperandRole::Consume};
 
 inline constexpr TypeConstraint KEnterBoundOperandTypes[] = {fixedType(TypeKind::ParserState), anyType()};
 inline constexpr OperandRole KEnterBoundOperandRoles[] = {OperandRole::Consume, OperandRole::Borrow};
@@ -278,6 +558,20 @@ inline constexpr OperandRole KEnterBoundOperandRoles[] = {OperandRole::Consume, 
 inline constexpr TypeConstraint KParseStateOperandTypes[] = {fixedType(TypeKind::ParserState)};
 inline constexpr OperandRole KParseStateOperandRoles[] = {OperandRole::Consume};
 
+inline constexpr TypeConstraint KPlaceOperandTypes[] = {anyType()};
+inline constexpr OperandRole KPlaceOperandRoles[] = {OperandRole::Borrow};
+
+inline constexpr TypeConstraint KFieldPlaceOperandTypes[] = {anyType()};
+inline constexpr OperandRole KFieldPlaceOperandRoles[] = {OperandRole::Borrow};
+
+inline constexpr TypeConstraint KStoreOperandTypes[] = {anyType(), anyType()};
+inline constexpr OperandRole KStoreOperandRoles[] = {OperandRole::Borrow, OperandRole::Consume};
+inline constexpr OperandRole KLocalPlaceOperandRoles[] = {OperandRole::Consume};
+
+inline constexpr TypeConstraint KBranchOperandTypes[] = {fixedType(TypeKind::Bool)};
+inline constexpr OperandRole KBranchOperandRoles[] = {OperandRole::Borrow};
+inline constexpr TypeConstraint KEqualOperandTypes[] = {anyType(), anyType()};
+inline constexpr OperandRole KEqualOperandRoles[] = {OperandRole::Borrow, OperandRole::Borrow};
 inline constexpr TypeConstraint KVariadicOperandTypes[] = {anyType()};
 inline constexpr OperandRole KVariadicOperandRoles[] = {OperandRole::Consume};
 
@@ -308,18 +602,7 @@ inline constexpr ParserOperationContract KSubunitContract{
 
 // One entry per `Opcode` value, in declaration order, so `schemaFor()` can index directly without
 // per-call allocation.
-inline constexpr std::array<OpcodeSchema, 18> KSchemas{{
-    OpcodeSchema{
-        .opcode = Opcode::Constant,
-        .spelling = "core.constant",
-        .operand_types = KNoOperandTypes,
-        .operand_roles = KNoOperandRoles,
-        .result_type = fixedType(TypeKind::Int64),
-        .payload_kind = PayloadKind::Int64Literal,
-        .is_terminator = false,
-        .is_pure = true,
-        .parser_contract = std::nullopt,
-    },
+inline constexpr std::array<OpcodeSchema, 40> KSchemas{{
     OpcodeSchema{
         .opcode = Opcode::Add,
         .spelling = "core.add",
@@ -490,6 +773,195 @@ inline constexpr std::array<OpcodeSchema, 18> KSchemas{{
                  .is_terminator = false,
                  .is_pure = false,
                  .parser_contract = KReadBytesContract},
+    OpcodeSchema{.opcode = Opcode::OpaqueOp,
+                 .spelling = "opaque.op",
+                 // The operands are checked against the payload's declaration rather than a static constraint,
+                 // so an arbitrary count is allowed here. The result is that declaration's result type.
+                 .operand_types = KNoOperandTypes,
+                 .operand_roles = KNoOperandRoles,
+                 .result_type = anyType(),
+                 .payload_kind = PayloadKind::ForeignFunction,
+                 .is_terminator = false,
+                 .is_pure = false,
+                 .variadic = true},
+    OpcodeSchema{.opcode = Opcode::Call,
+                 .spelling = "core.call",
+                 // Operands follow the callee's parameters, which the verifier checks against the payload.
+                 .operand_types = KNoOperandTypes,
+                 .operand_roles = KNoOperandRoles,
+                 .result_type = anyType(),
+                 .payload_kind = PayloadKind::Function,
+                 .is_terminator = false,
+                 .is_pure = false,
+                 .variadic = true},
+    OpcodeSchema{.opcode = Opcode::LocalPlace,
+                 .spelling = "core.local_place",
+                 .operand_types = KPlaceOperandTypes,
+                 .operand_roles = KLocalPlaceOperandRoles,
+                 .result_type = anyType(),
+                 .payload_kind = PayloadKind::None,
+                 .is_terminator = false,
+                 .is_pure = false},
+    OpcodeSchema{.opcode = Opcode::Load,
+                 .spelling = "core.load",
+                 .operand_types = KPlaceOperandTypes,
+                 .operand_roles = KPlaceOperandRoles,
+                 .result_type = anyType(),
+                 .payload_kind = PayloadKind::None,
+                 .is_terminator = false,
+                 .is_pure = false},
+    OpcodeSchema{.opcode = Opcode::Store,
+                 .spelling = "core.store",
+                 .operand_types = KStoreOperandTypes,
+                 .operand_roles = KStoreOperandRoles,
+                 .result_type = fixedType(TypeKind::Void),
+                 .payload_kind = PayloadKind::None,
+                 .is_terminator = false,
+                 .is_pure = false},
+    OpcodeSchema{.opcode = Opcode::Tuple,
+                 .spelling = "core.tuple",
+                 // Operands are the elements, in order; the result is the tuple of their types.
+                 .operand_types = KNoOperandTypes,
+                 .operand_roles = KNoOperandRoles,
+                 .result_type = fixedType(TypeKind::Tuple),
+                 .payload_kind = PayloadKind::None,
+                 .is_terminator = false,
+                 .is_pure = true,
+                 .variadic = true},
+    OpcodeSchema{.opcode = Opcode::BoolConstant,
+                 .spelling = "core.bool_constant",
+                 .operand_types = KNoOperandTypes,
+                 .operand_roles = KNoOperandRoles,
+                 .result_type = fixedType(TypeKind::Bool),
+                 .payload_kind = PayloadKind::BoolLiteral,
+                 .is_terminator = false,
+                 .is_pure = true},
+    OpcodeSchema{.opcode = Opcode::StringConstant,
+                 .spelling = "core.string_constant",
+                 .operand_types = KNoOperandTypes,
+                 .operand_roles = KNoOperandRoles,
+                 .result_type = fixedType(TypeKind::String),
+                 .payload_kind = PayloadKind::StringLiteral,
+                 .is_terminator = false,
+                 .is_pure = true},
+    OpcodeSchema{.opcode = Opcode::BytesConstant,
+                 .spelling = "core.bytes_constant",
+                 .operand_types = KNoOperandTypes,
+                 .operand_roles = KNoOperandRoles,
+                 .result_type = fixedType(TypeKind::Bytes),
+                 .payload_kind = PayloadKind::BytesLiteral,
+                 .is_terminator = false,
+                 .is_pure = true},
+    OpcodeSchema{.opcode = Opcode::FieldPlace,
+                 .spelling = "unit.field_place",
+                 // Operand 0 is the unit being parsed, borrowed to address one of its fields as a place.
+                 .operand_types = KFieldPlaceOperandTypes,
+                 .operand_roles = KFieldPlaceOperandRoles,
+                 .result_type = anyType(),
+                 .payload_kind = PayloadKind::Field,
+                 .is_terminator = false,
+                 .is_pure = false},
+    OpcodeSchema{.opcode = Opcode::Branch,
+                 .spelling = "core.branch",
+                 // Operand 0 is the condition; both successors are in the payload.
+                 .operand_types = KBranchOperandTypes,
+                 .operand_roles = KBranchOperandRoles,
+                 .result_type = fixedType(TypeKind::Void),
+                 .payload_kind = PayloadKind::Branch,
+                 .is_terminator = true,
+                 .is_pure = false},
+    OpcodeSchema{.opcode = Opcode::Jump,
+                 .spelling = "core.jump",
+                 .operand_types = KNoOperandTypes,
+                 .operand_roles = KNoOperandRoles,
+                 .result_type = fixedType(TypeKind::Void),
+                 .payload_kind = PayloadKind::Jump,
+                 .is_terminator = true,
+                 .is_pure = false},
+    OpcodeSchema{.opcode = Opcode::Equal,
+                 .spelling = "core.equal",
+                 // Both operands have the same type, which the verifier checks against the comparable types.
+                 .operand_types = KEqualOperandTypes,
+                 .operand_roles = KEqualOperandRoles,
+                 .result_type = fixedType(TypeKind::Bool),
+                 .payload_kind = PayloadKind::None,
+                 .is_terminator = false,
+                 .is_pure = true},
+    OpcodeSchema{.opcode = Opcode::GlobalPlace,
+                 .spelling = "core.global_place",
+                 .operand_types = KNoOperandTypes,
+                 .operand_roles = KNoOperandRoles,
+                 .result_type = anyType(),
+                 .payload_kind = PayloadKind::Global,
+                 .is_terminator = false,
+                 .is_pure = false},
+    OpcodeSchema{
+        .opcode = Opcode::Int64Constant,
+        .spelling = "core.int64_constant",
+        .operand_types = KNoOperandTypes,
+        .operand_roles = KNoOperandRoles,
+        .result_type = fixedType(TypeKind::Int64),
+        .payload_kind = PayloadKind::Int64Literal,
+        .is_terminator = false,
+        .is_pure = true,
+        .parser_contract = std::nullopt,
+    },
+    OpcodeSchema{.opcode = Opcode::Uint64Constant,
+                 .spelling = "core.uint64_constant",
+                 .operand_types = KNoOperandTypes,
+                 .operand_roles = KNoOperandRoles,
+                 .result_type = fixedType(TypeKind::UInt64),
+                 .payload_kind = PayloadKind::Uint64Literal,
+                 .is_terminator = false,
+                 .is_pure = true},
+    OpcodeSchema{.opcode = Opcode::Uint8Constant,
+                 .spelling = "core.uint8_constant",
+                 .operand_types = KNoOperandTypes,
+                 .operand_roles = KNoOperandRoles,
+                 .result_type = fixedType(TypeKind::UInt8),
+                 .payload_kind = PayloadKind::Uint64Literal,
+                 .is_terminator = false,
+                 .is_pure = true},
+    OpcodeSchema{.opcode = Opcode::ForeignConstant,
+                 .spelling = "core.foreign_constant",
+                 .operand_types = KNoOperandTypes,
+                 .operand_roles = KNoOperandRoles,
+                 .result_type = fixedType(TypeKind::Opaque),
+                 .payload_kind = PayloadKind::StringLiteral,
+                 .is_terminator = false,
+                 .is_pure = true},
+    OpcodeSchema{.opcode = Opcode::PortConstant,
+                 .spelling = "core.port_constant",
+                 .operand_types = KNoOperandTypes,
+                 .operand_roles = KNoOperandRoles,
+                 .result_type = fixedType(TypeKind::Opaque),
+                 .payload_kind = PayloadKind::Port,
+                 .is_terminator = false,
+                 .is_pure = true},
+    OpcodeSchema{.opcode = Opcode::SetEmpty,
+                 .spelling = "core.set_empty",
+                 .operand_types = KNoOperandTypes,
+                 .operand_roles = KNoOperandRoles,
+                 .result_type = fixedType(TypeKind::Set),
+                 .payload_kind = PayloadKind::None,
+                 .is_terminator = false,
+                 .is_pure = false},
+    OpcodeSchema{.opcode = Opcode::SetInsert,
+                 .spelling = "core.set_insert",
+                 .operand_types = KSetInsertOperandTypes,
+                 .operand_roles = KSetInsertOperandRoles,
+                 .result_type = sameAsOperand(),
+                 .payload_kind = PayloadKind::None,
+                 .is_terminator = false,
+                 .is_pure = false},
+    OpcodeSchema{.opcode = Opcode::ReleaseInput,
+                 .spelling = "parser.release_input",
+                 .operand_types = KParseStateOperandTypes,
+                 .operand_roles = KParseStateOperandRoles,
+                 .result_type = fixedType(TypeKind::ParserState),
+                 .payload_kind = PayloadKind::None,
+                 .is_terminator = false,
+                 .is_pure = false},
 }};
 
 } // namespace detail
@@ -506,11 +978,17 @@ constexpr const OpcodeSchema* schemaFor(Opcode opcode) {
 /** The effects used by passes that must preserve parser outcomes and publication order. */
 struct OperationEffects {
     bool reads_input = false;
+    /** Lets the host drop retained input before the cursor. Later parser operations cannot read it again. */
+    bool releases_input = false;
     bool changes_parser_state = false;
     bool allocates = false;
     bool publishes = false;
     bool may_suspend = false;
     bool may_fail = false;
+    bool reads_world = false;
+    bool writes_world = false;
+    bool reads_places = false;
+    bool writes_places = false;
 };
 
 constexpr OperationEffects effectsFor(Opcode opcode) {
@@ -527,18 +1005,45 @@ constexpr OperationEffects effectsFor(Opcode opcode) {
                     .may_fail = true};
         case Opcode::EnterBound:
         case Opcode::LeaveBound: return {.changes_parser_state = true, .may_fail = true};
+        case Opcode::ReleaseInput: return {.releases_input = true, .changes_parser_state = true};
         case Opcode::VectorEmpty:
         case Opcode::VectorAppend:
+        case Opcode::SetEmpty:
+        case Opcode::SetInsert:
         case Opcode::UnitCreate: return {.allocates = true};
         case Opcode::PublishField: return {.publishes = true};
+        // A foreign function may read and write any state, so it is opaque to every analysis.
+        case Opcode::OpaqueOp:
+        case Opcode::Call:
+            return {.may_fail = true,
+                    .reads_world = true,
+                    .writes_world = true,
+                    .reads_places = true,
+                    .writes_places = true};
+        case Opcode::LocalPlace: return {.allocates = true};
+        case Opcode::Load: return {.reads_places = true};
+        case Opcode::Store: return {.writes_places = true};
+        case Opcode::Tuple:
+        case Opcode::BoolConstant:
+        case Opcode::StringConstant:
+        case Opcode::BytesConstant:
+        case Opcode::Uint64Constant:
+        case Opcode::Uint8Constant:
+        case Opcode::ForeignConstant:
+        case Opcode::PortConstant: return {};
+        case Opcode::FieldPlace:
+        case Opcode::GlobalPlace: return {.reads_places = true};
         case Opcode::Finish:
         case Opcode::Yield:
         case Opcode::Return:
         case Opcode::Add:
-        case Opcode::Constant:
+        case Opcode::Int64Constant:
         case Opcode::Argument:
         case Opcode::RegionArgument:
-        case Opcode::TupleGet: return {};
+        case Opcode::TupleGet:
+        case Opcode::Branch:
+        case Opcode::Jump:
+        case Opcode::Equal: return {};
     }
     return {.reads_input = true,
             .changes_parser_state = true,

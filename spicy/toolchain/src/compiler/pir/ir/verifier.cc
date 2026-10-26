@@ -5,6 +5,7 @@
 #include <unordered_set>
 #include <variant>
 
+#include <spicy/compiler/detail/pir/ir/cfg.h>
 #include <spicy/compiler/detail/pir/ir/printer.h>
 #include <spicy/compiler/detail/pir/ir/reachability.h>
 #include <spicy/compiler/detail/pir/ir/verifier.h>
@@ -13,32 +14,10 @@ namespace spicy::detail::pir::ir {
 
 namespace {
 
-// The affine discipline of an actual instantiated type: a `Tuple` inherits affine discipline from
-// any element that itself has it (e.g. `tuple<parser.state, uint8>`), recursively.
-ValueDiscipline typeDiscipline(const Package& package, TypeId id, std::unordered_set<uint32_t>& visiting) {
-    if ( ! package.isValid(id) )
-        return ValueDiscipline::Copyable;
-
-    if ( ! visiting.insert(id.index).second )
-        return ValueDiscipline::Copyable;
-
-    const auto& type = package.type(id);
-    if ( typeKindDiscipline(type.kind) == ValueDiscipline::Affine )
-        return ValueDiscipline::Affine;
-
-    if ( type.kind == TypeKind::Tuple )
-        for ( auto element : type.type_arguments )
-            if ( typeDiscipline(package, element, visiting) == ValueDiscipline::Affine )
-                return ValueDiscipline::Affine;
-
-    visiting.erase(id.index);
-    return ValueDiscipline::Copyable;
-}
-
-ValueDiscipline typeDiscipline(const Package& package, TypeId id) {
-    std::unordered_set<uint32_t> visiting;
-    return typeDiscipline(package, id, visiting);
-}
+// Kinda weird, just makes a unique key for tuple instruction + its index
+// so we can check if this tuple instruction gets consumed multiple
+// times from just a "key."
+uint64_t slotKey(InstId tuple_inst, uint32_t index) { return (static_cast<uint64_t>(tuple_inst.index) << 32U) | index; }
 
 class Verifier {
 public:
@@ -49,15 +28,27 @@ public:
             if ( ! _package.isValid(type.declaration) )
                 _emitter.emit(diag::TypeMissingDeclaration, id);
         }
+        else if ( type.kind == TypeKind::Opaque ) {
+            if ( ! _package.isValid(type.declaration) ||
+                 _package.typeDecl(type.declaration).kind != TypeDeclKind::Opaque )
+                _emitter.emit(diag::TypeOpaqueMissingDeclaration, id);
+        }
         else if ( type.declaration.isSet() )
             _emitter.emit(diag::TypeUnexpectedDeclaration, id);
 
-        if ( type.kind == TypeKind::Tuple || type.kind == TypeKind::Vector ) {
-            if ( type.kind == TypeKind::Vector && type.type_arguments.size() != 1 )
+        if ( type.kind == TypeKind::Tuple || type.kind == TypeKind::Vector || type.kind == TypeKind::Set ) {
+            if ( (type.kind == TypeKind::Vector || type.kind == TypeKind::Set) && type.type_arguments.size() != 1 )
                 _emitter.emit(diag::TypeUnexpectedTypeArguments, id);
-            for ( size_t a = 0; a < type.type_arguments.size(); ++a )
+            for ( size_t a = 0; a < type.type_arguments.size(); ++a ) {
                 if ( ! _package.isValid(type.type_arguments[a]) )
                     _emitter.emit(diag::TypeInvalidTypeArgument, id, a);
+                else if ( _package.type(type.type_arguments[a]).kind == TypeKind::Place )
+                    _emitter.emit(diag::PlaceEscapes, id);
+            }
+        }
+        else if ( type.kind == TypeKind::Place ) {
+            if ( type.type_arguments.size() != 1 || ! _package.isValid(type.type_arguments[0]) )
+                _emitter.emit(diag::PlaceMissingElement, id);
         }
         else if ( ! type.type_arguments.empty() )
             _emitter.emit(diag::TypeUnexpectedTypeArguments, id);
@@ -65,6 +56,15 @@ public:
 
     void verifyTypeDecl(TypeDeclId id, const TypeDecl& decl) {
         _verifySpan(decl.span, id);
+
+        if ( decl.kind == TypeDeclKind::Opaque ) {
+            if ( ! decl.opaque )
+                _emitter.emit(diag::TypeDeclOpaqueInfoMismatch, id);
+            else if ( decl.opaque->cxx_name.empty() || ! decl.opaque->lifecycle )
+                _emitter.emit(diag::OpaqueDeclarationIncomplete, id);
+        }
+        else if ( decl.opaque )
+            _emitter.emit(diag::TypeDeclOpaqueInfoMismatch, id);
 
         for ( auto field_id : decl.fields ) {
             if ( ! _package.isValid(field_id) ) {
@@ -80,7 +80,56 @@ public:
 
             if ( ! _package.isValid(field.type) )
                 _emitter.emit(diag::InvalidFieldType, field_id);
+            else if ( _package.type(field.type).kind == TypeKind::Place )
+                _emitter.emit(diag::PlaceEscapes, field_id);
         }
+    }
+
+    void verifyForeignFunction(ForeignFunctionId id, const ForeignFunction& fn) {
+        _verifySpan(fn.span, id);
+
+        // A function has one implementation: a native symbol, or the target adapter.
+        if ( fn.cxx_name.empty() == ! fn.target_provided )
+            _emitter.emit(diag::ForeignFunctionMissingBinding, id);
+
+        if ( ! _package.isValid(fn.result_type) || typeDiscipline(_package, fn.result_type) == ValueDiscipline::Affine )
+            _emitter.emit(diag::ForeignFunctionInvalidResult, id);
+
+        for ( size_t p = 0; p < fn.parameters.size(); ++p ) {
+            const auto& parameter = fn.parameters[p];
+            if ( parameter.argument != ForeignArgument::Value )
+                continue;
+
+            // A by-value parameter takes its argument, so affinity does not restrict it; only a void or missing type
+            // does.
+            if ( ! _package.isValid(parameter.type) || parameter.type == _package.voidType() )
+                _emitter.emit(diag::ForeignFunctionInvalidParameter, id, p);
+        }
+    }
+
+    // Whether a value of `type` is an opaque value whose native type declares no copy behavior.
+    bool _isNonCopyableOpaque(TypeId type) const {
+        if ( ! _package.isValid(type) || _package.type(type).kind != TypeKind::Opaque )
+            return false;
+
+        const auto& decl = _package.typeDecl(_package.type(type).declaration);
+        return ! decl.opaque || ! decl.opaque->lifecycle || ! decl.opaque->lifecycle->copyable;
+    }
+
+    // Whether a native call may receive an operand of `type` for `parameter`, by its convention.
+    bool _acceptsArgument(const ForeignParameter& parameter, TypeId type) const {
+        if ( ! _package.isValid(type) )
+            return false;
+
+        switch ( parameter.argument ) {
+            case ForeignArgument::Value: return type == parameter.type;
+            case ForeignArgument::TypeInfo:
+            case ForeignArgument::AnyPointer:
+                return type != _package.voidType() && typeDiscipline(_package, type) == ValueDiscipline::Copyable;
+            case ForeignArgument::AnyTuple: return _package.type(type).kind == TypeKind::Tuple;
+        }
+
+        return false;
     }
 
     void verifyFunction(FunctionId id, const Function& fn) {
@@ -88,6 +137,14 @@ public:
 
         if ( ! _package.isValid(fn.result_type) )
             _emitter.emit(diag::InvalidFunctionResultType, id);
+        else if ( _package.type(fn.result_type).kind == TypeKind::Place )
+            _emitter.emit(diag::PlaceEscapes, id);
+
+        if ( fn.kind == FunctionKind::Normal ) {
+            for ( size_t p = 0; p < fn.parameters.size(); ++p )
+                if ( ! _isValidParameter(fn.parameters[p]) )
+                    _emitter.emit(diag::NormalFunctionInvalidParameter, id, p);
+        }
 
         _verifyFunctionKind(id, fn);
 
@@ -96,7 +153,56 @@ public:
             return;
         }
 
+        if ( fn.kind == FunctionKind::Parser ) {
+            _verifyRegion(id, fn.root_region, fn, {});
+            return;
+        }
+
+        // An ordinary function's body is a CFG, so its blocks are checked against the dominator tree and its
+        // affine values against all of its paths.
+        _beginBody(id, fn);
         _verifyRegion(id, fn.root_region, fn, {});
+        if ( ! _cfg.blocks.empty() )
+            _verifyBodyAffinity();
+        _endBody();
+    }
+
+    // Whether a parameter's type suits its mode. A taken value is copyable, or a unit, vector, or set that the callee
+    // owns. A borrow is the access to storage (a place) or to an affine object that the caller keeps; a parser state is
+    // consumed by parser operations only, so it is never borrowed.
+    bool _isValidParameter(const Parameter& parameter) const {
+        if ( ! _package.isValid(parameter.type) || parameter.type == _package.voidType() )
+            return false;
+
+        const auto kind = _package.type(parameter.type).kind;
+        const bool affine = typeDiscipline(_package, parameter.type) == ValueDiscipline::Affine;
+        switch ( parameter.mode ) {
+            case ParameterMode::Take:
+                return kind != TypeKind::Place &&
+                       (! affine || kind == TypeKind::Unit || kind == TypeKind::Vector || kind == TypeKind::Set);
+            case ParameterMode::Borrow:
+            case ParameterMode::BorrowMut:
+                return kind == TypeKind::Place || (affine && kind != TypeKind::ParserState && kind != TypeKind::Tuple);
+        }
+
+        return false;
+    }
+
+    void _beginBody(FunctionId id, const Function& fn) {
+        _cfg = buildCfg(_package, fn.root_region);
+        _in_body = true;
+        if ( _cfg.blocks.empty() )
+            return;
+
+        if ( ! isAcyclic(_cfg) )
+            _emitter.emit(diag::ControlFlowCycle, id);
+        _idom = immediateDominators(_cfg.successors, 0);
+    }
+
+    void _endBody() {
+        _in_body = false;
+        _cfg = {};
+        _idom.clear();
     }
 
     void _verifyRegion(FunctionId id, RegionId region_id, const Function& fn, InstId owner) {
@@ -107,7 +213,8 @@ public:
         if ( ! _owned_regions.insert(region_id.index).second )
             _emitter.emit(diag::InvalidStructuredRegion, owner.isSet() ? owner : InstId{});
         const auto& region = _package.region(region_id);
-        if ( region.blocks.size() != 1 )
+        bool multi_block_body = ! owner.isSet() && fn.kind != FunctionKind::Parser;
+        if ( multi_block_body ? region.blocks.empty() : region.blocks.size() != 1 )
             _emitter.emit(diag::RegionBlockCountMismatch, id, region.blocks.size());
 
         for ( auto block_id : region.blocks ) {
@@ -169,12 +276,23 @@ public:
 
         if ( fn.parser_unit != root.unit )
             _emitter.emit(diag::ParserRootUnitMismatch, root.function);
+
+        if ( root.context.has_value() != (fn.parameters.size() == 2) )
+            _emitter.emit(diag::ParserRootContextMismatch, root.function);
+        else if ( root.context && _package.isValid(fn.parameters[1].type) &&
+                  _package.type(fn.parameters[1].type).kind == TypeKind::Place &&
+                  _package.type(fn.parameters[1].type).type_arguments.size() == 1 ) {
+            // Every element of the context's tuple has a name, and nothing else does.
+            const auto& tuple = _package.type(_package.type(fn.parameters[1].type).type_arguments[0]);
+            if ( tuple.kind == TypeKind::Tuple && tuple.type_arguments.size() != root.context->elements.size() )
+                _emitter.emit(diag::ParserRootContextMismatch, root.function);
+        }
     }
 
 private:
     // Function kind/signature/parser-unit consistency.
     void _verifyFunctionKind(FunctionId id, const Function& fn) {
-        if ( fn.kind == FunctionKind::Normal ) {
+        if ( fn.kind != FunctionKind::Parser ) {
             if ( fn.parser_unit.isSet() )
                 _emitter.emit(diag::NormalFunctionWithParserUnit, id);
             return;
@@ -185,11 +303,18 @@ private:
             return;
         }
 
-        if ( fn.parameters.size() != 1 )
+        if ( fn.parameters.empty() || fn.parameters.size() > 2 )
             _emitter.emit(diag::ParserFunctionParameterCountMismatch, id, fn.parameters.size());
-        else if ( ! _package.isValid(fn.parameters[0]) ||
-                  _package.type(fn.parameters[0]).kind != TypeKind::ParserState )
+        else if ( ! _package.isValid(fn.parameters[0].type) ||
+                  _package.type(fn.parameters[0].type).kind != TypeKind::ParserState ||
+                  fn.parameters[0].mode != ParameterMode::Take )
             _emitter.emit(diag::ParserFunctionParameterTypeMismatch, id);
+        else if ( fn.parameters.size() == 2 &&
+                  (fn.parameters[1].mode != ParameterMode::BorrowMut || ! _package.isValid(fn.parameters[1].type) ||
+                   _package.type(fn.parameters[1].type).kind != TypeKind::Place ||
+                   _package.type(fn.parameters[1].type).type_arguments.size() != 1 ||
+                   _package.type(_package.type(fn.parameters[1].type).type_arguments[0]).kind != TypeKind::Tuple) )
+            _emitter.emit(diag::ParserFunctionContextParameterMismatch, id);
 
         if ( _package.isValid(fn.result_type) ) {
             const auto& result = _package.type(fn.result_type);
@@ -259,6 +384,11 @@ private:
                 bounded_states.insert(inst_id.index);
             else if ( inst.opcode == Opcode::EnterBound )
                 bounded_states.insert(inst_id.index);
+            else if ( inst.opcode == Opcode::ReleaseInput ) {
+                // Releasing input keeps the position and bounds of the state it receives.
+                if ( ! inst.args.empty() && bounded_states.contains(inst.args[0].index) )
+                    bounded_states.insert(inst_id.index);
+            }
             else if ( inst.opcode == Opcode::ReadInteger || inst.opcode == Opcode::ReadBytes ||
                       inst.opcode == Opcode::ParseSubunit ) {
                 if ( ! inst.args.empty() && bounded_states.contains(inst.args[0].index) )
@@ -289,7 +419,10 @@ private:
         if ( owner.isSet() )
             _verifyRegionSignature(block_id, owner, bounded_states);
         else {
-            _verifyArgumentPrefix(function_id, block_id, fn);
+            // Only the entry block may start with arguments; ordinary functions' other blocks hold none.
+            bool entry = block_id == _package.region(fn.root_region).blocks.front();
+            if ( entry )
+                _verifyArgumentPrefix(function_id, block_id, fn);
             for ( auto inst_id : block.insts ) {
                 if ( ! _package.isValid(inst_id) )
                     continue;
@@ -298,9 +431,13 @@ private:
                     _emitter.emit(diag::InvalidRegionArgument, inst_id);
                 else if ( inst.opcode == Opcode::Yield )
                     _emitter.emit(diag::InvalidYield, inst_id);
+                else if ( inst.opcode == Opcode::Argument && ! entry )
+                    _emitter.emit(diag::ArgumentNotLeading, inst_id);
             }
         }
-        _verifyParserStateAffinity(function_id, block_id);
+        // An ordinary function's body checks parser-state affinity across all of its blocks at once.
+        if ( owner.isSet() || fn.kind == FunctionKind::Parser )
+            _verifyParserStateAffinity(function_id, block_id);
         if ( ! owner.isSet() )
             _verifyUnitStateAffinity(function_id, block_id, fn);
     }
@@ -399,13 +536,6 @@ private:
         std::unordered_map<uint32_t, InstId> consumed_by;
         std::unordered_map<uint64_t, InstId> projected_by;
 
-        // Kinda weird, just makes a unique key for tuple instruction + its index
-        // so we can check if this tuple instruction gets consumed multiple
-        // times from just a "key.""
-        auto slot_key = [](InstId tuple_inst, uint32_t index) -> uint64_t {
-            return (static_cast<uint64_t>(tuple_inst.index) << 32) | index;
-        };
-
         for ( auto inst_id : block.insts ) {
             if ( ! _package.isValid(inst_id) )
                 continue;
@@ -422,18 +552,37 @@ private:
                 if ( typeDiscipline(_package, inst.result_type) != ValueDiscipline::Affine )
                     continue;
 
-                auto [it, inserted] = projected_by.try_emplace(slot_key(inst.args[0], payload->index), inst_id);
+                auto [it, inserted] = projected_by.try_emplace(slotKey(inst.args[0], payload->index), inst_id);
                 if ( ! inserted )
                     _emitter.emit(diag::ParserStateReused, inst_id);
                 continue;
             }
 
-            const auto* schema = schemaFor(inst.opcode);
-            if ( ! schema )
+            if ( ! schemaFor(inst.opcode) )
                 continue;
 
-            for ( size_t a = 0; a < inst.args.size() && ! schema->operand_roles.empty(); ++a ) {
-                if ( schema->operand_roles[std::min(a, schema->operand_roles.size() - 1)] != OperandRole::Consume )
+            // The operands are checked against the consumptions that came before them, so a value that this
+            // instruction consumes is not reported against itself.
+            for ( size_t a = 0; a < inst.args.size(); ++a ) {
+                auto arg = inst.args[a];
+                if ( ! _package.isValid(arg) )
+                    continue;
+
+                if ( typeDiscipline(_package, _package.inst(arg).result_type) != ValueDiscipline::Affine ) {
+                    // A place derived from a unit is an access to that unit.
+                    auto owner = _derivedOwner(arg);
+                    if ( owner.isSet() && consumed_by.contains(owner.index) )
+                        _emitter.emit(diag::UseAfterConsume, inst_id, a);
+                    continue;
+                }
+
+                auto role = operandRole(_package, inst, a);
+                if ( role == OperandRole::Borrow && consumed_by.contains(arg.index) )
+                    _emitter.emit(diag::UseAfterConsume, inst_id, a);
+            }
+
+            for ( size_t a = 0; a < inst.args.size(); ++a ) {
+                if ( operandRole(_package, inst, a) != OperandRole::Consume )
                     continue;
 
                 auto arg = inst.args[a];
@@ -547,8 +696,13 @@ private:
         if ( ! schema->is_terminator && is_last_in_block )
             _emitter.emit(diag::MissingTerminator, block_id);
 
-        if ( schema->variadic ? inst.args.size() < schema->operandCount() : inst.args.size() != schema->operandCount() )
+        // A void return has no operand; a value-returning one has exactly one, checked against its function below.
+        bool void_return = inst.opcode == Opcode::Return && inst.args.empty();
+        if ( ! void_return && (schema->variadic ? inst.args.size() < schema->operandCount() :
+                                                  inst.args.size() != schema->operandCount()) )
             _emitter.emit(diag::OperandCountMismatch, inst_id, schema->operandCount(), inst.args.size());
+        if ( void_return && function_result_type != _package.voidType() )
+            _emitter.emit(diag::OperandCountMismatch, inst_id, schema->operandCount(), 0);
 
         if ( ! payloadMatchesKind(inst.payload, schema->payload_kind) ) {
             if ( schema->payload_kind == PayloadKind::None )
@@ -557,21 +711,142 @@ private:
                 _emitter.emit(diag::MissingPayload, inst_id);
         }
 
+        // Opcodes without operand type constraints (such as calls) still need their operands checked for validity,
+        // block membership, and definition order.
         for ( size_t a = 0; a < inst.args.size(); ++a ) {
-            if ( schema->operand_types.empty() )
-                break;
-            _verifyOperand(function_id,
-                           inst_id,
-                           block_id,
-                           schema->operand_types[std::min(a, schema->operand_types.size() - 1)],
-                           a,
-                           inst.args[a],
-                           defined,
-                           function_result_type);
+            const TypeConstraint* constraint =
+                schema->operand_types.empty() ? nullptr :
+                                                &schema->operand_types[std::min(a, schema->operand_types.size() - 1)];
+            _verifyOperand(function_id, inst_id, block_id, constraint, a, inst.args[a], defined, function_result_type);
         }
 
         _verifyResultType(inst_id, inst, *schema);
         _verifyOpcodeSpecific(function_id, inst_id, inst);
+        _verifyBorrows(function_id, inst_id, inst);
+    }
+
+    // The unit value that a place was derived from by `unit.field_place`, if `id` is such a place. Using the place is
+    // an access to that unit value, so it ends when that value's ownership transfers. A unit value read out of
+    // storage is its own owner here: consuming it ends the access, whatever storage it came from.
+    InstId _derivedOwner(InstId id) const {
+        if ( ! _package.isValid(id) )
+            return {};
+
+        const auto& inst = _package.inst(id);
+        if ( inst.opcode != Opcode::FieldPlace || inst.args.empty() || ! _package.isValid(inst.args[0]) )
+            return {};
+
+        return inst.args[0];
+    }
+
+    // What a value is allowed to do because of where it comes from. A value derived from a borrowed parameter belongs
+    // to the caller: it cannot be consumed or returned, and it can be written only if the borrow allows writing.
+    struct Origin {
+        bool borrowed = false;
+        bool writable = true;
+    };
+
+    Origin _origin(FunctionId function, InstId id, unsigned depth = 0) const {
+        if ( depth > 64 || ! _package.isValid(id) || ! _package.isValid(function) )
+            return {};
+
+        const auto& inst = _package.inst(id);
+        switch ( inst.opcode ) {
+            case Opcode::Argument: {
+                const auto* payload = std::get_if<ArgumentPayload>(&inst.payload);
+                const auto& parameters = _package.function(function).parameters;
+                if ( ! payload || payload->index >= parameters.size() )
+                    return {};
+
+                switch ( parameters[payload->index].mode ) {
+                    case ParameterMode::Take: return {};
+                    case ParameterMode::Borrow: return {.borrowed = true, .writable = false};
+                    case ParameterMode::BorrowMut: return {.borrowed = true, .writable = true};
+                }
+
+                return {};
+            }
+
+            // A field of a borrowed unit is reached through the same borrow.
+            case Opcode::FieldPlace: return inst.args.empty() ? Origin{} : _origin(function, inst.args[0], depth + 1);
+
+            // Reading a copyable value yields an independent value. An affine value read from a place moves out of it,
+            // which only storage the callee may write allows.
+            case Opcode::Load: {
+                if ( inst.args.empty() || typeDiscipline(_package, inst.result_type) != ValueDiscipline::Affine )
+                    return {};
+
+                auto place = _origin(function, inst.args[0], depth + 1);
+                return place.borrowed && ! place.writable ? place : Origin{};
+            }
+
+            default: return {};
+        }
+    }
+
+    // Ownership and access rules that follow from where operands come from. They hold for any function, whatever it
+    // is called.
+    void _verifyBorrows(FunctionId function, InstId inst_id, const Inst& inst) {
+        auto denies_write = [&](size_t operand) {
+            return operand < inst.args.size() && [&] {
+                auto origin = _origin(function, inst.args[operand]);
+                return origin.borrowed && ! origin.writable;
+            }();
+        };
+
+        for ( size_t a = 0; a < inst.args.size(); ++a ) {
+            if ( ! _package.isValid(inst.args[a]) )
+                continue;
+
+            auto type = _package.inst(inst.args[a]).result_type;
+            if ( operandRole(_package, inst, a) == OperandRole::Consume &&
+                 typeDiscipline(_package, type) == ValueDiscipline::Affine && _origin(function, inst.args[a]).borrowed )
+                _emitter.emit(diag::BorrowedValueConsumed, inst_id, a);
+        }
+
+        switch ( inst.opcode ) {
+            case Opcode::Return:
+                if ( ! inst.args.empty() && _package.isValid(inst.args[0]) &&
+                     _origin(function, inst.args[0]).borrowed &&
+                     typeDiscipline(_package, _package.inst(inst.args[0]).result_type) == ValueDiscipline::Affine )
+                    _emitter.emit(diag::BorrowEscapes, inst_id);
+                return;
+
+            case Opcode::Store:
+                if ( denies_write(0) )
+                    _emitter.emit(diag::BorrowWriteDenied, inst_id, size_t{0});
+                return;
+
+            case Opcode::Call: {
+                const auto* payload = std::get_if<FunctionPayload>(&inst.payload);
+                if ( ! payload || ! _package.isValid(payload->function) )
+                    return;
+
+                const auto& callee = _package.function(payload->function);
+                for ( size_t a = 0; a < inst.args.size() && a < callee.parameters.size(); ++a )
+                    if ( callee.parameters[a].mode == ParameterMode::BorrowMut && denies_write(a) )
+                        _emitter.emit(diag::BorrowWriteDenied, inst_id, a);
+                return;
+            }
+
+            case Opcode::OpaqueOp: {
+                // A native `inout` parameter writes through the place it receives.
+                const auto* payload = std::get_if<ForeignFunctionPayload>(&inst.payload);
+                if ( ! payload || ! _package.isValid(payload->function) )
+                    return;
+
+                const auto& foreign = _package.foreignFunction(payload->function);
+                for ( size_t a = 0; a < inst.args.size() && a < foreign.parameters.size(); ++a ) {
+                    const auto& parameter = foreign.parameters[a];
+                    if ( parameter.argument == ForeignArgument::Value && _package.isValid(parameter.type) &&
+                         _package.type(parameter.type).kind == TypeKind::Place && denies_write(a) )
+                        _emitter.emit(diag::BorrowWriteDenied, inst_id, a);
+                }
+                return;
+            }
+
+            default: return;
+        }
     }
 
     // Result/operand construction that depends on payload content or on
@@ -590,7 +865,7 @@ private:
                     return;
 
                 const auto& fn = _package.function(function_id);
-                if ( payload->index < fn.parameters.size() && inst.result_type != fn.parameters[payload->index] )
+                if ( payload->index < fn.parameters.size() && inst.result_type != fn.parameters[payload->index].type )
                     _emitter.emit(diag::ArgumentResultTypeMismatch, inst_id);
                 return;
             }
@@ -620,6 +895,218 @@ private:
 
                 if ( inst.result_type != operand_type.type_arguments[payload->index] )
                     _emitter.emit(diag::TupleGetResultTypeMismatch, inst_id);
+                return;
+            }
+
+            case Opcode::Call: {
+                const auto* payload = std::get_if<FunctionPayload>(&inst.payload);
+                if ( ! payload )
+                    return;
+
+                if ( ! _package.isValid(payload->function) ) {
+                    _emitter.emit(diag::CallInvalidPayload, inst_id);
+                    return;
+                }
+
+                const auto& callee = _package.function(payload->function);
+                if ( callee.kind != FunctionKind::Normal )
+                    _emitter.emit(diag::CallTargetNotNormal, inst_id);
+
+                if ( inst.args.size() != callee.parameters.size() )
+                    _emitter.emit(diag::CallArgumentCountMismatch, inst_id, callee.parameters.size(), inst.args.size());
+                else {
+                    for ( size_t a = 0; a < inst.args.size(); ++a ) {
+                        if ( _package.isValid(inst.args[a]) &&
+                             _package.inst(inst.args[a]).result_type != callee.parameters[a].type )
+                            _emitter.emit(diag::CallArgumentTypeMismatch, inst_id, a);
+                    }
+                }
+
+                if ( inst.result_type != callee.result_type )
+                    _emitter.emit(diag::CallResultTypeMismatch, inst_id);
+                return;
+            }
+
+            case Opcode::Branch: {
+                const auto* payload = std::get_if<BranchPayload>(&inst.payload);
+                if ( ! payload )
+                    return;
+
+                _verifySuccessor(inst_id, inst, payload->then_block);
+                _verifySuccessor(inst_id, inst, payload->else_block);
+                return;
+            }
+
+            case Opcode::Jump: {
+                const auto* payload = std::get_if<JumpPayload>(&inst.payload);
+                if ( ! payload )
+                    return;
+
+                _verifySuccessor(inst_id, inst, payload->target);
+                return;
+            }
+
+            case Opcode::Add: {
+                if ( inst.args.size() != 2 || ! _package.isValid(inst.args[0]) || ! _package.isValid(inst.args[1]) )
+                    return;
+
+                auto lhs = _package.inst(inst.args[0]).result_type;
+                auto rhs = _package.inst(inst.args[1]).result_type;
+                bool integer = _package.isValid(lhs) && (_package.type(lhs).kind == TypeKind::Int64 ||
+                                                         _package.type(lhs).kind == TypeKind::UInt64);
+                // The operands share one integer type, the one a constraint on operands would name.
+                if ( lhs != rhs || ! integer )
+                    _emitter.emit(diag::OperandTypeMismatch, inst_id, 1);
+                else if ( inst.result_type != lhs )
+                    _emitter.emit(diag::AddOperandTypeMismatch, inst_id);
+                return;
+            }
+
+            case Opcode::Equal: {
+                if ( inst.args.size() != 2 || ! _package.isValid(inst.args[0]) || ! _package.isValid(inst.args[1]) )
+                    return;
+
+                auto lhs = _package.inst(inst.args[0]).result_type;
+                auto rhs = _package.inst(inst.args[1]).result_type;
+                if ( lhs != rhs || ! _package.isValid(lhs) || ! _isComparable(_package.type(lhs).kind) )
+                    _emitter.emit(diag::EqualOperandTypeMismatch, inst_id);
+                return;
+            }
+
+            case Opcode::LocalPlace: {
+                if ( inst.args.empty() || ! _package.isValid(inst.args[0]) )
+                    return;
+
+                // The place takes ownership of its initial value, which is affine for a vector.
+                auto initial = _package.inst(inst.args[0]).result_type;
+                if ( ! _package.isValid(initial) || initial == _package.voidType() ) {
+                    _emitter.emit(diag::LocalPlaceInvalidInitial, inst_id);
+                    return;
+                }
+
+                if ( ! _package.isValid(inst.result_type) || _package.type(inst.result_type).kind != TypeKind::Place ||
+                     _package.type(inst.result_type).type_arguments != std::vector<TypeId>{initial} )
+                    _emitter.emit(diag::LocalPlaceResultTypeMismatch, inst_id);
+                return;
+            }
+
+            case Opcode::Load: {
+                if ( inst.args.empty() || ! _package.isValid(inst.args[0]) )
+                    return;
+
+                auto place = _package.inst(inst.args[0]).result_type;
+                if ( ! _package.isValid(place) || _package.type(place).kind != TypeKind::Place ) {
+                    _emitter.emit(diag::PlaceOperandMismatch, inst_id, "core.load");
+                    return;
+                }
+
+                if ( inst.result_type != _package.type(place).type_arguments[0] )
+                    _emitter.emit(diag::LoadResultTypeMismatch, inst_id);
+                else if ( _isNonCopyableOpaque(inst.result_type) )
+                    _emitter.emit(diag::OpaqueLoadRequiresCopyable, inst_id);
+                return;
+            }
+
+            case Opcode::Tuple: {
+                if ( ! _package.isValid(inst.result_type) || _package.type(inst.result_type).kind != TypeKind::Tuple ) {
+                    _emitter.emit(diag::TupleResultTypeMismatch, inst_id);
+                    return;
+                }
+
+                const auto& elements = _package.type(inst.result_type).type_arguments;
+                if ( elements.size() != inst.args.size() ) {
+                    _emitter.emit(diag::TupleResultTypeMismatch, inst_id);
+                    return;
+                }
+
+                for ( size_t a = 0; a < inst.args.size(); ++a )
+                    if ( _package.isValid(inst.args[a]) && _package.inst(inst.args[a]).result_type != elements[a] )
+                        _emitter.emit(diag::TupleResultTypeMismatch, inst_id);
+                return;
+            }
+
+            case Opcode::FieldPlace: {
+                const auto* payload = std::get_if<FieldPayload>(&inst.payload);
+                if ( ! payload )
+                    return;
+
+                if ( ! _package.isValid(payload->field) ) {
+                    _emitter.emit(diag::FieldPlaceInvalidPayload, inst_id);
+                    return;
+                }
+
+                const auto& field = _package.declaration(payload->field);
+                if ( inst.args.empty() || ! _package.isValid(inst.args[0]) )
+                    return;
+
+                auto unit = _package.inst(inst.args[0]).result_type;
+                if ( ! _package.isValid(unit) || _package.type(unit).kind != TypeKind::Unit ||
+                     _package.type(unit).declaration != field.owner )
+                    _emitter.emit(diag::FieldPlaceUnitMismatch, inst_id);
+
+                if ( ! _package.isValid(inst.result_type) || _package.type(inst.result_type).kind != TypeKind::Place ||
+                     _package.type(inst.result_type).type_arguments != std::vector<TypeId>{field.type} )
+                    _emitter.emit(diag::FieldPlaceResultTypeMismatch, inst_id);
+                return;
+            }
+
+            case Opcode::GlobalPlace: {
+                const auto* payload = std::get_if<GlobalPayload>(&inst.payload);
+                if ( ! payload )
+                    return;
+
+                if ( ! _package.isValid(payload->global) ) {
+                    _emitter.emit(diag::GlobalPlaceInvalidPayload, inst_id);
+                    return;
+                }
+
+                const auto& global = _package.global(payload->global);
+                if ( ! _package.isValid(inst.result_type) || _package.type(inst.result_type).kind != TypeKind::Place ||
+                     _package.type(inst.result_type).type_arguments != std::vector<TypeId>{global.type} )
+                    _emitter.emit(diag::GlobalPlaceResultTypeMismatch, inst_id);
+                return;
+            }
+
+            case Opcode::Store: {
+                if ( inst.args.size() != 2 || ! _package.isValid(inst.args[0]) || ! _package.isValid(inst.args[1]) )
+                    return;
+
+                auto place = _package.inst(inst.args[0]).result_type;
+                if ( ! _package.isValid(place) || _package.type(place).kind != TypeKind::Place ) {
+                    _emitter.emit(diag::PlaceOperandMismatch, inst_id, "core.store");
+                    return;
+                }
+
+                if ( _package.inst(inst.args[1]).result_type != _package.type(place).type_arguments[0] )
+                    _emitter.emit(diag::StoreValueTypeMismatch, inst_id);
+                return;
+            }
+
+            case Opcode::OpaqueOp: {
+                const auto* payload = std::get_if<ForeignFunctionPayload>(&inst.payload);
+                if ( ! payload )
+                    return;
+
+                if ( ! _package.isValid(payload->function) ) {
+                    _emitter.emit(diag::OpaqueOpInvalidPayload, inst_id);
+                    return;
+                }
+
+                const auto& fn = _package.foreignFunction(payload->function);
+                if ( inst.args.size() != fn.parameters.size() )
+                    _emitter.emit(diag::OpaqueOpArgumentCountMismatch, inst_id, fn.parameters.size(), inst.args.size());
+                else {
+                    for ( size_t a = 0; a < inst.args.size(); ++a ) {
+                        if ( ! _package.isValid(inst.args[a]) )
+                            continue;
+
+                        if ( ! _acceptsArgument(fn.parameters[a], _package.inst(inst.args[a]).result_type) )
+                            _emitter.emit(diag::OpaqueOpArgumentTypeMismatch, inst_id, a);
+                    }
+                }
+
+                if ( inst.result_type != fn.result_type )
+                    _emitter.emit(diag::OpaqueOpResultTypeMismatch, inst_id);
                 return;
             }
 
@@ -765,10 +1252,176 @@ private:
         }
     }
 
+    // The types that `core.equal` compares.
+    static bool _isComparable(TypeKind kind) {
+        switch ( kind ) {
+            case TypeKind::Int64:
+            case TypeKind::UInt8:
+            case TypeKind::UInt64:
+            case TypeKind::Bool: return true;
+            case TypeKind::Void:
+            case TypeKind::Bytes:
+            case TypeKind::ParserState:
+            case TypeKind::Unit:
+            case TypeKind::Tuple:
+            case TypeKind::Vector:
+            case TypeKind::Set:
+            case TypeKind::Opaque:
+            case TypeKind::Place:
+            case TypeKind::String: return false;
+        }
+
+        return false;
+    }
+
+    // A branch or jump may only target blocks of the same ordinary function body.
+    void _verifySuccessor(InstId inst_id, const Inst& inst, BlockId target) {
+        if ( ! _in_body || ! _cfg.contains(inst.parent) ) {
+            _emitter.emit(diag::ControlFlowOutsideFunctionBody, inst_id);
+            return;
+        }
+
+        if ( ! _package.isValid(target) || ! _cfg.contains(target) )
+            _emitter.emit(diag::InvalidSuccessor, inst_id);
+    }
+
+    // Whether a value defined in `def` is available in `use` by dominance. Blocks outside the body are never
+    // available, and a use in a block unreachable from the entry is vacuously available.
+    bool _availableFrom(BlockId def, BlockId use) const {
+        if ( ! _in_body || ! _cfg.contains(def) || ! _cfg.contains(use) )
+            return false;
+
+        auto use_position = _cfg.position.at(use.index);
+        if ( _idom[use_position] == NoPosition )
+            return true;
+
+        return dominates(_idom, _cfg.position.at(def.index), use_position);
+    }
+
+    // Affine values in an ordinary function may flow through several blocks, so each must be consumed at most once
+    // along any path. Two consumers conflict unless neither can reach the other.
+    void _verifyBodyAffinity() {
+        const auto count = _cfg.blocks.size();
+        std::vector<std::vector<bool>> reaches(count, std::vector<bool>(count, false));
+        for ( size_t from = 0; from < count; ++from ) {
+            std::vector<size_t> pending = _cfg.successors[from];
+            while ( ! pending.empty() ) {
+                auto next = pending.back();
+                pending.pop_back();
+                if ( reaches[from][next] )
+                    continue;
+
+                reaches[from][next] = true;
+                pending.insert(pending.end(), _cfg.successors[next].begin(), _cfg.successors[next].end());
+            }
+        }
+
+        struct Consumer {
+            InstId inst;
+            size_t block;
+        };
+        std::unordered_map<uint32_t, std::vector<Consumer>> consumed_values;
+        std::unordered_map<uint64_t, std::vector<Consumer>> projected_slots;
+        // The operations that only borrow an affine value, with the operand that does so, and where each is in its
+        // block.
+        struct Borrower {
+            InstId inst;
+            size_t block;
+            size_t position;
+            size_t operand;
+        };
+        std::unordered_map<uint32_t, std::vector<Borrower>> borrowed_values;
+        std::unordered_map<uint32_t, std::pair<size_t, size_t>> positions;
+
+        for ( size_t block = 0; block < count; ++block ) {
+            const auto& block_insts = _package.block(_cfg.blocks[block]).insts;
+            for ( size_t position = 0; position < block_insts.size(); ++position ) {
+                auto inst_id = block_insts[position];
+                if ( ! _package.isValid(inst_id) )
+                    continue;
+
+                positions[inst_id.index] = {block, position};
+                const auto& inst = _package.inst(inst_id);
+                if ( inst.opcode == Opcode::TupleGet ) {
+                    const auto* payload = std::get_if<TupleGetPayload>(&inst.payload);
+                    if ( ! payload || inst.args.empty() || ! _package.isValid(inst.args[0]) )
+                        continue;
+
+                    if ( typeDiscipline(_package, inst.result_type) == ValueDiscipline::Affine )
+                        projected_slots[slotKey(inst.args[0], payload->index)].push_back(
+                            {.inst = inst_id, .block = block});
+                    continue;
+                }
+
+                if ( ! schemaFor(inst.opcode) )
+                    continue;
+
+                for ( size_t a = 0; a < inst.args.size(); ++a ) {
+                    auto arg = inst.args[a];
+                    if ( ! _package.isValid(arg) )
+                        continue;
+
+                    if ( typeDiscipline(_package, _package.inst(arg).result_type) != ValueDiscipline::Affine ) {
+                        // A place derived from a unit is an access to that unit.
+                        if ( auto owner = _derivedOwner(arg); owner.isSet() )
+                            borrowed_values[owner.index].push_back(
+                                {.inst = inst_id, .block = block, .position = position, .operand = a});
+                        continue;
+                    }
+
+                    auto role = operandRole(_package, inst, a);
+                    if ( role == OperandRole::Consume )
+                        consumed_values[arg.index].push_back({.inst = inst_id, .block = block});
+                    else if ( role == OperandRole::Borrow )
+                        borrowed_values[arg.index].push_back(
+                            {.inst = inst_id, .block = block, .position = position, .operand = a});
+                }
+            }
+        }
+
+        auto check = [&](const std::vector<Consumer>& consumers) {
+            for ( size_t later = 1; later < consumers.size(); ++later ) {
+                for ( size_t earlier = 0; earlier < later; ++earlier ) {
+                    const auto& a = consumers[earlier];
+                    const auto& b = consumers[later];
+                    bool same_path = a.block == b.block || reaches[a.block][b.block] || reaches[b.block][a.block];
+                    if ( same_path ) {
+                        _emitter.emit(diag::ParserStateReused, b.inst);
+                        break;
+                    }
+                }
+            }
+        };
+
+        for ( const auto& [_, consumers] : consumed_values )
+            check(consumers);
+
+        // A borrow must not follow a consumption on any path.
+        for ( const auto& [value, consumers] : consumed_values ) {
+            auto borrowers = borrowed_values.find(value);
+            if ( borrowers == borrowed_values.end() )
+                continue;
+
+            for ( const auto& borrower : borrowers->second ) {
+                for ( const auto& consumer : consumers ) {
+                    bool after = consumer.block == borrower.block ?
+                                     positions.at(consumer.inst.index).second < borrower.position :
+                                     reaches[consumer.block][borrower.block];
+                    if ( after ) {
+                        _emitter.emit(diag::UseAfterConsume, borrower.inst, borrower.operand);
+                        break;
+                    }
+                }
+            }
+        }
+        for ( const auto& [_, consumers] : projected_slots )
+            check(consumers);
+    }
+
     void _verifyOperand(FunctionId function_id,
                         InstId user,
                         BlockId block_id,
-                        const TypeConstraint& constraint,
+                        const TypeConstraint* constraint,
                         size_t operand_index,
                         InstId arg,
                         const std::unordered_set<uint32_t>& defined,
@@ -781,11 +1434,12 @@ private:
         const auto& arg_inst = _package.inst(arg);
 
         if ( arg_inst.parent != block_id ) {
-            _emitter.emit(diag::OperandNotSameBlock, user, operand_index);
-            return;
+            if ( ! _availableFrom(arg_inst.parent, block_id) ) {
+                _emitter.emit(diag::OperandNotSameBlock, user, operand_index);
+                return;
+            }
         }
-
-        if ( ! defined.contains(arg.index) ) {
+        else if ( ! defined.contains(arg.index) ) {
             _emitter.emit(diag::OperandUsedBeforeDefinition, user, operand_index);
             return;
         }
@@ -793,8 +1447,8 @@ private:
         if ( arg_inst.result_type == _package.voidType() )
             _emitter.emit(diag::VoidOperandUsed, user, operand_index);
 
-        if ( ! _satisfies(constraint, arg_inst.result_type, function_result_type) ) {
-            if ( constraint.kind == TypeConstraintKind::SameAsFunctionResult )
+        if ( constraint && ! _satisfies(*constraint, arg_inst.result_type, function_result_type) ) {
+            if ( constraint->kind == TypeConstraintKind::SameAsFunctionResult )
                 _emitter
                     .emit(diag::ReturnTypeMismatch,
                           user,
@@ -836,6 +1490,10 @@ private:
     DiagnosticEmitter _emitter;
     std::unordered_set<uint32_t> _active_regions;
     std::unordered_set<uint32_t> _owned_regions;
+    // The CFG and dominator tree of the ordinary function body being verified, if any.
+    bool _in_body = false;
+    Cfg _cfg;
+    std::vector<size_t> _idom;
 };
 
 } // namespace
@@ -857,6 +1515,11 @@ std::vector<Diagnostic> verify(const Package& package) {
 
     verifier.verifyDeclarationMembership();
 
+    for ( size_t i = 0; i < package.foreignFunctions().size(); ++i ) {
+        auto id = ForeignFunctionId{static_cast<uint32_t>(i)};
+        verifier.verifyForeignFunction(id, package.foreignFunction(id));
+    }
+
     for ( size_t i = 0; i < package.functions().size(); ++i ) {
         auto id = FunctionId{static_cast<uint32_t>(i)};
         verifier.verifyFunction(id, package.function(id));
@@ -868,6 +1531,13 @@ std::vector<Diagnostic> verify(const Package& package) {
             emitter.emit(diag::DuplicateParserRootUnit, root.unit);
 
         verifier.verifyParserRoot(root);
+    }
+
+    for ( auto root : package.functionRoots() ) {
+        if ( ! package.isValid(root) )
+            emitter.emit(diag::InvalidFunctionRoot, noSite());
+        else if ( package.function(root).kind != FunctionKind::Normal )
+            emitter.emit(diag::FunctionRootNotNormal, root);
     }
 
     auto reach = computeReachableIds(package);
