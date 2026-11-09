@@ -12,6 +12,7 @@
 #include <hilti/base/result.h>
 
 #include <spicy/compiler/detail/pir/ir/diagnostic.h>
+#include <spicy/compiler/detail/pir/ir/internal-error.h>
 #include <spicy/compiler/detail/pir/ir/package.h>
 
 namespace spicy::logging::debug {
@@ -44,7 +45,8 @@ struct TargetBinding {
 /** PIR construction succeeded and owns a self-contained package with no AST references. */
 struct Success {
     ir::Package package;
-    std::vector<TargetBinding> bindings; /**< for the target adapter; not part of the package */
+    std::vector<TargetBinding> bindings;     /**< for the target adapter; not part of the package */
+    std::vector<ir::Diagnostic> diagnostics; /**< user diagnostics in report order */
 };
 
 /**
@@ -56,14 +58,12 @@ struct Unsupported {
 };
 
 /**
- * PIR construction produced a malformed package. This is a hard failure: the
- * caller must render `diagnostics` and not proceed with code generation. The
- * package is retained only so diagnostics can render its package-relative
- * sites; it must not be treated as validated IR.
+ * Malformed PIR. Report `errors` and stop compilation.
+ * Keep `package` only to resolve error locations.
  */
 struct Error {
     ir::Package package;
-    std::vector<ir::Diagnostic> diagnostics;
+    std::vector<ir::InternalError> errors;
 };
 
 /**
@@ -94,5 +94,15 @@ using BuildResult = hilti::Result<BuildOutcome>;
  * @return the build's outcome; currently always `Unsupported`
  */
 BuildResult build(const hilti::ASTContext& ctx);
+
+/**
+ * Logs user diagnostics with their source locations and IDs. Skips warnings listed in `suppressed`.
+ * Errors cannot be suppressed.
+ *
+ * @return true if any reported diagnostic is an error
+ */
+bool report(const ir::Package& package,
+            const std::vector<ir::Diagnostic>& diagnostics,
+            const std::vector<std::string>& suppressed);
 
 } // namespace spicy::detail::pir

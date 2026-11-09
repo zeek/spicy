@@ -85,7 +85,7 @@ struct Options {
      */
     template<typename T>
     void setAuxOption(const std::string& key, T value) {
-        _aux_options[key] = value;
+        _aux_options[key] = std::move(value);
     }
 
     /**
