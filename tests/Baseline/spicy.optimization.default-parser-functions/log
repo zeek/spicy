@@ -37,7 +37,6 @@
 [debug/optimizer]       - deleting function state: foo::P1::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::P1::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::P1::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::P1::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::P1::parse1
 [debug/optimizer]       - deleting function state: foo::P1::parse1
 [debug/optimizer]       - deleting function state: foo::P1::parse1
@@ -100,7 +99,6 @@
 [debug/optimizer]       - updating function: foo::P1::_t_parse_foo__P1_stage2
 [debug/optimizer]       - updating function: foo::P1::_t_parse_foo__P1_stage2
 [debug/optimizer]       - updating function: foo::P1::_t_parse_foo__P1_stage2
-[debug/optimizer]       - updating function: foo::P1::_t_parse_stage1
 [debug/optimizer]       - updating function: foo::P1::_t_parse_stage1
 [debug/optimizer]       - updating function: foo::P1::_t_parse_stage1
 [debug/optimizer]       - updating function: foo::P1::_t_parse_stage1
@@ -509,7 +507,7 @@
 [debug/optimizer]   [<no location>] statement::Expression "_t_result = (*self)._t_parse_foo__P1_stage2(_t_cur, _t_lah, _t_lahe, _t_error);" -> null (Removing variable propagated to return)
 [debug/optimizer]   [<no location>] statement::Expression "_t_v_x;" -> null (statement result unused)
 [debug/optimizer]   [<no location>] statement::Expression "_t_v_y;" -> null (removing unused expression result)
-[debug/optimizer]   [<no location>] statement::Expression "begin(_t_cur);" -> null (statement result unused)
+[debug/optimizer]   [<no location>] statement::Expression "begin(_t_cur);" -> null (removing unused expression result)
 [debug/optimizer]   [<no location>] statement::If "if ( False ) { (*_t_unit)._t_begin = begin(_t_ncur); }" -> null (removing if statement with always-false condition)
 [debug/optimizer]   [<no location>] statement::If "if ( False ) { (*_t_unit)._t_begin = begin(_t_ncur); }" -> null (removing if statement with always-false condition)
 [debug/optimizer]   [<no location>] statement::If "if ( False ) { (*_t_unit)._t_begin = begin(_t_ncur); }" -> null (removing if statement with always-false condition)
