@@ -57,8 +57,8 @@ namespace hilti { namespace detail { class Parser; } }
 %verbose
 
 %glr-parser
-%expect 93
-%expect-rr 169
+%expect 94
+%expect-rr 171
 
 %{
 
@@ -180,6 +180,7 @@ static int _field_width = 0;
 %token FUNCTION "function"
 %token GEQ ">="
 %token GLOBAL "global"
+%token GOTO "goto"
 %token HASATTR "?."
 %token HOOK "hook"
 %token IF "if"
@@ -545,6 +546,8 @@ stmt          : stmt_expr ';'                    { $$ = std::move($1); }
               | YIELD ';'                        { $$ = builder->statementYield(__loc__); }
               | BREAK ';'                        { $$ = builder->statementBreak(__loc__); }
               | CONTINUE ';'                     { $$ = builder->statementContinue(__loc__); }
+              | GOTO local_id ';'                { $$ = builder->statementGoto(std::move($2), __loc__); }
+              | local_id ':'                     { $$ = builder->statementLabel(std::move($1), __loc__); }
               | IF '(' expr ')' block opt_else_block
                                                  { $$ = builder->statementIf(std::move($3), std::move($5), std::move($6), __loc__); }
               | IF '(' local_init_decl ')' block opt_else_block

@@ -8,6 +8,7 @@
 #include <hilti/ast/declarations/local-variable.h>
 #include <hilti/ast/expressions/name.h>
 #include <hilti/ast/statements/block.h>
+#include <hilti/ast/statements/label.h>
 #include <hilti/compiler/detail/optimizer/optimizer.h>
 #include <hilti/compiler/detail/optimizer/pass-id.h>
 #include <hilti/compiler/detail/optimizer/pass.h>
@@ -68,6 +69,10 @@ struct Mutator : optimizer::visitor::Mutator {
         // We only work on blocks in functions, but not global blocks.
         auto* function = block->parent<Function>();
         if ( ! function )
+            return;
+
+        // Flattening would move locals to the top level, where gotos could skip them.
+        if ( statement::label::hasLabels(*function->body()) )
             return;
 
         auto collector = Collector(optimizer());

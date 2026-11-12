@@ -57,7 +57,9 @@
 #include <hilti/ast/statements/declaration.h>
 #include <hilti/ast/statements/expression.h>
 #include <hilti/ast/statements/for.h>
+#include <hilti/ast/statements/goto.h>
 #include <hilti/ast/statements/if.h>
+#include <hilti/ast/statements/label.h>
 #include <hilti/ast/statements/return.h>
 #include <hilti/ast/statements/set_location.h>
 #include <hilti/ast/statements/switch.h>
@@ -326,7 +328,7 @@ GraphNode CFG::_addParameters(GraphNode predecessor, const Node& root) {
 
 GraphNode CFG::_addBlock(GraphNode predecessor, const Nodes& stmts, const Node* scope) {
     // If `children` directly has any statements which change control flow like
-    // `throw` or `return` any statements after that are unreachable. To model
+    // `throw`, `return`, or `goto` any statements after that are unreachable. To model
     // such ASTs we add a flow with all statements up to the "last" semantic
     // statement (either the last child or the control flow statement) to the
     // CFG under `parent`. Statements after that are added as children without
@@ -335,7 +337,11 @@ GraphNode CFG::_addBlock(GraphNode predecessor, const Nodes& stmts, const Node* 
     // After this block `last` is the last reachable statement, either end of
     // children or a control flow statement.
     auto last = std::ranges::find_if(stmts, [](auto* c) {
-        return c && c->template isAnyOf<statement::Return, statement::Throw, statement::Continue, statement::Break>();
+        return c && c->template isAnyOf<statement::Return,
+                                        statement::Throw,
+                                        statement::Continue,
+                                        statement::Break,
+                                        statement::Goto>();
     });
     const bool has_dead_flow = last != stmts.end();
     if ( has_dead_flow )
@@ -369,6 +375,16 @@ GraphNode CFG::_addBlock(GraphNode predecessor, const Nodes& stmts, const Node* 
 
         else if ( auto* return_ = c->tryAs<statement::Return>() )
             predecessor = _addReturn(predecessor, *return_);
+
+        else if ( auto* goto_ = c->tryAs<statement::Goto>() )
+            predecessor = _addGoto(predecessor, *goto_);
+
+        else if ( auto* label = c->tryAs<statement::Label>() ) {
+            // Gotos may have created the node already.
+            auto n = _getOrAddNode(label);
+            _addEdge(predecessor, n);
+            predecessor = n;
+        }
 
         else if ( c->isA<statement::Continue>() || c->isA<statement::Break>() )
             // `continue`/`break` statements only add flow, but no data.
@@ -644,6 +660,31 @@ GraphNode CFG::_addReturn(GraphNode predecessor, const statement::Return& return
     return _end;
 }
 
+GraphNode CFG::_addGoto(GraphNode predecessor, statement::Goto& goto_) {
+    auto g = _getOrAddNode(&goto_);
+    _addEdge(predecessor, g);
+
+    auto* label = goto_.linkedLabel();
+    if ( ! label )
+        return _end;
+
+    // Labels are top-level, so the jump leaves the top-level statement
+    // holding the goto. Flow through its end so its locals die.
+    const Node* outer = &goto_;
+    while ( outer->parent() && outer->parent() != label->parent() )
+        outer = outer->parent();
+
+    if ( outer != &goto_ ) {
+        auto scope_end = _getOrAddNode(_createMetaNode<End>(outer));
+        _addEdge(g, scope_end);
+        g = scope_end;
+    }
+
+    _addEdge(g, _getOrAddNode(label));
+
+    return _end;
+}
+
 GraphNode CFG::_addThrow(GraphNode predecessor, statement::Throw& throw_, GraphNode scope_end) {
     if ( auto* expression = throw_.expression() ) {
         auto expr = _addNodeForExpression(predecessor, expression, expression);
@@ -862,6 +903,8 @@ struct DataflowVisitor : visitor::PreOrder {
     void operator()(statement::Throw*) override { transfer.keep = true; }
     void operator()(statement::Return*) override { transfer.keep = true; }
     void operator()(statement::Yield*) override { transfer.keep = true; }
+    void operator()(statement::Goto*) override { transfer.keep = true; }
+    void operator()(statement::Label*) override { transfer.keep = true; }
 
     // Joint backend for function and member call visitors.
     void processCall(const node::Set<type::function::Parameter>& formal_args,
