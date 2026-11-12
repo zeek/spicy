@@ -8,17 +8,21 @@
 
 namespace spicy::detail::pir::ir {
 
-TypeId Builder::uint8Type() {
-    if ( ! _package._uint8_type.isSet() )
-        _package._uint8_type = _package._types.add(Type{.kind = TypeKind::UInt8});
-    return _package._uint8_type;
+TypeId Builder::integerType(uint8_t width, Signedness signedness) {
+    const IntegerType integer{.width = width, .signedness = signedness};
+    for ( size_t i = 0; i < _package._types.size(); ++i ) {
+        auto id = TypeId{static_cast<uint32_t>(i)};
+        const auto& t = _package._types.get(id);
+        if ( t.kind == TypeKind::Integer && t.integer == integer )
+            return id;
+    }
+
+    return _package._types.add(Type{.kind = TypeKind::Integer, .integer = integer});
 }
 
-TypeId Builder::uint64Type() {
-    if ( ! _package._uint64_type.isSet() )
-        _package._uint64_type = _package._types.add(Type{.kind = TypeKind::UInt64});
-    return _package._uint64_type;
-}
+TypeId Builder::uint8Type() { return integerType(8, Signedness::Unsigned); }
+
+TypeId Builder::uint64Type() { return integerType(64, Signedness::Unsigned); }
 
 TypeId Builder::bytesType() {
     if ( ! _package._bytes_type.isSet() )
@@ -290,8 +294,37 @@ InstId Builder::addInstForTesting(BlockId block,
     return id;
 }
 
-InstId Builder::addConstant(BlockId block, int64_t value, SourceSpanId span) {
-    return addInst(block, Opcode::Int64Constant, {}, _package._int64_type, InstPayload(Int64Literal{value}), span);
+InstId Builder::addIntConstant(BlockId block, TypeId type, uint64_t bits, SourceSpanId span) {
+    return addInst(block, Opcode::IntConstant, {}, type, InstPayload(IntegerLiteral{bits}), span);
+}
+
+InstId Builder::addExpectBytes(BlockId block, InstId state, std::string literal, SourceSpanId span) {
+    return addInst(block,
+                   Opcode::ExpectBytes,
+                   {state},
+                   tupleType({parserStateType(), bytesType()}),
+                   InstPayload(BytesLiteral{std::move(literal)}),
+                   span);
+}
+
+InstId Builder::addFail(BlockId block, InstId state, InstId description, SourceSpanId span) {
+    return addInst(block, Opcode::Fail, {state, description}, _package._void_type, {}, span);
+}
+
+InstId Builder::addSwitch(BlockId block, InstId value, SwitchPayload payload, SourceSpanId span) {
+    return addInst(block, Opcode::Switch, {value}, _package._void_type, InstPayload(std::move(payload)), span);
+}
+
+InstId Builder::addPhi(BlockId block, TypeId type, SourceSpanId span) {
+    return addInst(block, Opcode::Phi, {}, type, {}, span);
+}
+
+InstId Builder::addUpsilon(BlockId block, InstId value, InstId phi, SourceSpanId span) {
+    return addInst(block, Opcode::Upsilon, {value}, _package._void_type, InstPayload(UpsilonPayload{phi}), span);
+}
+
+InstId Builder::addConvert(BlockId block, InstId value, TypeId type, ConversionRule rule, SourceSpanId span) {
+    return addInst(block, Opcode::Convert, {value}, type, InstPayload(ConversionPayload{rule}), span);
 }
 
 InstId Builder::addAdd(BlockId block, InstId lhs, InstId rhs, SourceSpanId span) {
@@ -325,7 +358,8 @@ InstId Builder::addUnitCreate(BlockId block, TypeDeclId unit, SourceSpanId span)
 }
 
 InstId Builder::addReadInteger(BlockId block, InstId state, ReadIntegerPayload payload, SourceSpanId span) {
-    auto result_type = tupleType({parserStateType(), payload.width == 64 ? uint64Type() : uint8Type()});
+    auto result_type =
+        tupleType({parserStateType(), integerType(readIntegerValueWidth(payload.width), payload.signedness)});
     return addInst(block, Opcode::ReadInteger, {state}, result_type, InstPayload(payload), span);
 }
 
@@ -492,14 +526,6 @@ InstId Builder::addGlobalPlace(BlockId block, GlobalId global, SourceSpanId span
     return addInst(block, Opcode::GlobalPlace, {}, result_type, InstPayload(GlobalPayload{global}), span);
 }
 
-InstId Builder::addUint8Constant(BlockId block, uint8_t value, SourceSpanId span) {
-    return addInst(block, Opcode::Uint8Constant, {}, uint8Type(), InstPayload(Uint64Literal{value}), span);
-}
-
-InstId Builder::addUint64Constant(BlockId block, uint64_t value, SourceSpanId span) {
-    return addInst(block, Opcode::Uint64Constant, {}, uint64Type(), InstPayload(Uint64Literal{value}), span);
-}
-
 InstId Builder::addForeignConstant(BlockId block, TypeId type, std::string spelling, SourceSpanId span) {
     return addInst(block, Opcode::ForeignConstant, {}, type, InstPayload(StringLiteral{std::move(spelling)}), span);
 }
@@ -540,13 +566,8 @@ InstId Builder::addJump(BlockId block, BlockId target, SourceSpanId span) {
     return addInst(block, Opcode::Jump, {}, _package._void_type, JumpPayload{.target = target}, span);
 }
 
-InstId Builder::addReadBytes(BlockId block, InstId state, uint64_t length, SourceSpanId span) {
-    return addInst(block,
-                   Opcode::ReadBytes,
-                   {state},
-                   tupleType({parserStateType(), bytesType()}),
-                   InstPayload(ReadBytesPayload{length}),
-                   span);
+InstId Builder::addReadBytes(BlockId block, InstId state, InstId length, SourceSpanId span) {
+    return addInst(block, Opcode::ReadBytes, {state, length}, tupleType({parserStateType(), bytesType()}), {}, span);
 }
 
 } // namespace spicy::detail::pir::ir

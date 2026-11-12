@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <type_traits>
+#include <unordered_set>
 #include <vector>
 
 #include <spicy/compiler/detail/pir/ir/arena.h>
@@ -16,10 +17,8 @@
 namespace spicy::detail::pir::ir {
 
 struct RegionTag {};
-struct InstTag {};
 
 using RegionId = ID<RegionTag>;
-using InstId = ID<InstTag>;
 
 static_assert(std::is_trivially_copyable_v<TypeId> && sizeof(TypeId) == 4);
 static_assert(std::is_trivially_copyable_v<FunctionId> && sizeof(FunctionId) == 4);
@@ -27,14 +26,23 @@ static_assert(std::is_trivially_copyable_v<RegionId> && sizeof(RegionId) == 4);
 static_assert(std::is_trivially_copyable_v<BlockId> && sizeof(BlockId) == 4);
 static_assert(std::is_trivially_copyable_v<InstId> && sizeof(InstId) == 4);
 
+/** The width and signedness of an integer type. Widths are 8, 16, 32, or 64 bits. */
+struct IntegerType {
+    uint8_t width = 0;
+    Signedness signedness = Signedness::Unsigned;
+
+    friend constexpr bool operator==(IntegerType, IntegerType) = default;
+};
+
 /**
  * A structurally interned type. `type_arguments` is populated for `Tuple` and `Vector`; `declaration`
- * only for `Unit` and `Opaque`. Compare by `TypeId`, not by rendered name.
+ * only for `Unit` and `Opaque`; `integer` only for `Integer`. Compare by `TypeId`, not by rendered name.
  */
 struct Type {
     TypeKind kind;
     std::vector<TypeId> type_arguments; /**< `Tuple` or `Vector` */
     TypeDeclId declaration;             /**< `Unit` only; invalid otherwise */
+    IntegerType integer;                /**< `Integer` only; zero otherwise */
 };
 
 struct Inst {
@@ -118,7 +126,7 @@ struct ContextIdentity {
 struct ParserRoot {
     TypeDeclId unit;
     FunctionId function;
-    std::string name; /**< the parser's exported, qualified name */
+    std::string name;                       /**< the parser's exported, qualified name */
     std::optional<ContextIdentity> context; /**< set exactly when the parser function takes a context */
 };
 
@@ -160,6 +168,21 @@ public:
 
     /** Replaces an instruction while preserving its ID and result type. */
     void replaceInst(InstId id, Opcode opcode, std::vector<InstId> args, InstPayload payload = {});
+
+    /**
+     * Removes `block` from `region`, with its instructions and any regions they own. Erased entries keep their IDs but
+     * belong to nothing, and are not orphans.
+     */
+    void eraseBlock(RegionId region, BlockId block);
+    /** Removes an instruction from its block. It must not own regions. */
+    void eraseInst(InstId id);
+    /** Whether an entry was erased. */
+    bool isErased(BlockId id) const { return _erased_blocks.contains(id.index); }
+    bool isErased(InstId id) const { return _erased_insts.contains(id.index); }
+    bool isErased(RegionId id) const { return _erased_regions.contains(id.index); }
+    size_t erasedBlocks() const { return _erased_blocks.size(); }
+    size_t erasedInsts() const { return _erased_insts.size(); }
+    size_t erasedRegions() const { return _erased_regions.size(); }
 
     const Arena<Type, TypeId>& types() const { return _types; }
     const Arena<Function, FunctionId>& functions() const { return _functions; }
@@ -205,11 +228,12 @@ private:
     std::vector<Initializer> _initializers;
     std::vector<FunctionId> _function_roots;
     std::vector<std::string> _cxx_includes;
+    std::unordered_set<uint32_t> _erased_blocks;
+    std::unordered_set<uint32_t> _erased_insts;
+    std::unordered_set<uint32_t> _erased_regions;
 
     TypeId _void_type;
     TypeId _int64_type;
-    TypeId _uint8_type;        /**< invalid until first requested */
-    TypeId _uint64_type;       /**< invalid until first requested */
     TypeId _bytes_type;        /**< invalid until first requested */
     TypeId _parser_state_type; /**< invalid until first requested */
     TypeId _bool_type;         /**< invalid until first requested */
@@ -217,6 +241,41 @@ private:
 
     SourceManager _sources;
 };
+
+/** `value`'s two's complement bits, truncated to `width` bits. */
+constexpr uint64_t truncateBits(uint64_t value, unsigned width) {
+    return width >= 64 ? value : value & ((uint64_t{1} << width) - 1);
+}
+
+/** The value of an integer constant's `bits` in `type`, sign-extended when the type is signed. */
+constexpr int64_t signedValue(uint64_t bits, IntegerType type) {
+    if ( type.signedness == Signedness::Unsigned || type.width >= 64 || ! (bits >> (type.width - 1U) & 1U) )
+        return static_cast<int64_t>(bits);
+    return static_cast<int64_t>(bits | ~((uint64_t{1} << type.width) - 1));
+}
+
+/**
+ * The width of the value that `parser.read_integer` produces for a read of `read_width` bits: the narrowest supported
+ * integer that holds it. Zero if there is none.
+ */
+constexpr uint8_t readIntegerValueWidth(uint32_t read_width) {
+    for ( uint8_t width : {8, 16, 32, 64} )
+        if ( read_width != 0 && read_width <= width )
+            return width;
+    return 0;
+}
+
+/** Whether `width` is the width of a PIR integer type. */
+constexpr bool isIntegerWidth(unsigned width) { return width == 8 || width == 16 || width == 32 || width == 64; }
+
+/**
+ * The input contract of one parser operation. An exact byte count comes from the payload of `parser.read_integer`
+ * and from a constant length operand of `parser.read_bytes`; any other length is not exactly known.
+ */
+std::optional<ParserOperationContract> parserContractFor(const Package& package, const Inst& inst);
+
+/** Whether `rule` converts a value of type `from` to type `to`. */
+bool conversionAccepts(const Package& package, ConversionRule rule, TypeId from, TypeId to);
 
 /** The affine discipline of an instantiated type: a tuple inherits it from any element that has it. */
 ValueDiscipline typeDiscipline(const Package& package, TypeId id);

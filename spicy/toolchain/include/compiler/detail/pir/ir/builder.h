@@ -19,7 +19,8 @@ public:
     TypeId voidType() const noexcept { return _package._void_type; }
     TypeId int64Type() const noexcept { return _package._int64_type; }
 
-    /** Interns `uint8` lazily so procedural-only packages keep stable type numbering. */
+    /** Interns an integer type by width and signedness. Only `int64` exists before it is first requested. */
+    TypeId integerType(uint8_t width, Signedness signedness);
     TypeId uint8Type();
     TypeId uint64Type();
     TypeId bytesType();
@@ -117,7 +118,10 @@ public:
                              InstPayload payload = {},
                              SourceSpanId span = {});
 
-    InstId addConstant(BlockId block, int64_t value, SourceSpanId span = {});
+    /** Adds `core.int_constant` of the integer type `type`, holding `bits` as `IntegerLiteral` describes. */
+    InstId addIntConstant(BlockId block, TypeId type, uint64_t bits, SourceSpanId span = {});
+    /** Adds `core.convert` of `value` to `type` by `rule`. */
+    InstId addConvert(BlockId block, InstId value, TypeId type, ConversionRule rule, SourceSpanId span = {});
     InstId addAdd(BlockId block, InstId lhs, InstId rhs, SourceSpanId span = {});
     InstId addReturn(BlockId block, InstId value, SourceSpanId span = {});
     /** Adds the `core.return` of a function with a `void` result, which carries no operand. */
@@ -158,7 +162,8 @@ public:
     InstId addReleaseInput(BlockId block, InstId state, SourceSpanId span = {});
     InstId addRepeatToBound(BlockId block, std::vector<InstId> carried, RegionId body, SourceSpanId span = {});
     InstId addParseSubunit(BlockId block, InstId state, FunctionId child, SourceSpanId span = {});
-    InstId addReadBytes(BlockId block, InstId state, uint64_t length, SourceSpanId span = {});
+    /** Adds `parser.read_bytes` of as many bytes as the `uint64` value `length`. */
+    InstId addReadBytes(BlockId block, InstId state, InstId length, SourceSpanId span = {});
     /** Adds `opaque.op` calling `function` with `args`; its result type is the declaration's. */
     InstId addOpaqueOp(BlockId block, ForeignFunctionId function, std::vector<InstId> args, SourceSpanId span = {});
     /** Adds `core.call` calling `function` with `args`; its result type is the function's. */
@@ -168,9 +173,6 @@ public:
     InstId addBoolConstant(BlockId block, bool value, SourceSpanId span = {});
     InstId addStringConstant(BlockId block, std::string value, SourceSpanId span = {});
     InstId addBytesConstant(BlockId block, std::string value, SourceSpanId span = {});
-    /** Adds `core.uint64_constant` holding `value`. */
-    InstId addUint64Constant(BlockId block, uint64_t value, SourceSpanId span = {});
-    InstId addUint8Constant(BlockId block, uint8_t value, SourceSpanId span = {});
     /** Adds `core.foreign_constant` naming a native constant `spelling` of the opaque type `type`. */
     InstId addForeignConstant(BlockId block, TypeId type, std::string spelling, SourceSpanId span = {});
     /** Adds `core.port_constant` holding a port of type `type`, which is the opaque native port type. */
@@ -189,6 +191,16 @@ public:
     InstId addEqual(BlockId block, InstId lhs, InstId rhs, SourceSpanId span = {});
     /** Adds the terminating `core.branch` on `condition`, transferring control to `then_block` or `else_block`. */
     InstId addBranch(BlockId block, InstId condition, BlockId then_block, BlockId else_block, SourceSpanId span = {});
+    /** Adds `core.phi`, which reads a shadow of `type`. */
+    InstId addPhi(BlockId block, TypeId type, SourceSpanId span = {});
+    /** Adds `core.upsilon`, which writes `value` into the shadow of `phi`. */
+    InstId addUpsilon(BlockId block, InstId value, InstId phi, SourceSpanId span = {});
+    /** Adds the terminating `core.switch` on the integer `value`. */
+    InstId addSwitch(BlockId block, InstId value, SwitchPayload payload, SourceSpanId span = {});
+    /** Adds `parser.expect_bytes` of `literal` over `state`. */
+    InstId addExpectBytes(BlockId block, InstId state, std::string literal, SourceSpanId span = {});
+    /** Adds the terminating `parser.fail` that consumes `state` and fails with the string `description`. */
+    InstId addFail(BlockId block, InstId state, InstId description, SourceSpanId span = {});
     /** Adds the terminating `core.jump` to `target`. */
     InstId addJump(BlockId block, BlockId target, SourceSpanId span = {});
 

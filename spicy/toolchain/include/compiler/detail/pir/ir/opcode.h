@@ -9,6 +9,7 @@
 #include <span>
 #include <string_view>
 #include <variant>
+#include <vector>
 
 #include <spicy/compiler/detail/pir/ir/declaration.h>
 
@@ -27,9 +28,7 @@ namespace spicy::detail::pir::ir {
  */
 enum class Opcode {
     /**
-     * Adds two of the same integer type. Result is the type of the first.
-     *
-     * Currently only applies to int64 and uint64.
+     * Adds two values of the same integer type, with the result in that type. Overflow fails at runtime.
      */
     Add,
     /**
@@ -47,6 +46,8 @@ enum class Opcode {
     /**
      * Parses an integer from the provided parser state. Returns a tuple with the updated
      * parser state and the parsed value.
+     *
+     * Fails at the end of input or its bound with `expecting N bytes for unpacking value (A byte(s) available)`.
      */
     ReadInteger,
     /**
@@ -85,16 +86,22 @@ enum class Opcode {
      * Enters a bounded region, where the parser state is bounded to a certain byte
      * length. The returned bounded parser state is used for various other bounded
      * operations.
+     *
+     * Fails with `&size value N exceeds the remaining stream offset range` if the bound is past the largest offset.
      */
     EnterBound,
     /**
      * Leaves a bounded region, which was entered via EnterBound. Must consume the full
      * bounded parser state.
+     *
+     * Fails with `&size amount not consumed: expected N bytes, but got M bytes` otherwise.
      */
     LeaveBound,
     /**
      * Repeats until a bound is reached. Returns a tuple containing the parser state and
      * the carried value.
+     *
+     * Fails with `loop body did not change input position, possible infinite loop` if an iteration consumes nothing.
      */
     RepeatToBound,
     /**
@@ -103,7 +110,10 @@ enum class Opcode {
      */
     ParseSubunit,
     /**
-     * Parses bytes. Returns a tuple with the updated parser state and the parsed value.
+     * Parses as many bytes as its `uint64` length operand says. Returns a tuple with the updated parser state and the
+     * parsed value.
+     *
+     * Fails at the end of input or its bound with `expected N bytes (A available)`.
      */
     ReadBytes,
     /**
@@ -169,17 +179,9 @@ enum class Opcode {
      */
     GlobalPlace,
     /**
-     * An int64 constant.
+     * An integer constant. The result type gives its width and signedness.
      */
-    Int64Constant,
-    /**
-     * A uint64 constant.
-     */
-    Uint64Constant,
-    /**
-     * A uint8 constant.
-     */
-    Uint8Constant,
+    IntConstant,
     /**
      * A constant for foreign values, such as hilti::Protocol.
      */
@@ -202,24 +204,41 @@ enum class Opcode {
      * new parser state.
      */
     ReleaseInput,
+    /**
+     * Converts its operand to the result type by the rule its payload names. Each rule is one primitive step; the
+     * frontend has already chosen it, so PIR never selects or ranks conversions.
+     */
+    Convert,
+    /**
+     * Reads the value that the last `core.upsilon` targeting this Phi wrote into its shadow. Every path to a Phi must
+     * write the shadow after the Phi's previous execution, and no path may write it twice without the Phi in between.
+     * A Phi may appear anywhere in its function's body.
+     */
+    Phi,
+    /**
+     * Writes its operand into the shadow of the `core.phi` that its payload names. The target is not an operand and not
+     * a use of the Phi's result. An affine operand is consumed.
+     */
+    Upsilon,
+    /**
+     * Transfers control to the target of the case whose value equals the integer operand, or to the default target if
+     * no case does. Several cases may share a target.
+     */
+    Switch,
+    /**
+     * Parses the bytes literal of its payload. Returns a tuple with the updated parser state and the literal.
+     *
+     * Fails at the end of input or its bound with `expected N bytes for bytes literal "L" (A available)`, and with
+     * `expected bytes literal "L" but input starts with "I"` on other input.
+     */
+    ExpectBytes,
+    /**
+     * Ends the parser function with a parse error whose description is its string operand.
+     */
+    Fail,
 };
 
-enum class TypeKind {
-    Void,
-    Int64,
-    UInt8,
-    UInt64,
-    Bytes,
-    ParserState,
-    Unit,
-    Tuple,
-    Vector,
-    Set,
-    Opaque,
-    Place,
-    Bool,
-    String
-};
+enum class TypeKind { Void, Integer, Bytes, ParserState, Unit, Tuple, Vector, Set, Opaque, Place, Bool, String };
 
 enum class TypeConstraintKind {
     Any,
@@ -261,9 +280,7 @@ constexpr ValueDiscipline typeKindDiscipline(TypeKind kind) {
         case TypeKind::Vector:
         case TypeKind::Set: return ValueDiscipline::Affine;
         case TypeKind::Void:
-        case TypeKind::Int64:
-        case TypeKind::UInt8:
-        case TypeKind::UInt64:
+        case TypeKind::Integer:
         case TypeKind::Bytes:
         case TypeKind::Tuple:
         case TypeKind::Opaque:
@@ -294,10 +311,15 @@ enum class OperandRole {
 
 // Every opcode gets its own payload (if necessary) so that the verifier
 // and printer never infers the payload meaning.
-struct Int64Literal {
-    int64_t value = 0;
 
-    friend constexpr bool operator==(Int64Literal, Int64Literal) = default;
+/**
+ * The bits of an integer constant in two's complement, truncated to the width of the constant's type. Bits above
+ * that width are zero. The type says whether the bits are signed.
+ */
+struct IntegerLiteral {
+    uint64_t bits = 0;
+
+    friend constexpr bool operator==(IntegerLiteral, IntegerLiteral) = default;
 };
 
 /** An explicit invalid sentinel distinguishes "no real index yet" from index 0. */
@@ -347,12 +369,6 @@ struct GlobalPayload {
     GlobalId global;
 
     friend constexpr bool operator==(GlobalPayload, GlobalPayload) = default;
-};
-
-struct Uint64Literal {
-    uint64_t value = 0;
-
-    friend constexpr bool operator==(Uint64Literal, Uint64Literal) = default;
 };
 
 /** The transport protocol of a port, as the runtime's `hilti::rt::Protocol` names it. */
@@ -410,21 +426,51 @@ struct BytesLiteral {
     friend bool operator==(const BytesLiteral&, const BytesLiteral&) = default;
 };
 
-struct ReadBytesPayload {
-    uint64_t length = 0;
+/**
+ * A primitive conversion. Each rule states which operand and result types it accepts.
+ *
+ * - `IntegerWiden`: `uintN` to `uintM` or `intM`, or `intN` to `intM`, with M > N. It cannot fail.
+ * - `IntegerToBool`: any integer to `bool`, true when nonzero. It cannot fail.
+ */
+enum class ConversionRule { IntegerWiden, IntegerToBool };
 
-    friend constexpr bool operator==(ReadBytesPayload, ReadBytesPayload) = default;
+struct ConversionPayload {
+    ConversionRule rule = ConversionRule::IntegerWiden;
+
+    friend constexpr bool operator==(ConversionPayload, ConversionPayload) = default;
+};
+
+/** The `core.phi` that a `core.upsilon` writes. */
+struct UpsilonPayload {
+    InstId phi;
+
+    friend constexpr bool operator==(UpsilonPayload, UpsilonPayload) = default;
+};
+
+/** One case of `core.switch`: the value it matches, in its operand's type, and its target. */
+struct SwitchCase {
+    IntegerLiteral value;
+    BlockId target;
+
+    friend constexpr bool operator==(SwitchCase, SwitchCase) = default;
+};
+
+/** The successors of `core.switch`. */
+struct SwitchPayload {
+    std::vector<SwitchCase> cases;
+    BlockId default_target;
+
+    friend bool operator==(const SwitchPayload&, const SwitchPayload&) = default;
 };
 
 using InstPayload = std::variant<std::monostate,
-                                 Int64Literal,
+                                 IntegerLiteral,
                                  ArgumentPayload,
                                  TupleGetPayload,
                                  ReadIntegerPayload,
                                  UnitPayload,
                                  FieldPayload,
                                  FunctionPayload,
-                                 ReadBytesPayload,
                                  ForeignFunctionPayload,
                                  BoolLiteral,
                                  StringLiteral,
@@ -432,19 +478,20 @@ using InstPayload = std::variant<std::monostate,
                                  BranchPayload,
                                  JumpPayload,
                                  GlobalPayload,
-                                 Uint64Literal,
-                                 PortLiteral>;
+                                 PortLiteral,
+                                 ConversionPayload,
+                                 UpsilonPayload,
+                                 SwitchPayload>;
 
 enum class PayloadKind {
     None,
-    Int64Literal,
+    IntegerLiteral,
     Argument,
     TupleGet,
     ReadInteger,
     Unit,
     Field,
     Function,
-    ReadBytes,
     ForeignFunction,
     BoolLiteral,
     StringLiteral,
@@ -452,20 +499,24 @@ enum class PayloadKind {
     Branch,
     Jump,
     Global,
-    Uint64Literal,
     Port,
+    Conversion,
+    Upsilon,
+    Switch,
 };
 
 /** Whether a suspending parser read consumes bytes and how it resumes. */
 enum class SuspendBehavior { SuspendAndRetry };
 
 /** How a parser operation completes when its outcome is a failure rather than a value. */
-enum class FailureOutcome { UnexpectedEod, Gap, BoundExceeded, InvalidBound };
+enum class FailureOutcome { UnexpectedEod, Gap, BoundExceeded, InvalidBound, Mismatch };
 enum class FailureCursor { OperationStart, Current };
 
 /**
  * Each opcode has a contract for how it behaves on success, insufficient
- * input, etc. This is high-level in the parser rather than modelled as procedural
+ * input, etc. A failure carries a description, which each opcode's documentation gives as legacy parsing words it, and
+ * the location of the failing operation. A read that crosses a bound fails as if the input ended there, with the bytes
+ * up to the bound available. This is high-level in the parser rather than modelled as procedural
  * code. The same contract applies to ALL opcodes of the same type. Any new
  * contract expectations may be added as the need arises.
  */
@@ -476,6 +527,8 @@ struct ParserOperationContract {
     FailureOutcome eod = FailureOutcome::UnexpectedEod;
     FailureOutcome gap = FailureOutcome::Gap;
     FailureOutcome bound = FailureOutcome::BoundExceeded;
+    /** The outcome when the input does not match what the operation expects, if it expects anything. */
+    std::optional<FailureOutcome> mismatch;
     FailureCursor failure_cursor = FailureCursor::OperationStart;
 
     friend constexpr bool operator==(const ParserOperationContract&, const ParserOperationContract&) = default;
@@ -501,14 +554,13 @@ struct OpcodeSchema {
 constexpr bool payloadMatchesKind(const InstPayload& payload, PayloadKind kind) {
     switch ( kind ) {
         case PayloadKind::None: return std::holds_alternative<std::monostate>(payload);
-        case PayloadKind::Int64Literal: return std::holds_alternative<Int64Literal>(payload);
+        case PayloadKind::IntegerLiteral: return std::holds_alternative<IntegerLiteral>(payload);
         case PayloadKind::Argument: return std::holds_alternative<ArgumentPayload>(payload);
         case PayloadKind::TupleGet: return std::holds_alternative<TupleGetPayload>(payload);
         case PayloadKind::ReadInteger: return std::holds_alternative<ReadIntegerPayload>(payload);
         case PayloadKind::Unit: return std::holds_alternative<UnitPayload>(payload);
         case PayloadKind::Field: return std::holds_alternative<FieldPayload>(payload);
         case PayloadKind::Function: return std::holds_alternative<FunctionPayload>(payload);
-        case PayloadKind::ReadBytes: return std::holds_alternative<ReadBytesPayload>(payload);
         case PayloadKind::ForeignFunction: return std::holds_alternative<ForeignFunctionPayload>(payload);
         case PayloadKind::BoolLiteral: return std::holds_alternative<BoolLiteral>(payload);
         case PayloadKind::StringLiteral: return std::holds_alternative<StringLiteral>(payload);
@@ -516,8 +568,10 @@ constexpr bool payloadMatchesKind(const InstPayload& payload, PayloadKind kind) 
         case PayloadKind::Branch: return std::holds_alternative<BranchPayload>(payload);
         case PayloadKind::Jump: return std::holds_alternative<JumpPayload>(payload);
         case PayloadKind::Global: return std::holds_alternative<GlobalPayload>(payload);
-        case PayloadKind::Uint64Literal: return std::holds_alternative<Uint64Literal>(payload);
         case PayloadKind::Port: return std::holds_alternative<PortLiteral>(payload);
+        case PayloadKind::Conversion: return std::holds_alternative<ConversionPayload>(payload);
+        case PayloadKind::Upsilon: return std::holds_alternative<UpsilonPayload>(payload);
+        case PayloadKind::Switch: return std::holds_alternative<SwitchPayload>(payload);
     }
 
     return false;
@@ -555,6 +609,11 @@ inline constexpr OperandRole KSetInsertOperandRoles[] = {OperandRole::Consume, O
 inline constexpr TypeConstraint KEnterBoundOperandTypes[] = {fixedType(TypeKind::ParserState), anyType()};
 inline constexpr OperandRole KEnterBoundOperandRoles[] = {OperandRole::Consume, OperandRole::Borrow};
 
+// The length is a `uint64`, which the verifier checks.
+inline constexpr TypeConstraint KReadBytesOperandTypes[] = {fixedType(TypeKind::ParserState),
+                                                            fixedType(TypeKind::Integer)};
+inline constexpr OperandRole KReadBytesOperandRoles[] = {OperandRole::Consume, OperandRole::Borrow};
+
 inline constexpr TypeConstraint KParseStateOperandTypes[] = {fixedType(TypeKind::ParserState)};
 inline constexpr OperandRole KParseStateOperandRoles[] = {OperandRole::Consume};
 
@@ -572,6 +631,14 @@ inline constexpr TypeConstraint KBranchOperandTypes[] = {fixedType(TypeKind::Boo
 inline constexpr OperandRole KBranchOperandRoles[] = {OperandRole::Borrow};
 inline constexpr TypeConstraint KEqualOperandTypes[] = {anyType(), anyType()};
 inline constexpr OperandRole KEqualOperandRoles[] = {OperandRole::Borrow, OperandRole::Borrow};
+inline constexpr TypeConstraint KConvertOperandTypes[] = {anyType()};
+inline constexpr OperandRole KConvertOperandRoles[] = {OperandRole::Borrow};
+inline constexpr TypeConstraint KUpsilonOperandTypes[] = {anyType()};
+inline constexpr OperandRole KUpsilonOperandRoles[] = {OperandRole::Consume};
+inline constexpr TypeConstraint KSwitchOperandTypes[] = {fixedType(TypeKind::Integer)};
+inline constexpr OperandRole KSwitchOperandRoles[] = {OperandRole::Borrow};
+inline constexpr TypeConstraint KFailOperandTypes[] = {fixedType(TypeKind::ParserState), fixedType(TypeKind::String)};
+inline constexpr OperandRole KFailOperandRoles[] = {OperandRole::Consume, OperandRole::Borrow};
 inline constexpr TypeConstraint KVariadicOperandTypes[] = {anyType()};
 inline constexpr OperandRole KVariadicOperandRoles[] = {OperandRole::Consume};
 
@@ -591,6 +658,16 @@ inline constexpr ParserOperationContract KReadBytesContract{
     .failure_cursor = FailureCursor::OperationStart,
 };
 
+inline constexpr ParserOperationContract KExpectBytesContract{
+    .success_consumption_bytes = -1,
+    .insufficient_input = SuspendBehavior::SuspendAndRetry,
+    .eod = FailureOutcome::UnexpectedEod,
+    .gap = FailureOutcome::Gap,
+    .bound = FailureOutcome::BoundExceeded,
+    .mismatch = FailureOutcome::Mismatch,
+    .failure_cursor = FailureCursor::OperationStart,
+};
+
 inline constexpr ParserOperationContract KSubunitContract{
     .success_consumption_bytes = -1,
     .insufficient_input = SuspendBehavior::SuspendAndRetry,
@@ -602,7 +679,7 @@ inline constexpr ParserOperationContract KSubunitContract{
 
 // One entry per `Opcode` value, in declaration order, so `schemaFor()` can index directly without
 // per-call allocation.
-inline constexpr std::array<OpcodeSchema, 40> KSchemas{{
+inline constexpr std::array<OpcodeSchema, 44> KSchemas{{
     OpcodeSchema{
         .opcode = Opcode::Add,
         .spelling = "core.add",
@@ -766,10 +843,10 @@ inline constexpr std::array<OpcodeSchema, 40> KSchemas{{
                  .parser_contract = KSubunitContract},
     OpcodeSchema{.opcode = Opcode::ReadBytes,
                  .spelling = "parser.read_bytes",
-                 .operand_types = KParseStateOperandTypes,
-                 .operand_roles = KParseStateOperandRoles,
+                 .operand_types = KReadBytesOperandTypes,
+                 .operand_roles = KReadBytesOperandRoles,
                  .result_type = fixedType(TypeKind::Tuple),
-                 .payload_kind = PayloadKind::ReadBytes,
+                 .payload_kind = PayloadKind::None,
                  .is_terminator = false,
                  .is_pure = false,
                  .parser_contract = KReadBytesContract},
@@ -895,31 +972,12 @@ inline constexpr std::array<OpcodeSchema, 40> KSchemas{{
                  .payload_kind = PayloadKind::Global,
                  .is_terminator = false,
                  .is_pure = false},
-    OpcodeSchema{
-        .opcode = Opcode::Int64Constant,
-        .spelling = "core.int64_constant",
-        .operand_types = KNoOperandTypes,
-        .operand_roles = KNoOperandRoles,
-        .result_type = fixedType(TypeKind::Int64),
-        .payload_kind = PayloadKind::Int64Literal,
-        .is_terminator = false,
-        .is_pure = true,
-        .parser_contract = std::nullopt,
-    },
-    OpcodeSchema{.opcode = Opcode::Uint64Constant,
-                 .spelling = "core.uint64_constant",
+    OpcodeSchema{.opcode = Opcode::IntConstant,
+                 .spelling = "core.int_constant",
                  .operand_types = KNoOperandTypes,
                  .operand_roles = KNoOperandRoles,
-                 .result_type = fixedType(TypeKind::UInt64),
-                 .payload_kind = PayloadKind::Uint64Literal,
-                 .is_terminator = false,
-                 .is_pure = true},
-    OpcodeSchema{.opcode = Opcode::Uint8Constant,
-                 .spelling = "core.uint8_constant",
-                 .operand_types = KNoOperandTypes,
-                 .operand_roles = KNoOperandRoles,
-                 .result_type = fixedType(TypeKind::UInt8),
-                 .payload_kind = PayloadKind::Uint64Literal,
+                 .result_type = fixedType(TypeKind::Integer),
+                 .payload_kind = PayloadKind::IntegerLiteral,
                  .is_terminator = false,
                  .is_pure = true},
     OpcodeSchema{.opcode = Opcode::ForeignConstant,
@@ -962,6 +1020,57 @@ inline constexpr std::array<OpcodeSchema, 40> KSchemas{{
                  .payload_kind = PayloadKind::None,
                  .is_terminator = false,
                  .is_pure = false},
+    OpcodeSchema{.opcode = Opcode::Convert,
+                 .spelling = "core.convert",
+                 // The rule decides which operand and result types are valid, which the verifier checks.
+                 .operand_types = KConvertOperandTypes,
+                 .operand_roles = KConvertOperandRoles,
+                 .result_type = anyType(),
+                 .payload_kind = PayloadKind::Conversion,
+                 .is_terminator = false,
+                 .is_pure = true},
+    OpcodeSchema{.opcode = Opcode::Phi,
+                 .spelling = "core.phi",
+                 .operand_types = KNoOperandTypes,
+                 .operand_roles = KNoOperandRoles,
+                 .result_type = anyType(),
+                 .payload_kind = PayloadKind::None,
+                 .is_terminator = false,
+                 .is_pure = false},
+    OpcodeSchema{.opcode = Opcode::Upsilon,
+                 .spelling = "core.upsilon",
+                 // The operand has the target Phi's type, which the verifier checks.
+                 .operand_types = KUpsilonOperandTypes,
+                 .operand_roles = KUpsilonOperandRoles,
+                 .result_type = fixedType(TypeKind::Void),
+                 .payload_kind = PayloadKind::Upsilon,
+                 .is_terminator = false,
+                 .is_pure = false},
+    OpcodeSchema{.opcode = Opcode::Switch,
+                 .spelling = "core.switch",
+                 .operand_types = KSwitchOperandTypes,
+                 .operand_roles = KSwitchOperandRoles,
+                 .result_type = fixedType(TypeKind::Void),
+                 .payload_kind = PayloadKind::Switch,
+                 .is_terminator = true,
+                 .is_pure = false},
+    OpcodeSchema{.opcode = Opcode::ExpectBytes,
+                 .spelling = "parser.expect_bytes",
+                 .operand_types = KParseStateOperandTypes,
+                 .operand_roles = KParseStateOperandRoles,
+                 .result_type = fixedType(TypeKind::Tuple),
+                 .payload_kind = PayloadKind::BytesLiteral,
+                 .is_terminator = false,
+                 .is_pure = false,
+                 .parser_contract = KExpectBytesContract},
+    OpcodeSchema{.opcode = Opcode::Fail,
+                 .spelling = "parser.fail",
+                 .operand_types = KFailOperandTypes,
+                 .operand_roles = KFailOperandRoles,
+                 .result_type = fixedType(TypeKind::Void),
+                 .payload_kind = PayloadKind::None,
+                 .is_terminator = true,
+                 .is_pure = false},
 }};
 
 } // namespace detail
@@ -989,12 +1098,16 @@ struct OperationEffects {
     bool writes_world = false;
     bool reads_places = false;
     bool writes_places = false;
+    /** Reads or writes the shadow of a Phi. */
+    bool reads_shadow = false;
+    bool writes_shadow = false;
 };
 
 constexpr OperationEffects effectsFor(Opcode opcode) {
     switch ( opcode ) {
         case Opcode::ReadInteger:
         case Opcode::ReadBytes:
+        case Opcode::ExpectBytes:
         case Opcode::ParseSubunit:
             return {.reads_input = true, .changes_parser_state = true, .may_suspend = true, .may_fail = true};
         case Opcode::RepeatToBound:
@@ -1021,14 +1134,21 @@ constexpr OperationEffects effectsFor(Opcode opcode) {
                     .reads_places = true,
                     .writes_places = true};
         case Opcode::LocalPlace: return {.allocates = true};
-        case Opcode::Load: return {.reads_places = true};
+        case Opcode::Phi: return {.reads_shadow = true};
+        case Opcode::Fail: return {.may_fail = true};
+        case Opcode::Upsilon: return {.writes_shadow = true};
+        // HILTI integers are checked, so an overflow fails at runtime. That is a logic error, not a parse error.
+        case Opcode::Add: return {.may_fail = true};
+        // A load of a conditional field fails if the field is unset. Whether a field is conditional is a property of
+        // the package, so every load may fail here, and the backend drops the check for a field that is always present.
+        case Opcode::Load: return {.may_fail = true, .reads_places = true};
         case Opcode::Store: return {.writes_places = true};
         case Opcode::Tuple:
         case Opcode::BoolConstant:
         case Opcode::StringConstant:
         case Opcode::BytesConstant:
-        case Opcode::Uint64Constant:
-        case Opcode::Uint8Constant:
+        case Opcode::IntConstant:
+        case Opcode::Convert:
         case Opcode::ForeignConstant:
         case Opcode::PortConstant: return {};
         case Opcode::FieldPlace:
@@ -1036,13 +1156,12 @@ constexpr OperationEffects effectsFor(Opcode opcode) {
         case Opcode::Finish:
         case Opcode::Yield:
         case Opcode::Return:
-        case Opcode::Add:
-        case Opcode::Int64Constant:
         case Opcode::Argument:
         case Opcode::RegionArgument:
         case Opcode::TupleGet:
         case Opcode::Branch:
         case Opcode::Jump:
+        case Opcode::Switch:
         case Opcode::Equal: return {};
     }
     return {.reads_input = true,
@@ -1051,23 +1170,6 @@ constexpr OperationEffects effectsFor(Opcode opcode) {
             .publishes = true,
             .may_suspend = true,
             .may_fail = true};
-}
-
-/** Returns the per-instance input contract for operations with immediate byte counts. */
-constexpr std::optional<ParserOperationContract> parserContractFor(Opcode opcode, const InstPayload& payload) {
-    const auto* schema = schemaFor(opcode);
-    if ( ! schema || ! schema->parser_contract )
-        return std::nullopt;
-    auto contract = *schema->parser_contract;
-    if ( opcode == Opcode::ReadInteger ) {
-        if ( const auto* read = std::get_if<ReadIntegerPayload>(&payload) )
-            contract.success_consumption_bytes = read->width / 8;
-    }
-    else if ( opcode == Opcode::ReadBytes ) {
-        if ( const auto* read = std::get_if<ReadBytesPayload>(&payload) )
-            contract.success_consumption_bytes = read->length <= INT64_MAX ? static_cast<int64_t>(read->length) : -1;
-    }
-    return contract;
 }
 
 } // namespace spicy::detail::pir::ir

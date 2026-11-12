@@ -1,12 +1,15 @@
 // Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
 
 #include <algorithm>
+#include <iterator>
+#include <set>
 #include <unordered_map>
 #include <unordered_set>
 #include <variant>
 
 #include <spicy/compiler/detail/pir/ir/cfg.h>
 #include <spicy/compiler/detail/pir/ir/printer.h>
+#include <spicy/compiler/detail/pir/ir/publication.h>
 #include <spicy/compiler/detail/pir/ir/reachability.h>
 #include <spicy/compiler/detail/pir/ir/verifier.h>
 
@@ -63,6 +66,11 @@ public:
         }
         else if ( ! type.type_arguments.empty() )
             _emitter.emit("type-unexpected-type-arguments", "only a tuple type may carry type arguments", id);
+
+        if ( type.kind == TypeKind::Integer ? ! isIntegerWidth(type.integer.width) : type.integer != IntegerType{} )
+            _emitter.emit("type-invalid-integer",
+                          "an integer type must have a width of 8, 16, 32, or 64 bits, and no other type has one",
+                          id);
     }
 
     void verifyTypeDecl(TypeDeclId id, const TypeDecl& decl) {
@@ -187,18 +195,18 @@ public:
             return;
         }
 
-        if ( fn.kind == FunctionKind::Parser ) {
-            _verifyRegion(id, fn.root_region, fn, {});
-            return;
-        }
+        _verifyShadows(fn);
 
-        // An ordinary function's body is a CFG, so its blocks are checked against the dominator tree and its
-        // affine values against all of its paths.
+        // A function's body is a CFG, so its blocks are checked against the dominator tree and its affine values
+        // against all of its paths.
         _beginBody(id, fn);
         _verifyRegion(id, fn.root_region, fn, {});
         if ( ! _cfg.blocks.empty() )
             _verifyBodyAffinity();
         _endBody();
+
+        if ( fn.kind == FunctionKind::Parser )
+            _verifyPublications(id);
     }
 
     // Whether a parameter's type suits its mode. A taken value is copyable, or a unit, vector, or set that the callee
@@ -253,13 +261,14 @@ public:
                           "structured parser operation must own exactly one valid body region",
                           owner.isSet() ? owner : InstId{});
         const auto& region = _package.region(region_id);
-        bool multi_block_body = ! owner.isSet() && fn.kind != FunctionKind::Parser;
-        if ( multi_block_body ? region.blocks.empty() : region.blocks.size() != 1 )
-            _emitter.emit(
-                "region-block-count-mismatch",
-                "function's region must contain exactly one block (an ordinary function needs at least one), has %zu",
-                id,
-                region.blocks.size());
+        // A function's body has at least one block, and a structured region exactly one.
+        bool body = ! owner.isSet();
+        if ( body ? region.blocks.empty() : region.blocks.size() != 1 )
+            _emitter
+                .emit("region-block-count-mismatch",
+                      "a structured region must contain exactly one block, and a function body at least one; has %zu",
+                      id,
+                      region.blocks.size());
 
         for ( auto block_id : region.blocks ) {
             if ( ! _package.isValid(block_id) ) {
@@ -465,7 +474,7 @@ private:
                     bounded_states.insert(inst_id.index);
             }
             else if ( inst.opcode == Opcode::ReadInteger || inst.opcode == Opcode::ReadBytes ||
-                      inst.opcode == Opcode::ParseSubunit ) {
+                      inst.opcode == Opcode::ExpectBytes || inst.opcode == Opcode::ParseSubunit ) {
                 if ( ! inst.args.empty() && bounded_states.contains(inst.args[0].index) )
                     bounded_tuples.insert(inst_id.index);
             }
@@ -522,11 +531,9 @@ private:
                                   inst_id);
             }
         }
-        // An ordinary function's body checks parser-state affinity across all of its blocks at once.
-        if ( owner.isSet() || fn.kind == FunctionKind::Parser )
+        // A function's body checks affinity across all of its blocks at once.
+        if ( owner.isSet() )
             _verifyParserStateAffinity(function_id, block_id);
-        if ( ! owner.isSet() )
-            _verifyUnitStateAffinity(function_id, block_id, fn);
     }
 
     void _verifyRegionSignature(BlockId block_id, InstId owner_id, const std::unordered_set<uint32_t>& bounded_states) {
@@ -715,79 +722,46 @@ private:
         }
     }
 
-    // Tracks each unit value's publication chain from `unit.create` through
-    // `unit.publish_field` to `parser.finish`, as a direct per-function scan. Straight-line
-    // affinity checking is sufficient here; a general dataflow framework is deferred.
-    void _verifyUnitStateAffinity(FunctionId /* function_id */, BlockId block_id, const Function& fn) {
-        const auto& block = _package.block(block_id);
+    // A unit is published along each path from its `unit.create`, through publications and Phis. Every publication
+    // and finish names a unit of this function, a Phi merges versions of one unit, and no path publishes a field twice.
+    // A field that some path to a finish skips is conditional, which is not an error.
+    // Whether `value` descends from a Phi that merges units of several origins.
+    bool _mixedOrigin(InstId value, const Publications& publications) const {
+        for ( unsigned depth = 0; depth < 1024 && _package.isValid(value); ++depth ) {
+            if ( std::ranges::find(publications.mixed_phis, value) != publications.mixed_phis.end() )
+                return true;
+            const auto& inst = _package.inst(value);
+            if ( inst.opcode != Opcode::PublishField || inst.args.empty() )
+                return false;
+            value = inst.args[0];
+        }
+        return false;
+    }
 
-        // Maps a unit.create's InstId to the current head of its publication chain, and the set
-        // of field DeclIds published so far along that chain.
-        struct Chain {
-            InstId head;
-            std::unordered_set<uint32_t> published;
-        };
-        std::vector<Chain> chains;
+    void _verifyPublications(FunctionId function_id) {
+        auto publications = analyzePublications(_package, function_id);
+        for ( auto phi : publications.mixed_phis )
+            _emitter.emit("unit-phi-mixed-origin", "core.phi merges units of more than one unit.create", phi);
+        for ( auto publish : publications.duplicates )
+            _emitter.emit("duplicate-field-publication", "field is published more than once", publish);
 
-        auto find_chain = [&](InstId value) -> Chain* {
-            for ( auto& chain : chains )
-                if ( chain.head == value )
-                    return &chain;
-            return nullptr;
-        };
-
-        for ( auto inst_id : block.insts ) {
-            if ( ! _package.isValid(inst_id) )
-                continue;
-
-            const auto& inst = _package.inst(inst_id);
-
-            if ( inst.opcode == Opcode::UnitCreate ) {
-                chains.push_back(Chain{.head = inst_id, .published = {}});
-                continue;
-            }
-
-            if ( inst.opcode == Opcode::PublishField ) {
-                if ( inst.args.empty() || ! _package.isValid(inst.args[0]) )
+        auto cfg = buildCfg(_package, _package.function(function_id).root_region);
+        for ( auto block : cfg.blocks ) {
+            for ( auto id : _package.block(block).insts ) {
+                if ( ! _package.isValid(id) )
                     continue;
-
-                auto* chain = find_chain(inst.args[0]);
-                if ( ! chain ) {
+                const auto& inst = _package.inst(id);
+                if ( inst.opcode != Opcode::PublishField && inst.opcode != Opcode::Finish )
+                    continue;
+                size_t operand = inst.opcode == Opcode::PublishField ? 0 : 1;
+                if ( operand >= inst.args.size() || ! _package.isValid(inst.args[operand]) )
+                    continue;
+                auto value = inst.args[operand];
+                // A unit of mixed origin is reported at its Phi already.
+                if ( ! publications.origins.contains(value.index) && ! _mixedOrigin(value, publications) )
                     _emitter.emit("unit-state-stale-or-unknown-operand",
                                   "operand does not reference a live unit-state value created earlier in this function",
-                                  inst_id);
-                    continue;
-                }
-
-                const auto* payload = std::get_if<FieldPayload>(&inst.payload);
-                if ( payload && _package.isValid(payload->field) ) {
-                    if ( ! chain->published.insert(payload->field.index).second )
-                        _emitter.emit("duplicate-field-publication", "field is published more than once", inst_id);
-                }
-
-                chain->head = inst_id;
-                continue;
-            }
-
-            if ( inst.opcode == Opcode::Finish ) {
-                if ( inst.args.size() < 2 || ! _package.isValid(inst.args[1]) )
-                    continue;
-
-                auto* chain = find_chain(inst.args[1]);
-                if ( ! chain ) {
-                    _emitter.emit("unit-state-stale-or-unknown-operand",
-                                  "operand does not reference a live unit-state value created earlier in this function",
-                                  inst_id);
-                    continue;
-                }
-
-                if ( _package.isValid(fn.parser_unit) ) {
-                    for ( auto field_id : _package.typeDecl(fn.parser_unit).fields )
-                        if ( ! chain->published.contains(field_id.index) )
-                            _emitter.emit("missing-field-publication",
-                                          "parser.finish completes a unit that has not published all of its fields",
-                                          inst_id);
-                }
+                                  id);
             }
         }
     }
@@ -1008,6 +982,24 @@ private:
                 return;
             }
 
+            case Opcode::Fail: {
+                if ( _package.isValid(function_id) && _package.function(function_id).kind != FunctionKind::Parser )
+                    _emitter.emit("fail-in-normal-function",
+                                  "parser.fail may only terminate a parser function",
+                                  inst_id);
+                return;
+            }
+
+            case Opcode::ExpectBytes:
+                if ( ! _package.isValid(inst.result_type) || _package.type(inst.result_type).kind != TypeKind::Tuple ||
+                     _package.type(inst.result_type).type_arguments.size() != 2 ||
+                     _package.type(inst.result_type).type_arguments[0] != _typeOfKind(TypeKind::ParserState) ||
+                     _package.type(inst.result_type).type_arguments[1] != _typeOfKind(TypeKind::Bytes) )
+                    _emitter.emit("invalid-parser-operation",
+                                  "parser operation has inconsistent types, payload, or region signature",
+                                  inst_id);
+                return;
+
             case Opcode::Argument: {
                 const auto* payload = std::get_if<ArgumentPayload>(&inst.payload);
                 if ( ! payload || ! _package.isValid(function_id) )
@@ -1113,14 +1105,40 @@ private:
                 return;
             }
 
+            case Opcode::Switch: {
+                const auto* payload = std::get_if<SwitchPayload>(&inst.payload);
+                if ( ! payload )
+                    return;
+
+                for ( const auto& c : payload->cases )
+                    _verifySuccessor(inst_id, inst, c.target);
+                _verifySuccessor(inst_id, inst, payload->default_target);
+
+                if ( inst.args.size() != 1 || ! _package.isValid(inst.args[0]) )
+                    return;
+                auto type = _package.inst(inst.args[0]).result_type;
+                if ( ! _package.isValid(type) || _package.type(type).kind != TypeKind::Integer )
+                    return;
+
+                std::unordered_set<uint64_t> values;
+                for ( const auto& c : payload->cases ) {
+                    if ( truncateBits(c.value.bits, _package.type(type).integer.width) != c.value.bits )
+                        _emitter.emit("switch-case-out-of-range",
+                                      "core.switch case value does not fit its operand's type",
+                                      inst_id);
+                    else if ( ! values.insert(c.value.bits).second )
+                        _emitter.emit("switch-duplicate-case", "core.switch has two cases of the same value", inst_id);
+                }
+                return;
+            }
+
             case Opcode::Add: {
                 if ( inst.args.size() != 2 || ! _package.isValid(inst.args[0]) || ! _package.isValid(inst.args[1]) )
                     return;
 
                 auto lhs = _package.inst(inst.args[0]).result_type;
                 auto rhs = _package.inst(inst.args[1]).result_type;
-                bool integer = _package.isValid(lhs) && (_package.type(lhs).kind == TypeKind::Int64 ||
-                                                         _package.type(lhs).kind == TypeKind::UInt64);
+                bool integer = _package.isValid(lhs) && _package.type(lhs).kind == TypeKind::Integer;
                 // The operands share one integer type, the one a constraint on operands would name.
                 if ( lhs != rhs || ! integer )
                     _emitter.emit("operand-type-mismatch",
@@ -1129,7 +1147,61 @@ private:
                                   1);
                 else if ( inst.result_type != lhs )
                     _emitter.emit("add-operand-type-mismatch",
-                                  "core.add operands and result must have one 64-bit integer type",
+                                  "core.add operands and result must have one integer type",
+                                  inst_id);
+                return;
+            }
+
+            case Opcode::Phi:
+                if ( ! _package.isValid(inst.result_type) || inst.result_type == _package.voidType() ||
+                     _package.type(inst.result_type).kind == TypeKind::Place )
+                    _emitter.emit("phi-invalid-type", "core.phi's type must be a value type other than void", inst_id);
+                return;
+
+            case Opcode::Upsilon: {
+                const auto* payload = std::get_if<UpsilonPayload>(&inst.payload);
+                if ( ! payload )
+                    return;
+
+                if ( ! _package.isValid(payload->phi) || _package.inst(payload->phi).opcode != Opcode::Phi ) {
+                    _emitter.emit("upsilon-target-invalid",
+                                  "core.upsilon's target is not a core.phi of the same function body",
+                                  inst_id);
+                    return;
+                }
+
+                if ( inst.args.size() == 1 && _package.isValid(inst.args[0]) &&
+                     _package.inst(inst.args[0]).result_type != _package.inst(payload->phi).result_type )
+                    _emitter.emit("upsilon-type-mismatch",
+                                  "core.upsilon's value does not have its Phi's type",
+                                  inst_id);
+                return;
+            }
+
+            case Opcode::Convert: {
+                const auto* payload = std::get_if<ConversionPayload>(&inst.payload);
+                if ( ! payload || inst.args.size() != 1 || ! _package.isValid(inst.args[0]) )
+                    return;
+
+                if ( ! conversionAccepts(_package,
+                                         payload->rule,
+                                         _package.inst(inst.args[0]).result_type,
+                                         inst.result_type) )
+                    _emitter.emit("convert-rule-mismatch",
+                                  "core.convert's operand and result types do not fit its conversion rule",
+                                  inst_id);
+                return;
+            }
+
+            case Opcode::IntConstant: {
+                const auto* payload = std::get_if<IntegerLiteral>(&inst.payload);
+                if ( ! payload || ! _package.isValid(inst.result_type) ||
+                     _package.type(inst.result_type).kind != TypeKind::Integer )
+                    return;
+
+                if ( truncateBits(payload->bits, _package.type(inst.result_type).integer.width) != payload->bits )
+                    _emitter.emit("int-constant-out-of-range",
+                                  "core.int_constant has bits set above the width of its type",
                                   inst_id);
                 return;
             }
@@ -1141,10 +1213,9 @@ private:
                 auto lhs = _package.inst(inst.args[0]).result_type;
                 auto rhs = _package.inst(inst.args[1]).result_type;
                 if ( lhs != rhs || ! _package.isValid(lhs) || ! _isComparable(_package.type(lhs).kind) )
-                    _emitter
-                        .emit("equal-operand-type-mismatch",
-                              "core.equal operands must have the same comparable type (int64, uint8, uint64, or bool)",
-                              inst_id);
+                    _emitter.emit("equal-operand-type-mismatch",
+                                  "core.equal operands must have the same comparable type (an integer or bool)",
+                                  inst_id);
                 return;
             }
 
@@ -1347,11 +1418,14 @@ private:
                 if ( ! payload )
                     return;
 
-                if ( (payload->width != 8 && payload->width != 64) || payload->signedness != Signedness::Unsigned ||
-                     payload->byte_order != ByteOrder::Network )
+                if ( ! isIntegerWidth(payload->width) || payload->byte_order != ByteOrder::Network )
                     _emitter.emit("read-integer-unsupported-payload",
-                                  "parser.read_integer only supports unsigned width-8 or width-64 network-order reads",
+                                  "parser.read_integer only supports network-order reads of 8, 16, 32, or 64 bits",
                                   inst_id);
+
+                // The value is the narrowest integer that holds the bits read, which have the payload's signedness.
+                const IntegerType value{.width = readIntegerValueWidth(payload->width),
+                                        .signedness = payload->signedness};
 
                 bool result_ok = _package.isValid(inst.result_type);
                 if ( result_ok ) {
@@ -1360,14 +1434,14 @@ private:
                                 _package.isValid(result.type_arguments[0]) &&
                                 _package.type(result.type_arguments[0]).kind == TypeKind::ParserState &&
                                 _package.isValid(result.type_arguments[1]) &&
-                                _package.type(result.type_arguments[1]).kind ==
-                                    (payload->width == 64 ? TypeKind::UInt64 : TypeKind::UInt8);
+                                _package.type(result.type_arguments[1]).kind == TypeKind::Integer &&
+                                _package.type(result.type_arguments[1]).integer == value;
                 }
 
                 if ( ! result_ok )
                     _emitter.emit("read-integer-result-type-mismatch",
-                                  "parser.read_integer's result type must be tuple<parser.state, uint8 or uint64> "
-                                  "matching its width",
+                                  "parser.read_integer's result type must be tuple<parser.state, intN or uintN> "
+                                  "holding its width and signedness",
                                   inst_id);
                 return;
             }
@@ -1432,8 +1506,8 @@ private:
             case Opcode::EnterBound:
                 if ( inst.args.size() == 2 && _package.isValid(inst.args[1]) ) {
                     auto length_type = _package.inst(inst.args[1]).result_type;
-                    if ( ! _package.isValid(length_type) || (_package.type(length_type).kind != TypeKind::UInt8 &&
-                                                             _package.type(length_type).kind != TypeKind::UInt64) )
+                    if ( ! _package.isValid(length_type) || _package.type(length_type).kind != TypeKind::Integer ||
+                         _package.type(length_type).integer.signedness != Signedness::Unsigned )
                         _emitter.emit("invalid-parser-operation",
                                       "parser operation has inconsistent types, payload, or region signature",
                                       inst_id);
@@ -1482,6 +1556,11 @@ private:
             }
 
             case Opcode::ReadBytes:
+                if ( inst.args.size() == 2 && _package.isValid(inst.args[1]) &&
+                     _package.inst(inst.args[1]).result_type != _uint64() )
+                    _emitter.emit("read-bytes-length-type-mismatch",
+                                  "parser.read_bytes's length must be a uint64",
+                                  inst_id);
                 if ( ! _package.isValid(inst.result_type) || _package.type(inst.result_type).kind != TypeKind::Tuple ||
                      _package.type(inst.result_type).type_arguments.size() != 2 ||
                      ! _package.isValid(_package.type(inst.result_type).type_arguments[0]) ||
@@ -1497,12 +1576,159 @@ private:
         }
     }
 
+    // Phis and Upsilons live in a function's body, the CFG of its root region. Every path to a Phi must write its
+    // shadow after the Phi last ran, and no path may write the shadow twice without the Phi running in between. Both
+    // are checked by a forward dataflow over the body: `must` holds the Phis whose shadow is written on every path,
+    // `may` those whose shadow is written on some path. The worklist reaches a fixpoint on cyclic graphs too.
+    void _verifyShadows(const Function& fn) {
+        if ( ! _package.isValid(fn.root_region) )
+            return;
+
+        auto cfg = buildCfg(_package, fn.root_region);
+        std::unordered_set<uint32_t> in_body;
+        for ( auto block : cfg.blocks )
+            for ( auto id : _package.block(block).insts )
+                if ( _package.isValid(id) )
+                    in_body.insert(id.index);
+
+        // Anything a structured region holds is outside the body.
+        auto outside = [&](auto&& self, RegionId region) -> void {
+            if ( ! _package.isValid(region) )
+                return;
+            for ( auto block : _package.region(region).blocks ) {
+                if ( ! _package.isValid(block) )
+                    continue;
+                for ( auto id : _package.block(block).insts ) {
+                    if ( ! _package.isValid(id) )
+                        continue;
+                    const auto& inst = _package.inst(id);
+                    if ( inst.opcode == Opcode::Phi || inst.opcode == Opcode::Upsilon )
+                        _emitter.emit("phi-outside-function-body",
+                                      "core.phi and core.upsilon may only appear in a function's root region",
+                                      id);
+                    for ( auto child : inst.regions )
+                        self(self, child);
+                }
+            }
+        };
+        for ( auto id : in_body )
+            for ( auto child : _package.inst(InstId{id}).regions )
+                outside(outside, child);
+
+        // The Phi that an Upsilon of this body writes, if it is a Phi of the same body.
+        auto target = [&](const Inst& inst) -> std::optional<uint32_t> {
+            const auto* payload = std::get_if<UpsilonPayload>(&inst.payload);
+            if ( ! payload || ! in_body.contains(payload->phi.index) ||
+                 _package.inst(payload->phi).opcode != Opcode::Phi )
+                return std::nullopt;
+            return payload->phi.index;
+        };
+
+        for ( auto id : in_body ) {
+            const auto& inst = _package.inst(InstId{id});
+            if ( inst.opcode == Opcode::Upsilon && ! target(inst) && std::get_if<UpsilonPayload>(&inst.payload) &&
+                 _package.isValid(std::get<UpsilonPayload>(inst.payload).phi) &&
+                 _package.inst(std::get<UpsilonPayload>(inst.payload).phi).opcode == Opcode::Phi )
+                _emitter.emit("upsilon-target-invalid",
+                              "core.upsilon's target is not a core.phi of the same function body",
+                              InstId{id});
+        }
+
+        if ( cfg.blocks.empty() )
+            return;
+
+        struct Shadows {
+            std::set<uint32_t> must;
+            std::set<uint32_t> may;
+            bool operator==(const Shadows&) const = default;
+        };
+
+        auto transfer = [&](BlockId block, Shadows& state, bool report) {
+            for ( auto id : _package.block(block).insts ) {
+                if ( ! _package.isValid(id) )
+                    continue;
+                const auto& inst = _package.inst(id);
+                if ( inst.opcode == Opcode::Upsilon ) {
+                    auto phi = target(inst);
+                    if ( ! phi )
+                        continue;
+                    if ( report && state.may.contains(*phi) )
+                        _emitter.emit("phi-shadow-overwritten",
+                                      "core.upsilon may write a Phi's shadow that an earlier Upsilon wrote and the Phi "
+                                      "has not read yet",
+                                      id);
+                    state.must.insert(*phi);
+                    state.may.insert(*phi);
+                }
+                else if ( inst.opcode == Opcode::Phi ) {
+                    if ( report && ! state.must.contains(id.index) )
+                        _emitter.emit("phi-shadow-unset",
+                                      "core.phi may run without an Upsilon writing its shadow since the Phi last ran",
+                                      id);
+                    state.must.erase(id.index);
+                    state.may.erase(id.index);
+                }
+            }
+        };
+
+        std::vector<std::optional<Shadows>> in(cfg.blocks.size());
+        in[0] = Shadows{};
+        std::vector<size_t> worklist = {0};
+        while ( ! worklist.empty() ) {
+            auto pos = worklist.back();
+            worklist.pop_back();
+            auto state = *in[pos];
+            transfer(cfg.blocks[pos], state, false);
+            for ( auto next : cfg.successors[pos] ) {
+                Shadows merged = state;
+                if ( in[next] ) {
+                    std::set<uint32_t> must;
+                    std::ranges::set_intersection(in[next]->must, state.must, std::inserter(must, must.begin()));
+                    merged.must = std::move(must);
+                    merged.may.insert(in[next]->may.begin(), in[next]->may.end());
+                }
+                if ( in[next] != merged ) {
+                    in[next] = std::move(merged);
+                    worklist.push_back(next);
+                }
+            }
+        }
+
+        // Unreachable blocks have no state and are not checked.
+        for ( size_t pos = 0; pos < cfg.blocks.size(); ++pos ) {
+            if ( ! in[pos] )
+                continue;
+            auto state = *in[pos];
+            transfer(cfg.blocks[pos], state, true);
+        }
+    }
+
+    // The interned type of `kind`, for a kind that has only one type, if the package has it.
+    TypeId _typeOfKind(TypeKind kind) const {
+        for ( size_t i = 0; i < _package.types().size(); ++i ) {
+            TypeId id{static_cast<uint32_t>(i)};
+            if ( _package.type(id).kind == kind )
+                return id;
+        }
+        return {};
+    }
+
+    // The `uint64` type, if the package has one. The verifier does not add types.
+    TypeId _uint64() const {
+        for ( size_t i = 0; i < _package.types().size(); ++i ) {
+            TypeId id{static_cast<uint32_t>(i)};
+            const auto& type = _package.type(id);
+            if ( type.kind == TypeKind::Integer &&
+                 type.integer == IntegerType{.width = 64, .signedness = Signedness::Unsigned} )
+                return id;
+        }
+        return {};
+    }
+
     // The types that `core.equal` compares.
     static bool _isComparable(TypeKind kind) {
         switch ( kind ) {
-            case TypeKind::Int64:
-            case TypeKind::UInt8:
-            case TypeKind::UInt64:
+            case TypeKind::Integer:
             case TypeKind::Bool: return true;
             case TypeKind::Void:
             case TypeKind::Bytes:
@@ -1523,7 +1749,7 @@ private:
     void _verifySuccessor(InstId inst_id, const Inst& inst, BlockId target) {
         if ( ! _in_body || ! _cfg.contains(inst.parent) ) {
             _emitter.emit("control-flow-outside-function-body",
-                          "branches and jumps are only allowed in the root region of an ordinary function",
+                          "branches, jumps, and switches are only allowed in the root region of a function",
                           inst_id);
             return;
         }
@@ -1824,21 +2050,25 @@ std::vector<InternalError> verify(const Package& package) {
     for ( auto id : reach.duplicate_insts )
         emitter.emit("duplicate-instruction-ownership", "instruction belongs to more than one block", id);
 
-    if ( reach.regions.size() != package.regions().size() )
+    // Erased entries belong to nothing on purpose.
+    auto regions = package.regions().size() - package.erasedRegions();
+    auto blocks = package.blocks().size() - package.erasedBlocks();
+    auto insts = package.instructions().size() - package.erasedInsts();
+    if ( reach.regions.size() != regions )
         emitter.emit("orphan-regions",
                      "package contains %zu unattached region(s)",
                      noSite(),
-                     package.regions().size() - reach.regions.size());
-    if ( reach.blocks.size() != package.blocks().size() )
+                     regions - reach.regions.size());
+    if ( reach.blocks.size() != blocks )
         emitter.emit("orphan-blocks",
                      "package contains %zu unattached block(s)",
                      noSite(),
-                     package.blocks().size() - reach.blocks.size());
-    if ( reach.insts.size() != package.instructions().size() )
+                     blocks - reach.blocks.size());
+    if ( reach.insts.size() != insts )
         emitter.emit("orphan-instructions",
                      "package contains %zu unattached instruction(s)",
                      noSite(),
-                     package.instructions().size() - reach.insts.size());
+                     insts - reach.insts.size());
 
     return errors;
 }

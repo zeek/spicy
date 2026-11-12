@@ -51,9 +51,18 @@ std::string_view byteOrderName(ByteOrder order) {
 // Absent for `std::monostate` (no payload); otherwise the payload's canonical printed form, to be
 // joined alongside operands. A multi-field payload (e.g. `ReadIntegerPayload`) is already
 // comma-joined internally so it reads as one further element in that outer join.
-std::optional<std::string> renderPayload(const Package& package, const InstPayload& payload) {
-    if ( const auto* lit = std::get_if<Int64Literal>(&payload) )
-        return fmt("%d", lit->value);
+// `result_type` gives an integer constant its meaning, and `operand_type` does so for switch cases.
+std::optional<std::string> renderPayload(const Package& package,
+                                         const InstPayload& payload,
+                                         TypeId result_type,
+                                         TypeId operand_type = {}) {
+    // A constant reads as a value of its type, so the type decides whether its bits are signed.
+    if ( const auto* lit = std::get_if<IntegerLiteral>(&payload) ) {
+        if ( package.isValid(result_type) && package.type(result_type).kind == TypeKind::Integer &&
+             package.type(result_type).integer.signedness == Signedness::Signed )
+            return fmt("%lld", static_cast<long long>(signedValue(lit->bits, package.type(result_type).integer)));
+        return fmt("%llu", static_cast<unsigned long long>(lit->bits));
+    }
 
     if ( const auto* arg = std::get_if<ArgumentPayload>(&payload) )
         return fmt("%u", arg->index);
@@ -95,9 +104,6 @@ std::optional<std::string> renderPayload(const Package& package, const InstPaylo
         return fmt("@foreign %%%u \"%s\"", foreign->function.index, package.foreignFunction(foreign->function).name);
     }
 
-    if ( const auto* bytes = std::get_if<ReadBytesPayload>(&payload) )
-        return fmt("length=%u", bytes->length);
-
     if ( const auto* boolean = std::get_if<BoolLiteral>(&payload) )
         return std::string(boolean->value ? "true" : "false");
 
@@ -113,14 +119,30 @@ std::optional<std::string> renderPayload(const Package& package, const InstPaylo
             return std::string("@<invalid-global>");
         return fmt("@global %%%u \"%s\"", global->global.index, package.global(global->global).name);
     }
-    if ( const auto* literal = std::get_if<Uint64Literal>(&payload) )
-        return fmt("%llu", static_cast<unsigned long long>(literal->value));
-
     if ( const auto* port = std::get_if<PortLiteral>(&payload) ) {
         switch ( port->transport ) {
             case Transport::TCP: return fmt("%u/tcp", port->number);
             case Transport::UDP: return fmt("%u/udp", port->number);
             case Transport::ICMP: return fmt("%u/icmp", port->number);
+        }
+    }
+
+    if ( const auto* cases = std::get_if<SwitchPayload>(&payload) ) {
+        std::string out;
+        for ( const auto& c : cases->cases )
+            out += fmt("%s -> %%%u, ",
+                       renderPayload(package, InstPayload(c.value), operand_type).value_or("?"),
+                       c.target.index);
+        return out + fmt("default -> %%%u", cases->default_target.index);
+    }
+
+    if ( const auto* upsilon = std::get_if<UpsilonPayload>(&payload) )
+        return fmt("^%%%u", upsilon->phi.index);
+
+    if ( const auto* conversion = std::get_if<ConversionPayload>(&payload) ) {
+        switch ( conversion->rule ) {
+            case ConversionRule::IntegerWiden: return std::string("integer_widen");
+            case ConversionRule::IntegerToBool: return std::string("integer_to_bool");
         }
     }
 
@@ -152,7 +174,12 @@ std::string printInst(const Package& package, InstId id) {
     for ( auto arg : inst.args )
         tokens.push_back(printOperand(arg));
 
-    if ( auto payload_text = renderPayload(package, inst.payload) )
+    if ( auto payload_text = renderPayload(package,
+                                           inst.payload,
+                                           inst.result_type,
+                                           inst.args.empty() || ! package.isValid(inst.args[0]) ?
+                                               TypeId{} :
+                                               package.inst(inst.args[0]).result_type) )
         tokens.push_back(std::move(*payload_text));
 
     for ( size_t i = 0; i < tokens.size(); ++i )
@@ -175,9 +202,8 @@ std::string typeName(const Package& package, TypeId type_id) {
     const auto& t = package.type(type_id);
     switch ( t.kind ) {
         case TypeKind::Void: return "void";
-        case TypeKind::Int64: return "int64";
-        case TypeKind::UInt8: return "uint8";
-        case TypeKind::UInt64: return "uint64";
+        case TypeKind::Integer:
+            return fmt("%sint%u", t.integer.signedness == Signedness::Signed ? "" : "u", t.integer.width);
         case TypeKind::Bytes: return "bytes";
         case TypeKind::ParserState: return "parser.state";
         case TypeKind::Bool: return "bool";
@@ -340,15 +366,17 @@ std::string print(const Package& package) {
     auto reach = computeReachableIds(package);
 
     for ( size_t i = 0; i < package.regions().size(); ++i )
-        if ( ! reach.regions.contains(static_cast<uint32_t>(i)) )
+        if ( ! reach.regions.contains(static_cast<uint32_t>(i)) &&
+             ! package.isErased(RegionId{static_cast<uint32_t>(i)}) )
             out += fmt("orphan region %%%zu\n", i);
 
     for ( size_t i = 0; i < package.blocks().size(); ++i )
-        if ( ! reach.blocks.contains(static_cast<uint32_t>(i)) )
+        if ( ! reach.blocks.contains(static_cast<uint32_t>(i)) &&
+             ! package.isErased(BlockId{static_cast<uint32_t>(i)}) )
             out += fmt("orphan block %%%zu\n", i);
 
     for ( size_t i = 0; i < package.instructions().size(); ++i )
-        if ( ! reach.insts.contains(static_cast<uint32_t>(i)) )
+        if ( ! reach.insts.contains(static_cast<uint32_t>(i)) && ! package.isErased(InstId{static_cast<uint32_t>(i)}) )
             out += "orphan instruction " + printInst(package, InstId{static_cast<uint32_t>(i)}) + "\n";
 
     return out;

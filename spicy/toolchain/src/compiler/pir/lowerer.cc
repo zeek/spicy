@@ -68,6 +68,7 @@
 #include <spicy/ast/statements/print.h>
 #include <spicy/ast/types/unit-items/field.h>
 #include <spicy/ast/types/unit-items/property.h>
+#include <spicy/ast/types/unit-items/switch.h>
 #include <spicy/ast/types/unit-items/unit-hook.h>
 #include <spicy/ast/types/unit.h>
 #include <spicy/ast/visitor.h>
@@ -91,6 +92,15 @@ std::optional<ir::Transport> portTransport(hilti::rt::Protocol protocol) {
         return ir::Transport::UDP;
     if ( protocol == hilti::rt::Protocol::ICMP )
         return ir::Transport::ICMP;
+    return std::nullopt;
+}
+
+// The width and signedness of a HILTI integer type, whether or not PIR supports that width.
+std::optional<ir::IntegerType> integerType(const hilti::UnqualifiedType* type) {
+    if ( const auto* integer = type->tryAs<hilti::type::UnsignedInteger>() )
+        return ir::IntegerType{.width = static_cast<uint8_t>(integer->width()), .signedness = ir::Signedness::Unsigned};
+    if ( const auto* integer = type->tryAs<hilti::type::SignedInteger>() )
+        return ir::IntegerType{.width = static_cast<uint8_t>(integer->width()), .signedness = ir::Signedness::Signed};
     return std::nullopt;
 }
 
@@ -361,6 +371,9 @@ public:
             return _lowerSum(op);
         }
 
+        if ( auto* coerced = expr->tryAs<hilti::expression::Coerced>() )
+            return _lowerCoerced(coerced);
+
         return _unsupported("unsupported expression", expr->meta().location());
     }
 
@@ -460,6 +473,9 @@ private:
         return ctor && (ctor->isA<hilti::ctor::SignedInteger>() || ctor->isA<hilti::ctor::UnsignedInteger>());
     }
 
+    // A coercion that the frontend inserted, as one explicit conversion.
+    std::variant<ir::InstId, UnsupportedFeature> _lowerCoerced(hilti::expression::Coerced* coerced);
+
     // `"..." % (a, b)`: the runtime formats the values of a tuple constructor into the string.
     std::variant<ir::InstId, UnsupportedFeature> _lowerFormat(hilti::expression::ResolvedOperator* op);
 
@@ -480,9 +496,7 @@ private:
         if ( ! _package.isValid(type) )
             return _unsupported("only integers and bools can be compared", op->meta().location());
         switch ( _package.type(type).kind ) {
-            case ir::TypeKind::Int64:
-            case ir::TypeKind::UInt8:
-            case ir::TypeKind::UInt64:
+            case ir::TypeKind::Integer:
             case ir::TypeKind::Bool: break;
             default: return _unsupported("only integers and bools can be compared", op->meta().location());
         }
@@ -497,10 +511,10 @@ private:
         if ( op->kind() != hilti::operator_::Kind::Sum )
             return _unsupported("only signed-integer addition is supported", op->meta().location());
 
-        auto* signed_type = op->result()->type()->tryAs<hilti::type::SignedInteger>();
-        auto* unsigned_type = op->result()->type()->tryAs<hilti::type::UnsignedInteger>();
-        if ( ! ((signed_type && signed_type->width() == 64) || (unsigned_type && unsigned_type->width() == 64)) )
-            return _unsupported("only 64-bit integer addition is supported", op->meta().location());
+        auto integer = integerType(op->result()->type());
+        if ( ! integer || ! ir::isIntegerWidth(integer->width) )
+            return _unsupported("only integer addition is supported", op->meta().location());
+        auto result = _builder.integerType(integer->width, integer->signedness);
 
         auto lhs = lower(op->op0());
         if ( auto* feature = std::get_if<UnsupportedFeature>(&lhs) )
@@ -509,6 +523,10 @@ private:
         auto rhs = lower(op->op1());
         if ( auto* feature = std::get_if<UnsupportedFeature>(&rhs) )
             return *feature;
+
+        if ( _package.inst(std::get<ir::InstId>(lhs)).result_type != result ||
+             _package.inst(std::get<ir::InstId>(rhs)).result_type != result )
+            return _unsupported("only operands of the sum's type can be added", op->meta().location());
 
         return _builder.addAdd(_block,
                                std::get<ir::InstId>(lhs),
@@ -793,14 +811,12 @@ public:
             }
             return _builder.tupleType(std::move(elements));
         }
-        if ( const auto* integer = type->tryAs<hilti::type::SignedInteger>(); integer && integer->width() == 64 )
-            return _builder.int64Type();
-        if ( const auto* integer = type->tryAs<hilti::type::UnsignedInteger>() ) {
-            if ( integer->width() == 8 )
-                return _builder.uint8Type();
-            if ( integer->width() == 64 )
-                return _builder.uint64Type();
-        }
+        if ( const auto* integer = type->tryAs<hilti::type::SignedInteger>();
+             integer && ir::isIntegerWidth(integer->width()) )
+            return _builder.integerType(integer->width(), ir::Signedness::Signed);
+        if ( const auto* integer = type->tryAs<hilti::type::UnsignedInteger>();
+             integer && ir::isIntegerWidth(integer->width()) )
+            return _builder.integerType(integer->width(), ir::Signedness::Unsigned);
         if ( type->isA<hilti::type::Bool>() )
             return _builder.boolType();
         if ( type->isA<hilti::type::String>() )
@@ -1153,22 +1169,51 @@ std::variant<ir::InstId, UnsupportedFeature> BodyLowerer::_lowerForeignConstant(
     return _builder.addForeignConstant(_block, *type, std::string(name->id()), internSpan(_package, loc));
 }
 
+std::variant<ir::InstId, UnsupportedFeature> BodyLowerer::_lowerCoerced(hilti::expression::Coerced* coerced) {
+    auto loc = coerced->meta().location();
+    auto operand = lower(coerced->expression());
+    if ( auto* feature = std::get_if<UnsupportedFeature>(&operand) )
+        return *feature;
+
+    auto value = std::get<ir::InstId>(operand);
+    auto from = _package.inst(value).result_type;
+    auto to = _procedures.valueType(coerced->type()->type());
+    if ( ! to )
+        return _unsupported("unsupported coercion", loc);
+
+    // Coercions that PIR's types do not distinguish, such as to a constant type, change nothing.
+    if ( *to == from )
+        return value;
+
+    for ( auto rule : {ir::ConversionRule::IntegerWiden, ir::ConversionRule::IntegerToBool} ) {
+        if ( ir::conversionAccepts(_package, rule, from, *to) )
+            return _builder.addConvert(_block, value, *to, rule, internSpan(_package, loc));
+    }
+
+    return _unsupported("unsupported coercion", loc);
+}
+
 std::variant<ir::InstId, UnsupportedFeature> BodyLowerer::_lowerCtor(hilti::Ctor* ctor, const hilti::Location& loc) {
     if ( auto* coerced = ctor->tryAs<hilti::ctor::Coerced>() )
         ctor = coerced->coercedCtor();
 
+    // The frontend has already produced a literal of the target type, so a coerced literal needs no conversion.
     if ( auto* literal = ctor->tryAs<hilti::ctor::SignedInteger>() ) {
-        if ( literal->width() != 64 )
-            return _unsupported("only signed 64-bit integer literals are supported", loc);
-        return _builder.addConstant(_block, literal->value(), internSpan(_package, loc));
+        if ( ! ir::isIntegerWidth(literal->width()) )
+            return _unsupported("unsupported integer literal width", loc);
+        return _builder.addIntConstant(_block,
+                                       _builder.integerType(literal->width(), ir::Signedness::Signed),
+                                       ir::truncateBits(static_cast<uint64_t>(literal->value()), literal->width()),
+                                       internSpan(_package, loc));
     }
 
     if ( auto* literal = ctor->tryAs<hilti::ctor::UnsignedInteger>() ) {
-        if ( literal->width() == 8 )
-            return _builder.addUint8Constant(_block, static_cast<uint8_t>(literal->value()), internSpan(_package, loc));
-        if ( literal->width() != 64 )
-            return _unsupported("only unsigned 8-bit and 64-bit integer literals are supported", loc);
-        return _builder.addUint64Constant(_block, literal->value(), internSpan(_package, loc));
+        if ( ! ir::isIntegerWidth(literal->width()) )
+            return _unsupported("unsupported integer literal width", loc);
+        return _builder.addIntConstant(_block,
+                                       _builder.integerType(literal->width(), ir::Signedness::Unsigned),
+                                       ir::truncateBits(literal->value(), literal->width()),
+                                       internSpan(_package, loc));
     }
 
     if ( auto* literal = ctor->tryAs<hilti::ctor::Port>() ) {
@@ -1493,25 +1538,50 @@ std::variant<ir::InstId, UnsupportedFeature> BodyLowerer::_lowerCall(hilti::expr
     return _builder.addCall(_block, std::get<ir::FunctionId>(ordinary), std::move(values), span);
 }
 
-enum class FieldForm { Integer, Bytes, Vector };
+enum class FieldForm { Integer, Bytes, Vector, Unit, Literal };
 
 struct FieldSpec {
     type::unit::item::Field* source = nullptr;
     FieldForm form = FieldForm::Integer;
-    uint32_t width = 0;
-    uint64_t byte_count = 0;
-    hilti::Expression* bound = nullptr; /**< a vector's `&size` */
-    type::Unit* child = nullptr;
+    uint8_t width = 0;
+    ir::Signedness signedness = ir::Signedness::Unsigned;
+    hilti::Expression* size = nullptr; /**< the `&size` of a vector or bytes */
+    hilti::Location size_location;     /**< where that `&size` is, which legacy reports when it is not consumed */
+    hilti::Location type_location;     /**< where the field's type is, which legacy reports for an integer read */
+    std::string literal;               /**< the bytes that a literal field expects */
+    bool anonymous = false;            /**< a literal without a name, which nothing can refer to */
+    type::Unit* child = nullptr;       /**< the unit of a vector's elements or of a sub-unit */
     ir::DeclId declaration;
     ir::TypeId type;
     std::vector<spicy::declaration::Hook*> source_hooks; /**< hooks written inside the field */
     std::vector<ir::FunctionId> hooks;                   /**< run in order once the field is published */
 };
 
+// An item of a unit or of a switch case: a field, by index into the unit's fields, or a switch.
+struct ItemSpec {
+    std::optional<size_t> field;
+    std::optional<size_t> switch_; /**< by index into the unit's switches */
+};
+
+struct CaseSpec {
+    std::vector<hilti::Expression*> values; /**< the values that select the case */
+    bool is_default = false;
+    std::vector<ItemSpec> items;
+    hilti::Location location;
+};
+
+struct SwitchSpec {
+    type::unit::item::Switch* source = nullptr;
+    hilti::Expression* control = nullptr;
+    std::vector<CaseSpec> cases;
+};
+
 struct UnitSpec {
     hilti::declaration::Type* source = nullptr;
     type::Unit* unit = nullptr;
-    std::vector<FieldSpec> fields;
+    std::vector<FieldSpec> fields; /**< every field item, in source order; fields in cases may share a name */
+    std::vector<SwitchSpec> switches;
+    std::vector<ItemSpec> items; /**< the unit's top-level items */
     ir::TypeDeclId declaration;
     ir::FunctionId function;
     std::optional<ir::TypeId> context;      /**< the tuple type of the unit's shared `%context` */
@@ -1550,27 +1620,46 @@ public:
                                                        internSpan(_package, spec.source->meta().location()));
 
         for ( auto& spec : _units ) {
+            // Fields of the same name in different switch cases are one declaration, as the frontend has checked
+            // that their types agree.
+            std::unordered_map<std::string, ir::DeclId> fields;
             for ( auto& field : spec.fields ) {
                 ir::TypeId field_type;
                 switch ( field.form ) {
-                    case FieldForm::Integer:
-                        field_type = field.width == 8 ? _builder.uint8Type() : _builder.uint64Type();
-                        break;
+                    case FieldForm::Integer: field_type = _builder.integerType(field.width, field.signedness); break;
                     case FieldForm::Bytes: field_type = _builder.bytesType(); break;
                     case FieldForm::Vector:
                         field_type = _builder.vectorType(_builder.unitType(_spec(field.child).declaration));
                         break;
+                    case FieldForm::Unit: field_type = _builder.unitType(_spec(field.child).declaration); break;
+                    case FieldForm::Literal: field_type = _builder.bytesType(); break;
                 }
                 field.type = field_type;
+                if ( field.anonymous ) {
+                    field.declaration = _builder.createFieldDecl(spec.declaration,
+                                                                 "",
+                                                                 field_type,
+                                                                 internSpan(_package, field.source->meta().location()));
+                    continue;
+                }
+
+                auto name = std::string(field.source->id().local());
+                if ( auto it = fields.find(name); it != fields.end() ) {
+                    if ( _package.declaration(it->second).type != field_type )
+                        return unsupported(fmt("parser unit '%s'", std::string(spec.source->id())),
+                                           "fields of the same name must have the same type",
+                                           field.source->meta().location());
+                    field.declaration = it->second;
+                    continue;
+                }
+
                 field.declaration = _builder.createFieldDecl(spec.declaration,
-                                                             std::string(field.source->id().local()),
+                                                             name,
                                                              field_type,
                                                              internSpan(_package, field.source->meta().location()));
+                fields.emplace(name, field.declaration);
             }
 
-            std::unordered_map<std::string, ir::DeclId> fields;
-            for ( const auto& field : spec.fields )
-                fields.emplace(std::string(field.source->id().local()), field.declaration);
             _procedures.declareUnit(spec.unit, spec.declaration, std::move(fields));
         }
 
@@ -1656,13 +1745,8 @@ private:
                 return reject("only a tuple of named integers can be a context", decl->meta().location());
 
             for ( const auto* element : tuple->elements() ) {
-                const auto* element_type = element->type()->type();
-                const auto* unsigned_type = element_type->tryAs<hilti::type::UnsignedInteger>();
-                const auto* signed_type = element_type->tryAs<hilti::type::SignedInteger>();
-                const bool supported =
-                    (unsigned_type && (unsigned_type->width() == 8 || unsigned_type->width() == 64)) ||
-                    (signed_type && signed_type->width() == 64);
-                if ( ! element->id() || ! supported )
+                auto element_type = _procedures.valueType(element->type()->type());
+                if ( ! element->id() || ! element_type || _package.type(*element_type).kind != ir::TypeKind::Integer )
                     return reject("only a tuple of named integers can be a context", decl->meta().location());
                 spec.context_names.push_back(std::string(element->id()));
             }
@@ -1673,6 +1757,7 @@ private:
                 return reject("unsupported context type", decl->meta().location());
             spec.context = *type;
         }
+        std::vector<type::unit::Item*> items;
         for ( auto* item : unit->items() ) {
             if ( auto* unit_hook = item->tryAs<type::unit::item::UnitHook>() ) {
                 spec.source_hooks.emplace_back(std::string(unit_hook->id().local()), unit_hook->hook());
@@ -1684,75 +1769,185 @@ private:
                  property && property->id() == hilti::ID("%context") )
                 continue;
 
-            auto* field = item->tryAs<type::unit::item::Field>();
-            if ( ! field )
-                return reject("only plain fields are supported", item->meta().location());
-            auto field_loc = field->meta().location();
-            if ( field->isAnonymous() || field->isSkip() || field->isTransient() || field->isForwarding() ||
-                 field->condition() || field->ctor() || ! field->arguments().empty() || ! field->sinks().empty() )
-                return reject("field modifiers and constructors are not supported", field_loc);
-
-            FieldSpec f{.source = field};
-            for ( auto* hook : field->hooks() )
-                f.source_hooks.push_back(hook);
-            auto* parse_type = field->parseType() ? field->parseType()->type() : nullptr;
-            auto* item_type = field->itemType() ? field->itemType()->type() : nullptr;
-            auto* attrs = field->attributes();
-            auto* size = attrs ? attrs->find(attribute::kind::Size) : nullptr;
-            if ( auto* integer = parse_type ? parse_type->tryAs<hilti::type::UnsignedInteger>() : nullptr ) {
-                if ( attrs && *attrs )
-                    return reject("field attributes are not supported yet", field_loc);
-                auto* item_integer = item_type ? item_type->tryAs<hilti::type::UnsignedInteger>() : nullptr;
-                if ( ! item_integer || item_integer->width() != integer->width() ||
-                     (integer->width() != 8 && integer->width() != 64) || size || field->repeatCount() ||
-                     field->item() )
-                    return reject("unsupported integer field form", field_loc);
-                f.form = FieldForm::Integer;
-                f.width = integer->width();
-            }
-            else if ( parse_type && parse_type->isA<hilti::type::Bytes>() ) {
-                if ( ! size )
-                    return reject("bytes require a nonnegative constant &size", field_loc);
-                auto length = size->valueAsInteger();
-                if ( ! length || *length < 0 || field->repeatCount() || ! item_type ||
-                     ! item_type->isA<hilti::type::Bytes>() || ! _onlySize(attrs) || field->item() )
-                    return reject("bytes require a nonnegative constant &size", field_loc);
-                f.form = FieldForm::Bytes;
-                f.byte_count = static_cast<uint64_t>(*length);
-            }
-            else if ( auto* vector = parse_type ? parse_type->tryAs<hilti::type::Vector>() : nullptr ) {
-                auto* item_vector = item_type ? item_type->tryAs<hilti::type::Vector>() : nullptr;
-                if ( ! item_vector || ! size || ! _onlySize(attrs) || ! field->isContainer() ||
-                     ! field->repeatCount() || ! field->repeatCount()->isA<hilti::expression::Ctor>() ||
-                     ! field->repeatCount()->as<hilti::expression::Ctor>()->ctor()->isA<hilti::ctor::Null>() ||
-                     ! _root_units.contains(unit) )
-                    return reject("unsupported vector field form", field_loc);
-                auto* element = vector->elementType()->type();
-                auto* named = element->tryAs<hilti::type::Name>();
-                f.child = named ? named->resolvedType()->tryAs<type::Unit>() : element->tryAs<type::Unit>();
-                if ( ! f.child )
-                    return reject("only vectors of units are supported", field_loc);
-                if ( _root_units.contains(f.child) )
-                    return reject("vector child must be a private unit", field_loc);
-                auto expr = size->valueAsExpression();
-                if ( ! expr )
-                    return reject("vector &size must be an expression", field_loc);
-                f.bound = *expr;
-                auto* child_decl = _declaration(f.child);
-                if ( ! child_decl )
-                    return reject("vector child unit has no source declaration", field_loc);
-                if ( auto error = _discover(child_decl) )
-                    return error;
-                f.form = FieldForm::Vector;
-            }
-            else
-                return reject("unsupported field type", field_loc);
-            spec.fields.push_back(f);
+            items.push_back(item);
         }
+
+        auto discovered = _discoverItems(spec, items, feature);
+        if ( auto* error = std::get_if<UnsupportedFeature>(&discovered) )
+            return *error;
+        spec.items = std::move(std::get<std::vector<ItemSpec>>(discovered));
 
         _visiting.erase(unit);
         _seen.insert(unit);
         _units.push_back(std::move(spec));
+        return std::nullopt;
+    }
+
+    // Discovers the fields and switches of a unit, or of a switch case, in order.
+    std::variant<std::vector<ItemSpec>, UnsupportedFeature> _discoverItems(UnitSpec& spec,
+                                                                           const std::vector<type::unit::Item*>& items,
+                                                                           const std::string& feature,
+                                                                           bool in_case = false) {
+        auto reject = [&](std::string why, const hilti::Location& loc) {
+            return unsupported(feature, std::move(why), loc);
+        };
+
+        std::vector<ItemSpec> out;
+        for ( auto* item : items ) {
+            if ( auto* field = item->tryAs<type::unit::item::Field>() ) {
+                if ( auto error = _discoverField(spec, field, feature) )
+                    return *error;
+                out.push_back(ItemSpec{.field = spec.fields.size() - 1});
+                continue;
+            }
+
+            auto* switch_ = item->tryAs<type::unit::item::Switch>();
+            if ( ! switch_ )
+                return reject("only plain fields and switches are supported", item->meta().location());
+
+            auto loc = switch_->meta().location();
+            if ( in_case )
+                return reject("nested switches are not supported yet", loc);
+            if ( ! switch_->expression() )
+                return reject("a switch without a control expression is not supported yet", loc);
+            if ( switch_->condition() || (switch_->attributes() && *switch_->attributes()) ||
+                 ! switch_->hooks().empty() )
+                return reject("switch conditions, attributes, and hooks are not supported yet", loc);
+
+            SwitchSpec sw{.source = switch_, .control = switch_->expression()};
+            for ( auto* c : switch_->cases() ) {
+                if ( c->isLookAhead() )
+                    return reject("look-ahead switch cases are not supported yet", c->meta().location());
+                auto* block = c->block();
+                if ( block->condition() || (block->attributes() && *block->attributes()) ||
+                     ! block->elseItems().empty() )
+                    return reject("switch case blocks with conditions or attributes are not supported",
+                                  c->meta().location());
+
+                std::vector<type::unit::Item*> case_items;
+                for ( auto* case_item : block->items() )
+                    case_items.push_back(case_item);
+                auto discovered = _discoverItems(spec, case_items, feature, true);
+                if ( auto* error = std::get_if<UnsupportedFeature>(&discovered) )
+                    return *error;
+
+                CaseSpec case_{.is_default = c->isDefault(),
+                               .items = std::move(std::get<std::vector<ItemSpec>>(discovered)),
+                               .location = c->meta().location()};
+                for ( auto* value : c->expressions() )
+                    case_.values.push_back(value);
+                sw.cases.push_back(std::move(case_));
+            }
+
+            spec.switches.push_back(std::move(sw));
+            out.push_back(ItemSpec{.switch_ = spec.switches.size() - 1});
+        }
+
+        return out;
+    }
+
+    // Discovers one field, which it appends to the unit's fields.
+    std::optional<UnsupportedFeature> _discoverField(UnitSpec& spec,
+                                                     type::unit::item::Field* field,
+                                                     const std::string& feature) {
+        auto* unit = spec.unit;
+        auto reject = [&](std::string why, const hilti::Location& loc) {
+            return unsupported(feature, std::move(why), loc);
+        };
+
+        auto field_loc = field->meta().location();
+        // A bytes literal may stay anonymous, since nothing refers to it.
+        auto* ctor = field->ctor();
+        if ( auto* coerced = ctor ? ctor->tryAs<hilti::ctor::Coerced>() : nullptr )
+            ctor = coerced->coercedCtor();
+        auto* literal = ctor ? ctor->tryAs<hilti::ctor::Bytes>() : nullptr;
+        if ( (field->isAnonymous() && ! literal) || field->isSkip() || field->isForwarding() || field->condition() ||
+             (field->isTransient() && ! field->isAnonymous()) || (ctor && ! literal) || ! field->arguments().empty() ||
+             ! field->sinks().empty() )
+            return reject("field modifiers and constructors other than bytes literals are not supported", field_loc);
+
+        if ( literal ) {
+            if ( (field->attributes() && *field->attributes()) || field->repeatCount() )
+                return reject("bytes literals with attributes are not supported yet", field_loc);
+            // Legacy reports a literal's failures at the literal itself.
+            FieldSpec f{.source = field,
+                        .form = FieldForm::Literal,
+                        .type_location = ctor->meta().location(),
+                        .literal = literal->value(),
+                        .anonymous = field->isAnonymous()};
+            for ( auto* hook : field->hooks() )
+                f.source_hooks.push_back(hook);
+            spec.fields.push_back(f);
+            return std::nullopt;
+        }
+
+        FieldSpec f{.source = field};
+        for ( auto* hook : field->hooks() )
+            f.source_hooks.push_back(hook);
+        auto* parse_type = field->parseType() ? field->parseType()->type() : nullptr;
+        auto* item_type = field->itemType() ? field->itemType()->type() : nullptr;
+        auto* attrs = field->attributes();
+        auto* size = attrs ? attrs->find(attribute::kind::Size) : nullptr;
+        if ( auto integer = parse_type ? integerType(parse_type) : std::nullopt ) {
+            if ( attrs && *attrs )
+                return reject("field attributes are not supported yet", field_loc);
+            auto item_integer = item_type ? integerType(item_type) : std::nullopt;
+            if ( item_integer != integer || ! ir::isIntegerWidth(integer->width) || size || field->repeatCount() ||
+                 field->item() )
+                return reject("unsupported integer field form", field_loc);
+            f.form = FieldForm::Integer;
+            f.type_location = field->parseType()->meta().location();
+            f.width = integer->width;
+            f.signedness = integer->signedness;
+        }
+        else if ( parse_type && parse_type->isA<hilti::type::Bytes>() ) {
+            auto length = size ? size->valueAsExpression() : nullptr;
+            if ( ! length || field->repeatCount() || ! item_type || ! item_type->isA<hilti::type::Bytes>() ||
+                 ! _onlySize(attrs) || field->item() )
+                return reject("bytes require a &size and no other attributes", field_loc);
+            f.form = FieldForm::Bytes;
+            f.size = *length;
+        }
+        else if ( auto* vector = parse_type ? parse_type->tryAs<hilti::type::Vector>() : nullptr ) {
+            auto* item_vector = item_type ? item_type->tryAs<hilti::type::Vector>() : nullptr;
+            if ( ! item_vector || ! size || ! _onlySize(attrs) || ! field->isContainer() || ! field->repeatCount() ||
+                 ! field->repeatCount()->isA<hilti::expression::Ctor>() ||
+                 ! field->repeatCount()->as<hilti::expression::Ctor>()->ctor()->isA<hilti::ctor::Null>() ||
+                 ! _root_units.contains(unit) )
+                return reject("unsupported vector field form", field_loc);
+            f.child = _unitOf(vector->elementType()->type());
+            if ( ! f.child )
+                return reject("only vectors of units are supported", field_loc);
+            if ( _root_units.contains(f.child) )
+                return reject("vector child must be a private unit", field_loc);
+            auto expr = size->valueAsExpression();
+            if ( ! expr )
+                return reject("vector &size must be an expression", field_loc);
+            f.size = *expr;
+            f.size_location = size->meta().location();
+            auto* child_decl = _declaration(f.child);
+            if ( ! child_decl )
+                return reject("vector child unit has no source declaration", field_loc);
+            if ( auto error = _discover(child_decl) )
+                return error;
+            f.form = FieldForm::Vector;
+        }
+        else if ( auto* child = parse_type ? _unitOf(parse_type) : nullptr ) {
+            if ( (attrs && *attrs) || field->repeatCount() || field->item() )
+                return reject("sub-unit fields with attributes are not supported yet", field_loc);
+            if ( _root_units.contains(child) )
+                return reject("sub-unit must be a private unit", field_loc);
+            auto* child_decl = _declaration(child);
+            if ( ! child_decl )
+                return reject("sub-unit has no source declaration", field_loc);
+            if ( auto error = _discover(child_decl) )
+                return error;
+            f.form = FieldForm::Unit;
+            f.child = child;
+        }
+        else
+            return reject("unsupported field type", field_loc);
+        spec.fields.push_back(f);
         return std::nullopt;
     }
 
@@ -1801,24 +1996,36 @@ private:
             return std::nullopt;
         };
 
+        // A hook on a field name runs for every field of that name, which several switch cases may share.
+        using Points = std::vector<std::vector<PendingHook>*>;
         auto point = [&](const std::string& target,
-                         const hilti::Location& loc) -> std::variant<std::vector<PendingHook>*, UnsupportedFeature> {
+                         const hilti::Location& loc) -> std::variant<Points, UnsupportedFeature> {
             if ( target == "0x25_init" )
-                return &init;
+                return Points{&init};
             if ( target == "0x25_done" )
-                return &done;
+                return Points{&done};
+            Points points;
             for ( size_t i = 0; i < spec.fields.size(); ++i )
-                if ( target == std::string(spec.fields[i].source->id().local()) )
-                    return &fields[i];
-            return reject(fmt("hooks on '%s' are not supported yet", target), loc);
+                if ( ! spec.fields[i].anonymous && target == std::string(spec.fields[i].source->id().local()) )
+                    points.push_back(&fields[i]);
+            if ( points.empty() )
+                return reject(fmt("hooks on '%s' are not supported yet", target), loc);
+            return points;
+        };
+        auto add_all = [&](const std::string& target,
+                           spicy::declaration::Hook* decl) -> std::optional<UnsupportedFeature> {
+            auto where = point(target, decl->meta().location());
+            if ( auto* error = std::get_if<UnsupportedFeature>(&where) )
+                return *error;
+            for ( auto* points : std::get<Points>(where) )
+                if ( auto error = add(*points, decl) )
+                    return error;
+            return std::nullopt;
         };
 
         // The unit items come first, in the order in which they were written.
         for ( const auto& [target, decl] : spec.source_hooks ) {
-            auto where = point(target, decl->meta().location());
-            if ( auto* error = std::get_if<UnsupportedFeature>(&where) )
-                return *error;
-            if ( auto error = add(*std::get<std::vector<PendingHook>*>(where), decl) )
+            if ( auto error = add_all(target, decl) )
                 return error;
         }
 
@@ -1832,21 +2039,18 @@ private:
             if ( hook->hook()->unitTypeIndex() != spec.unit->typeIndex() )
                 continue;
 
-            auto where = point(std::string(hook->hook()->id().local()), hook->meta().location());
-            if ( auto* error = std::get_if<UnsupportedFeature>(&where) )
-                return *error;
-            if ( auto error = add(*std::get<std::vector<PendingHook>*>(where), hook->hook()) )
+            if ( auto error = add_all(std::string(hook->hook()->id().local()), hook->hook()) )
                 return error;
         }
 
-        // At this hook point, the first `published` fields have been parsed.
+        // Only `%done` sees a completely parsed unit.
         auto lower = [&](std::vector<PendingHook>& pending,
-                         size_t published,
+                         bool complete,
                          std::vector<ir::FunctionId>& ids,
                          const FieldSpec* field) -> std::optional<UnsupportedFeature> {
             std::ranges::stable_sort(pending, [](const auto& a, const auto& b) { return a.priority > b.priority; });
             for ( const auto& hook : pending ) {
-                auto lowered = _hook(spec, hook.decl, published, field);
+                auto lowered = _hook(spec, hook.decl, complete, field);
                 if ( auto* error = std::get_if<UnsupportedFeature>(&lowered) )
                     return *error;
 
@@ -1855,26 +2059,28 @@ private:
             return std::nullopt;
         };
 
-        if ( auto error = lower(init, 0, spec.init_hooks, nullptr) )
+        if ( auto error = lower(init, false, spec.init_hooks, nullptr) )
             return error;
         for ( size_t i = 0; i < spec.fields.size(); ++i ) {
-            if ( auto error = lower(fields[i], i + 1, spec.fields[i].hooks, &spec.fields[i]) )
+            if ( auto error = lower(fields[i], false, spec.fields[i].hooks, &spec.fields[i]) )
                 return error;
         }
-        return lower(done, spec.fields.size(), spec.hooks, nullptr);
+        return lower(done, true, spec.hooks, nullptr);
     }
 
-    // Lowers a hook with a writable borrow of `self`. All fields are addressable, but only the first `published`
-    // fields have been parsed. Integer and bytes hooks also receive the parsed value as `$$`.
+    // Lowers a hook with a writable borrow of `self`. All fields are addressable; the field-read analysis decides which
+    // reads are valid. `complete` means the unit has been parsed. Integer and bytes hooks also receive the parsed value
+    // as `$$`.
     std::variant<ir::FunctionId, UnsupportedFeature> _hook(const UnitSpec& spec,
                                                            spicy::declaration::Hook* hook,
-                                                           size_t published,
+                                                           bool complete,
                                                            const FieldSpec* field) {
         auto feature = fmt("hook of parser unit '%s'", std::string(spec.source->id()));
         auto span = internSpan(_package, hook->meta().location());
         auto unit = _builder.unitType(spec.declaration);
         std::vector<ir::Parameter> params = {ir::Parameter(unit, ir::ParameterMode::BorrowMut)};
-        bool has_value = field && (field->form == FieldForm::Integer || field->form == FieldForm::Bytes);
+        bool has_value = field && (field->form == FieldForm::Integer || field->form == FieldForm::Bytes ||
+                                   field->form == FieldForm::Literal);
         if ( has_value )
             params.emplace_back(field->type, ir::ParameterMode::Take);
         if ( spec.context )
@@ -1891,8 +2097,9 @@ private:
         BodyLowerer body(_procedures, _package, region, block, feature);
         std::unordered_map<std::string, ir::DeclId> fields;
         for ( const auto& f : spec.fields )
-            fields.emplace(std::string(f.source->id().local()), f.declaration);
-        body.setSelf(self, std::move(fields), published == spec.fields.size());
+            if ( ! f.anonymous )
+                fields.emplace(std::string(f.source->id().local()), f.declaration);
+        body.setSelf(self, std::move(fields), complete);
         if ( has_value && hook->dd() )
             body.bind(hook->dd(), Variable{.value = _builder.addArgument(id, block, 1, span)});
         if ( spec.context )
@@ -1905,9 +2112,23 @@ private:
         return id;
     }
 
+    // The unit that `type` is, directly or by name.
+    static type::Unit* _unitOf(hilti::UnqualifiedType* type) {
+        if ( auto* named = type->tryAs<hilti::type::Name>() )
+            return named->resolvedType() ? named->resolvedType()->tryAs<type::Unit>() : nullptr;
+        return type->tryAs<type::Unit>();
+    }
+
     static bool _onlySize(const hilti::AttributeSet* attrs) {
         return attrs && attrs->attributes().size() == 1 && attrs->find(attribute::kind::Size);
     }
+
+    // Where emission continues: the current block, and the parser state and unit version that it holds.
+    struct EmitPoint {
+        ir::BlockId block;
+        ir::InstId state;
+        ir::InstId unit;
+    };
 
     std::optional<UnsupportedFeature> _emit(UnitSpec& spec) {
         auto unit_span = internSpan(_package, spec.source->meta().location());
@@ -1923,44 +2144,118 @@ private:
                 args.push_back(*context);
             _builder.addCall(block, hook, args, unit_span);
         }
-        // `&size` may address any field.
+
+        EmitPoint at{.block = block, .state = state, .unit = unit_value};
+        if ( auto error = _emitItems(spec, spec.items, at, context) )
+            return error;
+
+        // The parser chooses where the consumers run and in what order, and calls them like any other procedure.
+        for ( auto hook : spec.hooks ) {
+            std::vector<ir::InstId> args = {at.unit};
+            if ( context )
+                args.push_back(*context);
+            _builder.addCall(at.block, hook, args, unit_span);
+        }
+        _builder.addParserFinish(at.block, at.state, at.unit, unit_span);
+        return std::nullopt;
+    }
+
+    std::optional<UnsupportedFeature> _emitItems(UnitSpec& spec,
+                                                 const std::vector<ItemSpec>& items,
+                                                 EmitPoint& at,
+                                                 std::optional<ir::InstId> context) {
+        for ( const auto& item : items ) {
+            auto error = item.field ? _emitField(spec, spec.fields[*item.field], at, context) :
+                                      _emitSwitch(spec, spec.switches[*item.switch_], at, context);
+            if ( error )
+                return error;
+        }
+        return std::nullopt;
+    }
+
+    // Lowers an expression of the unit, such as a `&size`, in the current block. An expression never adds blocks.
+    std::variant<ir::InstId, UnsupportedFeature> _lowerUnitExpression(const UnitSpec& spec,
+                                                                      hilti::Expression* expr,
+                                                                      const EmitPoint& at,
+                                                                      std::optional<ir::InstId> context) {
+        auto feature = fmt("parser unit '%s'", std::string(spec.source->id()));
+        // The expression may address any field.
         std::unordered_map<std::string, ir::DeclId> fields;
         for ( const auto& f : spec.fields )
-            fields.emplace(std::string(f.source->id().local()), f.declaration);
-        for ( const auto& field : spec.fields ) {
-            auto span = internSpan(_package, field.source->meta().location());
-            ir::InstId value;
-            if ( field.form == FieldForm::Integer || field.form == FieldForm::Bytes ) {
-                auto read = field.form == FieldForm::Integer ?
-                                _builder.addReadInteger(block,
-                                                        state,
-                                                        ir::ReadIntegerPayload{.width = field.width,
-                                                                               .signedness = ir::Signedness::Unsigned,
-                                                                               .byte_order = ir::ByteOrder::Network},
-                                                        span) :
-                                _builder.addReadBytes(block, state, field.byte_count, span);
-                state = _builder.addTupleGet(block, read, 0, span);
-                value = _builder.addTupleGet(block, read, 1, span);
+            if ( ! f.anonymous )
+                fields.emplace(std::string(f.source->id().local()), f.declaration);
+        BodyLowerer lowerer(_procedures, _package, ir::RegionId(), at.block, feature);
+        lowerer.setSelf(at.unit, std::move(fields), false);
+        if ( context )
+            lowerer.setContext(*context, spec.context_names);
+        return lowerer.lower(expr);
+    }
+
+    std::optional<UnsupportedFeature> _emitField(const UnitSpec& spec,
+                                                 const FieldSpec& field,
+                                                 EmitPoint& at,
+                                                 std::optional<ir::InstId> context) {
+        auto span = internSpan(_package, field.source->meta().location());
+        auto size = [&]() -> std::variant<ir::InstId, UnsupportedFeature> {
+            auto length = _lowerUnitExpression(spec, field.size, at, context);
+            if ( auto* unsupported_feature = std::get_if<UnsupportedFeature>(&length) )
+                return *unsupported_feature;
+
+            if ( _package.inst(std::get<ir::InstId>(length)).result_type != _builder.uint64Type() )
+                return unsupported(fmt("parser unit '%s'", std::string(spec.source->id())),
+                                   "&size must be an unsigned 64-bit integer",
+                                   field.source->meta().location());
+            return length;
+        };
+
+        ir::InstId value;
+        switch ( field.form ) {
+            case FieldForm::Integer:
+            case FieldForm::Bytes: {
+                ir::InstId read;
+                if ( field.form == FieldForm::Integer )
+                    read = _builder.addReadInteger(at.block,
+                                                   at.state,
+                                                   ir::ReadIntegerPayload{.width = field.width,
+                                                                          .signedness = field.signedness,
+                                                                          .byte_order = ir::ByteOrder::Network},
+                                                   internSpan(_package, field.type_location));
+                else {
+                    auto length = size();
+                    if ( auto* unsupported_feature = std::get_if<UnsupportedFeature>(&length) )
+                        return *unsupported_feature;
+                    read = _builder.addReadBytes(at.block, at.state, std::get<ir::InstId>(length), span);
+                }
+                at.state = _builder.addTupleGet(at.block, read, 0, span);
+                value = _builder.addTupleGet(at.block, read, 1, span);
+                break;
             }
-            else {
-                auto feature = fmt("parser unit '%s'", std::string(spec.source->id()));
-                // A bound is an expression, so it never adds blocks and needs no region.
-                BodyLowerer bound(_procedures, _package, ir::RegionId(), block, feature);
-                bound.setSelf(unit_value, fields, false);
-                if ( context )
-                    bound.setContext(*context, spec.context_names);
-                auto length = bound.lower(field.bound);
+
+            case FieldForm::Literal: {
+                auto read = _builder.addExpectBytes(at.block,
+                                                    at.state,
+                                                    field.literal,
+                                                    internSpan(_package, field.type_location));
+                at.state = _builder.addTupleGet(at.block, read, 0, span);
+                value = _builder.addTupleGet(at.block, read, 1, span);
+                break;
+            }
+
+            case FieldForm::Unit: {
+                auto child = _builder.addParseSubunit(at.block, at.state, _spec(field.child).function, span);
+                at.state = _builder.addTupleGet(at.block, child, 0, span);
+                value = _builder.addTupleGet(at.block, child, 1, span);
+                break;
+            }
+
+            case FieldForm::Vector: {
+                auto length = size();
                 if ( auto* unsupported_feature = std::get_if<UnsupportedFeature>(&length) )
                     return *unsupported_feature;
 
-                auto length_value = std::get<ir::InstId>(length);
-                if ( _package.inst(length_value).result_type != _builder.uint64Type() )
-                    return unsupported(feature,
-                                       "vector &size must be an unsigned 64-bit integer",
-                                       field.source->meta().location());
-
-                state = _builder.addEnterBound(block, state, length_value, span);
-                auto vector = _builder.addVectorEmpty(block, _builder.unitType(_spec(field.child).declaration), span);
+                at.state = _builder.addEnterBound(at.block, at.state, std::get<ir::InstId>(length), span);
+                auto vector =
+                    _builder.addVectorEmpty(at.block, _builder.unitType(_spec(field.child).declaration), span);
                 auto body = _builder.createRegion();
                 auto body_block = _builder.createBlock(body);
                 auto body_state = _builder.addRegionArgument(body_block, 0, _builder.parserStateType(), span);
@@ -1970,32 +2265,124 @@ private:
                 auto element = _builder.addTupleGet(body_block, child, 1, span);
                 auto next_vector = _builder.addVectorAppend(body_block, body_vector, element, span);
                 _builder.addYield(body_block, {next_state, next_vector}, span);
-                auto repeated = _builder.addRepeatToBound(block, {state, vector}, body, span);
-                state = _builder.addTupleGet(block, repeated, 0, span);
-                value = _builder.addTupleGet(block, repeated, 1, span);
-                state = _builder.addLeaveBound(block, state, span);
-            }
-            // Nothing later reads the input before the cursor: values are extracted and `self` holds the fields.
-            state = _builder.addReleaseInput(block, state, span);
-            unit_value = _builder.addPublishField(block, unit_value, value, field.declaration, span);
-            // Completed-field consumers observe the published field, and `$$` is the value as it was parsed.
-            for ( auto hook : field.hooks ) {
-                std::vector<ir::InstId> args = {unit_value};
-                if ( field.form != FieldForm::Vector )
-                    args.push_back(value);
-                if ( context )
-                    args.push_back(*context);
-                _builder.addCall(block, hook, args, span);
+                auto repeated = _builder.addRepeatToBound(at.block, {at.state, vector}, body, span);
+                at.state = _builder.addTupleGet(at.block, repeated, 0, span);
+                value = _builder.addTupleGet(at.block, repeated, 1, span);
+                at.state = _builder.addLeaveBound(at.block, at.state, internSpan(_package, field.size_location));
+                break;
             }
         }
-        // The parser chooses where the consumers run and in what order, and calls them like any other procedure.
-        for ( auto hook : spec.hooks ) {
-            std::vector<ir::InstId> args = {unit_value};
+        // Nothing later reads the input before the cursor: values are extracted and `self` holds the fields.
+        at.state = _builder.addReleaseInput(at.block, at.state, span);
+        at.unit = _builder.addPublishField(at.block, at.unit, value, field.declaration, span);
+        // Completed-field consumers observe the published field, and `$$` is the value as it was parsed.
+        for ( auto hook : field.hooks ) {
+            std::vector<ir::InstId> args = {at.unit};
+            if ( field.form == FieldForm::Integer || field.form == FieldForm::Bytes ||
+                 field.form == FieldForm::Literal )
+                args.push_back(value);
             if ( context )
                 args.push_back(*context);
-            _builder.addCall(block, hook, args, unit_span);
+            _builder.addCall(at.block, hook, args, span);
         }
-        _builder.addParserFinish(block, state, unit_value, unit_span);
+        return std::nullopt;
+    }
+
+    // A switch ends the current block with `core.switch` on its control value. Each case lowers its items in its own
+    // block and then writes its parser state and unit into the Phis that begin the join block.
+    std::optional<UnsupportedFeature> _emitSwitch(UnitSpec& spec,
+                                                  const SwitchSpec& sw,
+                                                  EmitPoint& at,
+                                                  std::optional<ir::InstId> context) {
+        auto feature = fmt("parser unit '%s'", std::string(spec.source->id()));
+        auto loc = sw.source->meta().location();
+        auto span = internSpan(_package, loc);
+        auto control = _lowerUnitExpression(spec, sw.control, at, context);
+        if ( auto* error = std::get_if<UnsupportedFeature>(&control) )
+            return *error;
+
+        auto value = std::get<ir::InstId>(control);
+        auto type = _package.inst(value).result_type;
+        if ( _package.type(type).kind != ir::TypeKind::Integer )
+            return unsupported(feature, "only integer switch controls are supported yet", loc);
+
+        auto region = _package.function(spec.function).root_region;
+        std::vector<ir::BlockId> blocks;
+        ir::SwitchPayload payload;
+        for ( const auto& c : sw.cases ) {
+            auto block = _builder.createBlock(region);
+            blocks.push_back(block);
+            if ( c.is_default )
+                payload.default_target = block;
+            for ( auto* expr : c.values ) {
+                auto bits = _caseValue(expr, _package.type(type).integer);
+                if ( ! bits )
+                    return unsupported(feature,
+                                       "switch case values must be integer literals of the control's type",
+                                       c.location);
+                payload.cases.push_back(ir::SwitchCase{.value = ir::IntegerLiteral{*bits}, .target = block});
+            }
+        }
+        // Without a default case, an unmatched value fails as legacy reports it.
+        std::optional<ir::BlockId> unmatched;
+        if ( ! payload.default_target.isSet() ) {
+            unmatched = _builder.createBlock(region);
+            payload.default_target = *unmatched;
+        }
+        _builder.addSwitch(at.block, value, std::move(payload), span);
+        if ( unmatched ) {
+            auto format =
+                _builder.addStringConstant(*unmatched, "no matching case in switch statement for value '%s'", span);
+            auto message = _builder.addOpaqueOp(*unmatched,
+                                                _procedures.formatter(),
+                                                {format, _builder.addTuple(*unmatched, {value}, span)},
+                                                span);
+            _builder.addFail(*unmatched, at.state, message, span);
+        }
+
+        auto join = _builder.createBlock(region);
+        auto state_phi = _builder.addPhi(join, _package.inst(at.state).result_type, span);
+        auto unit_phi = _builder.addPhi(join, _package.inst(at.unit).result_type, span);
+        for ( size_t i = 0; i < sw.cases.size(); ++i ) {
+            EmitPoint arm{.block = blocks[i], .state = at.state, .unit = at.unit};
+            if ( auto error = _emitItems(spec, sw.cases[i].items, arm, context) )
+                return error;
+            auto case_span = internSpan(_package, sw.cases[i].location);
+            _builder.addUpsilon(arm.block, arm.state, state_phi, case_span);
+            _builder.addUpsilon(arm.block, arm.unit, unit_phi, case_span);
+            _builder.addJump(arm.block, join, case_span);
+        }
+
+        at = EmitPoint{.block = join, .state = state_phi, .unit = unit_phi};
+        return std::nullopt;
+    }
+
+    // The bits of a case value, an integer literal that fits `type`.
+    static std::optional<uint64_t> _caseValue(hilti::Expression* expr, ir::IntegerType type) {
+        while ( auto* coerced = expr->tryAs<hilti::expression::Coerced>() )
+            expr = coerced->expression();
+        auto* ctor_expr = expr->tryAs<hilti::expression::Ctor>();
+        auto* ctor = ctor_expr ? ctor_expr->ctor() : nullptr;
+        if ( auto* coerced = ctor ? ctor->tryAs<hilti::ctor::Coerced>() : nullptr )
+            ctor = coerced->coercedCtor();
+        if ( ! ctor )
+            return std::nullopt;
+
+        const auto max =
+            ir::truncateBits(UINT64_MAX, type.signedness == ir::Signedness::Signed ? type.width - 1 : type.width);
+        if ( auto* literal = ctor->tryAs<hilti::ctor::UnsignedInteger>() ) {
+            if ( literal->value() > max )
+                return std::nullopt;
+            return literal->value();
+        }
+        if ( auto* literal = ctor->tryAs<hilti::ctor::SignedInteger>() ) {
+            auto v = literal->value();
+            if ( type.signedness == ir::Signedness::Unsigned ?
+                     v < 0 || static_cast<uint64_t>(v) > max :
+                     v > static_cast<int64_t>(max) || v < -static_cast<int64_t>(max) - 1 )
+                return std::nullopt;
+            return ir::truncateBits(static_cast<uint64_t>(v), type.width);
+        }
         return std::nullopt;
     }
 
