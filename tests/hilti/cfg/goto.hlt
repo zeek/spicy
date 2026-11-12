@@ -1,0 +1,17 @@
+# @TEST-DOC: Checks that a goto flows through the end of the scope it leaves, and that both definitions of `x` reach the label.
+#
+# @TEST-EXEC: hiltic -p -o /dev/null -D cfg-initial %INPUT >output 2>&1
+# @TEST-EXEC: btest-diff output
+
+module foo {
+
+function int<64> forward(bool b) {
+    local int<64> x = 1;
+    if ( b )
+        goto L;
+    x = 2;
+L:
+    return x;
+}
+
+}

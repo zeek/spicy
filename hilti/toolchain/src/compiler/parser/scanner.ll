@@ -111,6 +111,7 @@ for                   return token::FOR;
 from                  return token::FROM;
 function              return token::FUNCTION;
 global                return token::GLOBAL;
+goto                  return token::GOTO;
 hook                  return token::HOOK;
 if                    return token::IF;
 import                return token::IMPORT;
