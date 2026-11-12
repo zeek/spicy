@@ -30,14 +30,12 @@ void report(std::vector<UnsupportedFeature>& out, std::string feature, std::stri
 bool isStorageType(const ir::Package& package, ir::TypeId id) {
     const auto& type = package.type(id);
     switch ( type.kind ) {
-        case ir::TypeKind::UInt8:
-        case ir::TypeKind::UInt64:
+        case ir::TypeKind::Integer:
         case ir::TypeKind::Bytes:
         case ir::TypeKind::Unit: return true;
         case ir::TypeKind::Vector: return isStorageType(package, type.type_arguments[0]);
         case ir::TypeKind::Set: return false;
         case ir::TypeKind::Void:
-        case ir::TypeKind::Int64:
         case ir::TypeKind::ParserState:
         case ir::TypeKind::Opaque:
         case ir::TypeKind::Place:
@@ -52,7 +50,6 @@ bool isStorageType(const ir::Package& package, ir::TypeId id) {
 // code produces. Unit fields and other storage remain limited to `isStorageType`.
 bool isVectorElementType(const ir::Package& package, ir::TypeId id) {
     switch ( package.type(id).kind ) {
-        case ir::TypeKind::Int64:
         case ir::TypeKind::Bool:
         case ir::TypeKind::String:
         case ir::TypeKind::Opaque: return true;
@@ -104,39 +101,44 @@ void checkRegion(const ir::Package& package,
                     }
                     break;
                 case ir::Opcode::ParseSubunit:
-                case ir::Opcode::ReadBytes: break;
+                case ir::Opcode::ReadBytes:
+                case ir::Opcode::ExpectBytes:
+                case ir::Opcode::Fail: break;
                 case ir::Opcode::ReadInteger: {
                     const auto* p = std::get_if<ir::ReadIntegerPayload>(&inst.payload);
-                    if ( ! p || (p->width != 8 && p->width != 64) || p->signedness != ir::Signedness::Unsigned ||
-                         p->byte_order != ir::ByteOrder::Network )
-                        unsupported("only unsigned width-8 and width-64 network-order reads are supported");
+                    if ( ! p || ! ir::isIntegerWidth(p->width) || p->byte_order != ir::ByteOrder::Network )
+                        unsupported("only network-order reads of 8, 16, 32, or 64 bits are supported");
                     break;
                 }
                 // Byte bounds may compute their length from calls, constants, and fields, so those operations are
                 // lowered in parser functions too.
-                case ir::Opcode::Int64Constant:
+                case ir::Opcode::IntConstant:
+                case ir::Opcode::Convert:
                 case ir::Opcode::Add:
                 case ir::Opcode::Call:
                 case ir::Opcode::OpaqueOp:
                 case ir::Opcode::FieldPlace:
-                case ir::Opcode::Load: break;
+                case ir::Opcode::Load:
+                // Control flow and merges, such as for a unit's switch.
+                case ir::Opcode::Phi:
+                case ir::Opcode::Upsilon:
+                case ir::Opcode::Branch:
+                case ir::Opcode::Jump:
+                case ir::Opcode::Switch:
+                case ir::Opcode::Equal:
+                case ir::Opcode::BoolConstant:
+                // The message of a failure, such as an unmatched switch's, is formatted from these.
+                case ir::Opcode::StringConstant:
+                case ir::Opcode::Tuple: break;
                 case ir::Opcode::Return:
                 case ir::Opcode::GlobalPlace:
                 case ir::Opcode::SetEmpty:
                 case ir::Opcode::SetInsert:
-                case ir::Opcode::Uint64Constant:
-                case ir::Opcode::Uint8Constant:
                 case ir::Opcode::ForeignConstant:
                 case ir::Opcode::PortConstant:
                 case ir::Opcode::LocalPlace:
                 case ir::Opcode::Store:
-                case ir::Opcode::Tuple:
-                case ir::Opcode::BoolConstant:
-                case ir::Opcode::StringConstant:
-                case ir::Opcode::BytesConstant:
-                case ir::Opcode::Branch:
-                case ir::Opcode::Jump:
-                case ir::Opcode::Equal: unsupported("procedural lowering is not supported"); break;
+                case ir::Opcode::BytesConstant: unsupported("procedural lowering is not supported"); break;
             }
             for ( auto child : inst.regions )
                 checkRegion(package, child, out, bound_depth);
@@ -153,9 +155,7 @@ bool isProcedureType(const ir::Package& package, ir::TypeId id) {
     const auto& type = package.type(id);
     switch ( type.kind ) {
         case ir::TypeKind::Void:
-        case ir::TypeKind::Int64:
-        case ir::TypeKind::UInt8:
-        case ir::TypeKind::UInt64:
+        case ir::TypeKind::Integer:
         case ir::TypeKind::Bytes:
         case ir::TypeKind::Bool:
         case ir::TypeKind::String: return true;
@@ -193,6 +193,40 @@ bool isProcedureParameter(const ir::Package& package, const ir::Parameter& param
     return false;
 }
 
+// A value that a block other than its own uses, and a Phi's shadow, are declared at function entry with their type's
+// default value, which only native types that the backend knows have. The entry's own values need no declaration.
+void checkCrossBlockValues(const ir::Package& package, ir::RegionId region, std::vector<UnsupportedFeature>& out) {
+    const auto& blocks = package.region(region).blocks;
+    if ( blocks.empty() )
+        return;
+
+    auto defaultable = [&](ir::TypeId type) {
+        if ( ! package.isValid(type) || package.type(type).kind != ir::TypeKind::Opaque )
+            return true;
+        const auto& native = package.typeDecl(package.type(type).declaration).opaque;
+        return native && (native->cxx_name == "hilti::rt::Port" || native->cxx_name == "hilti::rt::Protocol");
+    };
+
+    for ( auto block_id : blocks ) {
+        for ( auto id : package.block(block_id).insts ) {
+            const auto& inst = package.inst(id);
+            bool hoisted = inst.opcode == ir::Opcode::Phi && ! defaultable(inst.result_type);
+            for ( auto arg : inst.args ) {
+                const auto& operand = package.inst(arg);
+                if ( operand.parent != block_id && operand.parent != blocks.front() &&
+                     operand.opcode != ir::Opcode::Argument && ! defaultable(operand.result_type) )
+                    hoisted = true;
+            }
+
+            if ( hoisted )
+                report(out,
+                       "value",
+                       "value used across blocks needs a default-constructible type",
+                       toLocation(package, inst.span));
+        }
+    }
+}
+
 // Ordinary functions have no structured regions, so their body is a flat list of procedural operations.
 void checkProcedureRegion(const ir::Package& package, ir::RegionId region, std::vector<UnsupportedFeature>& out) {
     for ( auto block_id : package.region(region).blocks ) {
@@ -207,7 +241,10 @@ void checkProcedureRegion(const ir::Package& package, ir::RegionId region, std::
             };
             switch ( inst.opcode ) {
                 case ir::Opcode::Argument:
-                case ir::Opcode::Int64Constant:
+                case ir::Opcode::IntConstant:
+                case ir::Opcode::Convert:
+                case ir::Opcode::Phi:
+                case ir::Opcode::Upsilon:
                 case ir::Opcode::Add:
                 case ir::Opcode::Return:
                 case ir::Opcode::Call:
@@ -218,8 +255,6 @@ void checkProcedureRegion(const ir::Package& package, ir::RegionId region, std::
                 case ir::Opcode::VectorAppend:
                 case ir::Opcode::SetEmpty:
                 case ir::Opcode::SetInsert:
-                case ir::Opcode::Uint64Constant:
-                case ir::Opcode::Uint8Constant:
                 case ir::Opcode::ForeignConstant:
                 case ir::Opcode::PortConstant:
                 case ir::Opcode::LocalPlace:
@@ -232,6 +267,7 @@ void checkProcedureRegion(const ir::Package& package, ir::RegionId region, std::
                 case ir::Opcode::BytesConstant:
                 case ir::Opcode::Branch:
                 case ir::Opcode::Jump:
+                case ir::Opcode::Switch:
                 case ir::Opcode::Equal: break;
                 default: unsupported("not a procedural operation the HILTI backend can lower"); break;
             }
@@ -243,10 +279,7 @@ void checkProcedureRegion(const ir::Package& package, ir::RegionId region, std::
         }
     }
 
-    // The HILTI backend emits each branch's arms and then its join, so every block must fall into that structure once.
-    auto cfg = ir::buildCfg(package, region);
-    if ( ! cfg.blocks.empty() && ! ir::isStructured(cfg, ir::branchJoins(cfg)) )
-        report(out, "control flow", "control flow must be structured as nested branches with joins");
+    checkCrossBlockValues(package, region, out);
 }
 
 } // namespace
@@ -261,7 +294,9 @@ std::vector<UnsupportedFeature> checkCoverage(const ir::Package& package, const 
             const auto& fn = package.foreignFunction(binding.function);
             valid = fn.target_provided && binding.kind == TargetBindingKind::LinkedArtifactScope &&
                     fn.parameters.empty() && package.isValid(fn.result_type) &&
-                    package.type(fn.result_type).kind == ir::TypeKind::UInt64;
+                    package.type(fn.result_type).kind == ir::TypeKind::Integer &&
+                    package.type(fn.result_type).integer ==
+                        ir::IntegerType{.width = 64, .signedness = ir::Signedness::Unsigned};
         }
 
         if ( ! valid )
@@ -275,9 +310,7 @@ std::vector<UnsupportedFeature> checkCoverage(const ir::Package& package, const 
         const auto& type = package.type(ir::TypeId{static_cast<uint32_t>(i)});
         switch ( type.kind ) {
             case ir::TypeKind::Void:
-            case ir::TypeKind::Int64:
-            case ir::TypeKind::UInt8:
-            case ir::TypeKind::UInt64:
+            case ir::TypeKind::Integer:
             case ir::TypeKind::Bytes:
             case ir::TypeKind::ParserState:
             case ir::TypeKind::Unit:
@@ -339,8 +372,10 @@ std::vector<UnsupportedFeature> checkCoverage(const ir::Package& package, const 
             return;
         active.insert(id.index);
         const auto& function = package.function(id);
-        if ( function.kind == ir::FunctionKind::Parser )
+        if ( function.kind == ir::FunctionKind::Parser ) {
             checkRegion(package, function.root_region, out, root_functions.contains(id.index) ? 0 : 1);
+            checkCrossBlockValues(package, function.root_region, out);
+        }
         else {
             for ( const auto& parameter : function.parameters )
                 if ( ! isProcedureParameter(package, parameter) )

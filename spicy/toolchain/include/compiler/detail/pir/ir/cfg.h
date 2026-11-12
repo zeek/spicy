@@ -16,7 +16,8 @@ inline constexpr size_t NoPosition = static_cast<size_t>(-1);
 
 /**
  * The control-flow graph of one region. Positions index `blocks`, whose first entry is the entry block.
- * Successor edges that leave the region are omitted; the verifier reports them separately.
+ * Successor edges that leave the region are omitted; the verifier reports them separately. Each edge appears once in
+ * `successors` and `predecessors`, in the order of `successorBlocks()`.
  */
 struct Cfg {
     std::vector<BlockId> blocks;
@@ -42,7 +43,10 @@ struct PostDominator {
     size_t position = NoPosition; /**< set only for `Kind::Block` */
 };
 
-/** The successor blocks named by a block's terminator, in payload order; empty for a return or finish. */
+/**
+ * The successor blocks named by a block's terminator, in payload order: a switch's cases, then its default. A block
+ * may appear more than once. Empty for a return or finish.
+ */
 std::vector<BlockId> successorBlocks(const Package& package, BlockId block);
 
 /** Builds the graph of `region`, whose first block is the entry. */
@@ -69,19 +73,5 @@ bool dominates(const std::vector<size_t>& immediate_dominators, size_t dominator
 
 /** The immediate post-dominator of each position of `cfg`, with the synthetic exit kept distinct. */
 std::vector<PostDominator> immediatePostDominators(const Cfg& cfg);
-
-/**
- * Where the two arms of each branch rejoin, indexed by position; empty for a position that is not a branch, and
- * for a branch whose arms never rejoin. A branch rejoins at its immediate post-dominator when that is a block.
- * Otherwise an early return cuts across it, and the join is the earliest block that both arms reach.
- */
-std::vector<std::optional<size_t>> branchJoins(const Cfg& cfg);
-
-/**
- * Whether `cfg` can be emitted as nested structured control flow with the given joins. Each branch's arms run up
- * to its join, which then follows them at the enclosing level. The emission is structured only if no block is
- * reached twice.
- */
-bool isStructured(const Cfg& cfg, const std::vector<std::optional<size_t>>& joins);
 
 } // namespace spicy::detail::pir::ir

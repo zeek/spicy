@@ -249,3 +249,216 @@ TEST_CASE("a bound accessor lowers to the target's scope expression without a de
 // process are expected to differ in that name alone, not a real determinism gap.
 
 TEST_SUITE_END();
+
+namespace {
+
+// The printed HILTI module of a package that must lower.
+std::string lowered(const Package& package) {
+    REQUIRE(verify(package).empty());
+    ::hilti::init();
+    spicy::init();
+    ::hilti::Options options;
+    auto ctx = std::make_shared<::hilti::Context>(options);
+    ::hilti::Builder builder(ctx->astContext());
+    auto result = lower(builder, package);
+    REQUIRE(std::holds_alternative<::hilti::declaration::Module*>(result));
+    return std::get<::hilti::declaration::Module*>(result)->print();
+}
+
+} // namespace
+
+TEST_CASE("a CFG whose arms share their tails lowers to labeled blocks and gotos") {
+    // 0 -> {1, 2}, 1 -> {3, 4}, 2 -> {3, 4}: both arms reach both returns, which nested ifs cannot express.
+    Package package;
+    auto builder = package.builder();
+    auto fn = builder.createFunction("crossing", {builder.boolType()}, builder.int64Type());
+    auto region = package.function(fn).root_region;
+    auto b0 = builder.createBlock(region);
+    auto b1 = builder.createBlock(region);
+    auto b2 = builder.createBlock(region);
+    auto b3 = builder.createBlock(region);
+    auto b4 = builder.createBlock(region);
+    auto flag = builder.addArgument(fn, b0, 0);
+    builder.addBranch(b0, flag, b1, b2);
+    builder.addBranch(b1, flag, b3, b4);
+    builder.addBranch(b2, flag, b3, b4);
+    builder.addReturn(b3, builder.addIntConstant(b3, builder.int64Type(), 1));
+    builder.addReturn(b4, builder.addIntConstant(b4, builder.int64Type(), 2));
+    builder.addFunctionRoot(fn);
+
+    auto text = lowered(package);
+    CHECK(text.find("goto b3;") != std::string::npos);
+    CHECK(text.find("goto b4;") != std::string::npos);
+    CHECK(text.find("b3:") != std::string::npos);
+    CHECK(text.find("b4:") != std::string::npos);
+    // The block that follows the entry in reverse postorder needs no label: the entry falls through into it.
+    CHECK((text.find("b1:") == std::string::npos) != (text.find("b2:") == std::string::npos));
+}
+
+TEST_CASE("a value used in a block other than its own is declared at function entry") {
+    // Block 1 computes a value that the join reads after a diamond. A value used only in its block stays there.
+    Package package;
+    auto builder = package.builder();
+    auto fn = builder.createFunction("hoist", {builder.boolType()}, builder.int64Type());
+    auto region = package.function(fn).root_region;
+    auto entry = builder.createBlock(region);
+    auto b1 = builder.createBlock(region);
+    auto b2 = builder.createBlock(region);
+    auto b3 = builder.createBlock(region);
+    auto join = builder.createBlock(region);
+    auto flag = builder.addArgument(fn, entry, 0);
+    builder.addJump(entry, b1);
+    auto shared = builder.addIntConstant(b1, builder.int64Type(), 7);
+    builder.addBranch(b1, flag, b2, b3);
+    auto only_here = builder.addIntConstant(b2, builder.int64Type(), 5);
+    builder.addLocalPlace(b2, only_here);
+    builder.addJump(b2, join);
+    builder.addJump(b3, join);
+    builder.addReturn(join, shared);
+    builder.addFunctionRoot(fn);
+
+    auto text = lowered(package);
+    CHECK(text.find("local int<64> v_" + std::to_string(shared.index) + ";") != std::string::npos);
+    CHECK(text.find("v_" + std::to_string(shared.index) + " = 7;") != std::string::npos);
+    CHECK(text.find("local int<64> v_" + std::to_string(only_here.index) + " = 5;") != std::string::npos);
+}
+
+TEST_CASE("a Phi gets its own shadow unless all its Upsilons write the same storage") {
+    auto build = [](bool same) {
+        Package package;
+        auto builder = package.builder();
+        auto fn = builder.createFunction("merge", {builder.boolType(), builder.int64Type()}, builder.int64Type());
+        auto region = package.function(fn).root_region;
+        auto entry = builder.createBlock(region);
+        auto then_ = builder.createBlock(region);
+        auto else_ = builder.createBlock(region);
+        auto join = builder.createBlock(region);
+        auto flag = builder.addArgument(fn, entry, 0);
+        auto number = builder.addArgument(fn, entry, 1);
+        builder.addBranch(entry, flag, then_, else_);
+        auto phi = builder.addPhi(join, builder.int64Type());
+        builder.addUpsilon(then_, same ? number : builder.addIntConstant(then_, builder.int64Type(), 1), phi);
+        builder.addJump(then_, join);
+        builder.addUpsilon(else_, number, phi);
+        builder.addJump(else_, join);
+        builder.addReturn(join, phi);
+        builder.addFunctionRoot(fn);
+        return std::pair{lowered(package), phi};
+    };
+
+    auto [separate, phi] = build(false);
+    auto shadow = "phi_" + std::to_string(phi.index);
+    CHECK(separate.find("local int<64> " + shadow + ";") != std::string::npos);
+    CHECK(separate.find(shadow + " = arg_1;") != std::string::npos);
+    CHECK(separate.find("v_" + std::to_string(phi.index) + " = " + shadow) != std::string::npos);
+
+    auto [coalesced, coalesced_phi] = build(true);
+    CHECK(coalesced.find("phi_") == std::string::npos);
+    CHECK(coalesced.find("return arg_1;") != std::string::npos);
+}
+
+namespace {
+
+// A root parser that reads a tag, switches on it, and publishes `value` only in case 1. With `unreachable`, case 1 is
+// a block that no edge reaches, listed before the reachable default.
+Package makeSwitchingParser(bool unreachable) {
+    Package package;
+    auto builder = package.builder();
+    auto unit = builder.createUnitDecl("U");
+    auto tag_field = builder.createFieldDecl(unit, "tag", builder.uint8Type());
+    auto value_field = builder.createFieldDecl(unit, "value", builder.uint8Type());
+    auto fn = builder.createParserFunction(unit, builder.parserStateType(), builder.unitType(unit));
+    auto region = package.function(fn).root_region;
+    auto entry = builder.createBlock(region);
+    auto one = builder.createBlock(region);
+    auto other = builder.createBlock(region);
+    auto join = builder.createBlock(region);
+
+    auto read = builder.addReadInteger(entry, builder.addArgument(fn, entry, 0), ReadIntegerPayload{.width = 8});
+    auto state = builder.addTupleGet(entry, read, 0);
+    auto tag = builder.addTupleGet(entry, read, 1);
+    auto self = builder.addPublishField(entry, builder.addUnitCreate(entry, unit), tag, tag_field);
+    auto state_phi = builder.addPhi(join, builder.parserStateType());
+    auto unit_phi = builder.addPhi(join, builder.unitType(unit));
+    builder.addParserFinish(join, state_phi, unit_phi);
+
+    std::vector<SwitchCase> cases;
+    if ( ! unreachable )
+        cases.push_back(SwitchCase{.value = IntegerLiteral{1}, .target = one});
+    builder.addSwitch(entry, tag, SwitchPayload{.cases = cases, .default_target = other});
+
+    auto value_read = builder.addReadInteger(one, state, ReadIntegerPayload{.width = 8});
+    builder.addUpsilon(one, builder.addTupleGet(one, value_read, 0), state_phi);
+    builder.addUpsilon(one,
+                       builder.addPublishField(one, self, builder.addTupleGet(one, value_read, 1), value_field),
+                       unit_phi);
+    builder.addJump(one, join);
+    builder.addUpsilon(other, state, state_phi);
+    builder.addUpsilon(other, self, unit_phi);
+    builder.addJump(other, join);
+    builder.addParserRoot(unit, fn);
+    return package;
+}
+
+} // namespace
+
+TEST_CASE("a field that one case publishes is optional storage, and one that every path publishes is not") {
+    auto text = lowered(makeSwitchingParser(false));
+    CHECK(text.find("uint<8> field_0;") != std::string::npos);
+    CHECK(text.find("uint<8> field_1 &optional;") != std::string::npos);
+    CHECK(text.find("goto ") != std::string::npos);
+    CHECK(text.find("switch (") != std::string::npos);
+}
+
+TEST_CASE("unreachable blocks and their Upsilons are not lowered") {
+    auto text = lowered(makeSwitchingParser(true));
+    // Only the default publishes nothing, so `value` is conditional, and the unreachable case leaves no read behind.
+    CHECK(text.find("field_1 &optional;") != std::string::npos);
+    CHECK(text.find("begin(cursor)") != std::string::npos);
+}
+
+TEST_CASE("parser read results crossing blocks hoist only their physical value storage") {
+    for ( bool bytes : {false, true} ) {
+        CAPTURE(bytes);
+        Package package;
+        auto builder = package.builder();
+        auto unit = builder.createUnitDecl("CrossBlock");
+        auto field = builder.createFieldDecl(unit, "value", bytes ? builder.bytesType() : builder.uint8Type());
+        auto fn = builder.createParserFunction(unit, builder.parserStateType(), builder.unitType(unit));
+        auto region = package.function(fn).root_region;
+        auto entry = builder.createBlock(region);
+        auto read_block = builder.createBlock(region);
+        auto finish = builder.createBlock(region);
+        auto state = builder.addArgument(fn, entry, 0);
+        auto object = builder.addUnitCreate(entry, unit);
+        builder.addJump(entry, read_block);
+        auto read =
+            bytes ?
+                builder.addReadBytes(read_block, state, builder.addIntConstant(read_block, builder.uint64Type(), 2)) :
+                builder.addReadInteger(read_block,
+                                       state,
+                                       ReadIntegerPayload{.width = 8,
+                                                          .signedness = Signedness::Unsigned,
+                                                          .byte_order = ByteOrder::Network});
+        builder.addJump(read_block, finish);
+        auto next = builder.addTupleGet(finish, read, 0);
+        auto value = builder.addTupleGet(finish, read, 1);
+        auto published = builder.addPublishField(finish, object, value, field);
+        builder.addParserFinish(finish, next, published);
+        builder.addParserRoot(unit, fn);
+        auto text = lowered(package);
+        auto name = "v_" + std::to_string(read.index);
+        CHECK(text.find("local " + std::string(bytes ? "bytes " : "uint<8> ") + name + ";") != std::string::npos);
+        CHECK(text.find("tuple<parser.state") == std::string::npos);
+    }
+}
+
+TEST_CASE("a failing read returns the legacy description and its location") {
+    auto sample = makeOneByte();
+    auto text = lowered(sample.package);
+    // Success leaves the failure unset, so it carries no strings.
+    CHECK(text.find("optional<tuple<string, string>> failure;") != std::string::npos);
+    CHECK(text.find("expecting 1 bytes for unpacking value (%u byte%s available)") != std::string::npos);
+    CHECK(text.find("one-byte.spicy:4:5-4:17") != std::string::npos);
+    CHECK(text.find("parsing did not complete") == std::string::npos);
+}

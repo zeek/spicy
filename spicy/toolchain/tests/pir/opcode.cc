@@ -32,9 +32,9 @@ struct ExpectedSchema {
 };
 
 constexpr ExpectedSchema ExpectedSchemas[] = {
-    {.opcode = Opcode::Int64Constant,
-     .spelling = "core.int64_constant",
-     .payload_kind = PayloadKind::Int64Literal,
+    {.opcode = Opcode::IntConstant,
+     .spelling = "core.int_constant",
+     .payload_kind = PayloadKind::IntegerLiteral,
      .is_pure = true},
     {.opcode = Opcode::Add, .spelling = "core.add", .operand_count = 2},
     {.opcode = Opcode::Return, .spelling = "core.return", .operand_count = 1, .is_terminator = true},
@@ -56,6 +56,11 @@ constexpr ExpectedSchema ExpectedSchemas[] = {
      .operand_count = 2,
      .payload_kind = PayloadKind::Field},
     {.opcode = Opcode::OpaqueOp, .spelling = "opaque.op", .payload_kind = PayloadKind::ForeignFunction},
+    {.opcode = Opcode::Convert,
+     .spelling = "core.convert",
+     .operand_count = 1,
+     .payload_kind = PayloadKind::Conversion,
+     .is_pure = true},
 };
 
 } // namespace
@@ -115,7 +120,7 @@ TEST_CASE("core.tuple_get on an invalid index is rejected by the verifier withou
     auto block = builder.createBlock(package.function(fn).root_region);
     auto tuple_ty = builder.tupleType({builder.int64Type()});
     auto tuple_val =
-        builder.addInstForTesting(block, Opcode::Int64Constant, {}, tuple_ty, InstPayload(Int64Literal{0}));
+        builder.addInstForTesting(block, Opcode::IntConstant, {}, tuple_ty, InstPayload(IntegerLiteral{0}));
     auto get = builder.addInstForTesting(block,
                                          Opcode::TupleGet,
                                          {tuple_val},
@@ -132,7 +137,7 @@ TEST_CASE("core.tuple_get on a non-tuple operand is rejected by the verifier wit
     auto builder = package.builder();
     auto fn = builder.createFunction("f", builder.int64Type());
     auto block = builder.createBlock(package.function(fn).root_region);
-    auto c = builder.addConstant(block, 1);
+    auto c = builder.addIntConstant(block, builder.int64Type(), 1);
     auto get =
         builder.addInstForTesting(block, Opcode::TupleGet, {c}, builder.int64Type(), InstPayload(TupleGetPayload{0}));
     builder.addReturn(block, get);
@@ -249,7 +254,7 @@ TEST_CASE("verifier rejects a read with a non-state operand") {
     auto builder = package.builder();
     auto fn = builder.createFunction("f", builder.int64Type());
     auto block = builder.createBlock(package.function(fn).root_region);
-    auto c = builder.addConstant(block, 1);
+    auto c = builder.addIntConstant(block, builder.int64Type(), 1);
     auto read = builder.addInstForTesting(block,
                                           Opcode::ReadInteger,
                                           {c},
@@ -263,7 +268,7 @@ TEST_CASE("verifier rejects a read with a non-state operand") {
 
 TEST_CASE("verifier rejects a read with an unsupported payload") {
     auto p = makeOneBytePipeline();
-    p.package.builder().addReadInteger(p.block, p.state0, ReadIntegerPayload{.width = 16});
+    p.package.builder().addReadInteger(p.block, p.state0, ReadIntegerPayload{.width = 24});
 
     auto diags = verify(p.package);
     CHECK(std::ranges::any_of(diags, [](auto& d) { return d.tag == "read-integer-unsupported-payload"; }));
@@ -366,16 +371,14 @@ TEST_CASE("field publication rejects a duplicate publication of the same field")
     CHECK(std::ranges::any_of(diags, [](auto& d) { return d.tag == "duplicate-field-publication"; }));
 }
 
-TEST_CASE("field publication rejects a missing publication") {
+TEST_CASE("a parser may finish without publishing a field, which makes the field conditional") {
     auto p = makeOneBytePipeline();
     auto builder = p.package.builder();
     auto read = builder.addReadInteger(p.block, p.state0, ReadIntegerPayload{.width = 8});
     auto state1 = builder.addTupleGet(p.block, read, 0);
-    // Malformed: never publishes `value`.
     builder.addParserFinish(p.block, state1, p.unit0);
 
-    auto diags = verify(p.package);
-    CHECK(std::ranges::any_of(diags, [](auto& d) { return d.tag == "missing-field-publication"; }));
+    CHECK(verify(p.package).empty());
 }
 
 TEST_CASE("field publication rejects stale unit-state reuse and finishing the wrong unit version") {
@@ -389,8 +392,9 @@ TEST_CASE("field publication rejects stale unit-state reuse and finishing the wr
     builder.addParserFinish(p.block, state1, p.unit0);
     (void)unit1;
 
+    // The publication consumed the earlier version.
     auto diags = verify(p.package);
-    CHECK(std::ranges::any_of(diags, [](auto& d) { return d.tag == "unit-state-stale-or-unknown-operand"; }));
+    CHECK(std::ranges::any_of(diags, [](auto& d) { return d.tag == "parser-state-reused"; }));
 }
 
 TEST_CASE("verifier rejects two tuple_get projections of the same read's parser-state element") {
@@ -539,4 +543,242 @@ TEST_CASE("a parser root names exactly the elements of its context tuple") {
     CHECK(! verified({"n"}));
     CHECK(verified({}));
     CHECK(verified({"n", "m"}));
+}
+
+TEST_CASE("an integer constant must fit the width of its type") {
+    for ( uint8_t width : {8, 16, 32, 64} ) {
+        for ( auto signedness : {Signedness::Unsigned, Signedness::Signed} ) {
+            auto verified = [&](uint64_t bits) {
+                Package package;
+                auto builder = package.builder();
+                auto type = builder.integerType(width, signedness);
+                auto fn = builder.createFunction("f", type);
+                auto block = builder.createBlock(package.function(fn).root_region);
+                builder.addReturn(block, builder.addIntConstant(block, type, bits));
+                auto errors = verify(package);
+                CHECK(std::ranges::all_of(errors, [](auto& e) { return e.tag == "int-constant-out-of-range"; }));
+                return errors.empty();
+            };
+
+            CHECK(verified(0));
+            CHECK(verified(truncateBits(UINT64_MAX, width)));
+            if ( width < 64 )
+                CHECK_FALSE(verified(uint64_t{1} << width));
+        }
+    }
+}
+
+TEST_CASE("a signed constant prints as its signed value") {
+    Package package;
+    auto builder = package.builder();
+    auto i8 = builder.integerType(8, Signedness::Signed);
+    auto fn = builder.createFunction("f", i8);
+    auto block = builder.createBlock(package.function(fn).root_region);
+    builder.addReturn(block, builder.addIntConstant(block, i8, 0xff));
+    CHECK(verify(package).empty());
+    CHECK_NE(print(package).find("core.int_constant -1 : int8"), std::string::npos);
+}
+
+TEST_CASE("parser.read_integer produces a value of its width and signedness") {
+    for ( uint32_t width : {8, 16, 32, 64} ) {
+        Package package;
+        auto builder = package.builder();
+        auto unit = builder.createUnitDecl("U");
+        auto fn = builder.createParserFunction(unit, builder.parserStateType(), builder.unitType(unit));
+        auto block = builder.createBlock(package.function(fn).root_region);
+        auto state = builder.addArgument(fn, block, 0);
+        auto read =
+            builder.addReadInteger(block, state, ReadIntegerPayload{.width = width, .signedness = Signedness::Signed});
+        CHECK_EQ(package.inst(builder.addTupleGet(block, read, 1)).result_type,
+                 builder.integerType(width, Signedness::Signed));
+
+        // A result of the other signedness does not match the payload.
+        builder.addInstForTesting(block,
+                                  Opcode::ReadInteger,
+                                  {builder.addTupleGet(block, read, 0)},
+                                  builder.tupleType(
+                                      {builder.parserStateType(), builder.integerType(width, Signedness::Unsigned)}),
+                                  InstPayload(ReadIntegerPayload{.width = width, .signedness = Signedness::Signed}));
+        auto errors = verify(package);
+        CHECK(std::ranges::any_of(errors, [](auto& e) { return e.tag == "read-integer-result-type-mismatch"; }));
+    }
+}
+
+TEST_CASE("core.convert accepts exactly the operand and result types of its rule") {
+    struct Case {
+        IntegerType from;
+        std::optional<IntegerType> to; // a bool when absent
+        ConversionRule rule;
+        bool valid;
+    };
+
+    const IntegerType u8{.width = 8, .signedness = Signedness::Unsigned};
+    const IntegerType u16{.width = 16, .signedness = Signedness::Unsigned};
+    const IntegerType i8{.width = 8, .signedness = Signedness::Signed};
+    const IntegerType i16{.width = 16, .signedness = Signedness::Signed};
+    const Case cases[] = {
+        {.from = u8, .to = u16, .rule = ConversionRule::IntegerWiden, .valid = true},
+        {.from = u8, .to = i16, .rule = ConversionRule::IntegerWiden, .valid = true},
+        {.from = i8, .to = i16, .rule = ConversionRule::IntegerWiden, .valid = true},
+        {.from = i8, .to = u16, .rule = ConversionRule::IntegerWiden, .valid = false},
+        {.from = u16, .to = u8, .rule = ConversionRule::IntegerWiden, .valid = false},
+        {.from = u8, .to = u8, .rule = ConversionRule::IntegerWiden, .valid = false},
+        {.from = u8, .to = i8, .rule = ConversionRule::IntegerWiden, .valid = false},
+        {.from = u8, .to = {}, .rule = ConversionRule::IntegerWiden, .valid = false},
+        {.from = i8, .to = {}, .rule = ConversionRule::IntegerToBool, .valid = true},
+        {.from = u8, .to = u16, .rule = ConversionRule::IntegerToBool, .valid = false},
+    };
+
+    for ( const auto& c : cases ) {
+        Package package;
+        auto builder = package.builder();
+        auto from = builder.integerType(c.from.width, c.from.signedness);
+        auto to = c.to ? builder.integerType(c.to->width, c.to->signedness) : builder.boolType();
+        auto fn = builder.createFunction("f", to);
+        auto block = builder.createBlock(package.function(fn).root_region);
+        auto value = builder.addIntConstant(block, from, 1);
+        builder.addReturn(block, builder.addConvert(block, value, to, c.rule));
+
+        auto errors = verify(package);
+        CHECK(std::ranges::all_of(errors, [](auto& e) { return e.tag == "convert-rule-mismatch"; }));
+        CHECK_EQ(errors.empty(), c.valid);
+    }
+
+    // A conversion's operand must be an integer for either rule.
+    Package package;
+    auto builder = package.builder();
+    auto fn = builder.createFunction("f", builder.boolType());
+    auto block = builder.createBlock(package.function(fn).root_region);
+    auto flag = builder.addBoolConstant(block, true);
+    builder.addReturn(block, builder.addConvert(block, flag, builder.boolType(), ConversionRule::IntegerToBool));
+    auto errors = verify(package);
+    CHECK(std::ranges::any_of(errors, [](auto& e) { return e.tag == "convert-rule-mismatch"; }));
+}
+
+TEST_CASE("constant folding converts constants and merges widenings") {
+    Package package;
+    auto builder = package.builder();
+    auto i8 = builder.integerType(8, Signedness::Signed);
+    auto i32 = builder.integerType(32, Signedness::Signed);
+    auto u8 = builder.uint8Type();
+    auto u16 = builder.integerType(16, Signedness::Unsigned);
+    auto fn = builder.createFunction("f", std::vector<Parameter>{u8}, builder.uint64Type());
+    auto block = builder.createBlock(package.function(fn).root_region);
+    auto arg = builder.addArgument(fn, block, 0);
+    auto minus_one =
+        builder.addConvert(block, builder.addIntConstant(block, i8, 0xff), i32, ConversionRule::IntegerWiden);
+    auto zero = builder.addConvert(block,
+                                   builder.addIntConstant(block, u8, 0),
+                                   builder.boolType(),
+                                   ConversionRule::IntegerToBool);
+    auto narrow = builder.addConvert(block, arg, u16, ConversionRule::IntegerWiden);
+    auto wide = builder.addConvert(block, narrow, builder.uint64Type(), ConversionRule::IntegerWiden);
+    builder.addReturn(block, wide);
+
+    REQUIRE(verify(package).empty());
+    CHECK(foldConstants(package, fn));
+    REQUIRE(verify(package).empty());
+    CHECK_EQ(package.inst(minus_one).opcode, Opcode::IntConstant);
+    CHECK_EQ(std::get<IntegerLiteral>(package.inst(minus_one).payload).bits, 0xffffffffU);
+    CHECK_EQ(package.inst(zero).opcode, Opcode::BoolConstant);
+    CHECK_FALSE(std::get<BoolLiteral>(package.inst(zero).payload).value);
+    CHECK_EQ(package.inst(wide).opcode, Opcode::Convert);
+    CHECK_EQ(package.inst(wide).args, std::vector<InstId>{arg});
+}
+
+namespace {
+
+// A parser function that reads bytes of a length computed by `make_length`, then finishes.
+struct BytesRead {
+    Package package;
+    InstId read;
+};
+
+template<typename MakeLength>
+BytesRead makeBytesRead(MakeLength make_length) {
+    BytesRead r;
+    auto builder = r.package.builder();
+    auto unit = builder.createUnitDecl("U");
+    auto fn = builder.createParserFunction(unit, builder.parserStateType(), builder.unitType(unit));
+    auto block = builder.createBlock(r.package.function(fn).root_region);
+    auto state = builder.addArgument(fn, block, 0);
+    auto self = builder.addUnitCreate(block, unit);
+    r.read = builder.addReadBytes(block, state, make_length(builder, block));
+    builder.addParserFinish(block, builder.addTupleGet(block, r.read, 0), self);
+    builder.addParserRoot(unit, fn);
+    return r;
+}
+
+} // namespace
+
+TEST_CASE("parser.read_bytes takes a uint64 length and knows its consumption only for a constant") {
+    auto constant = makeBytesRead([](Builder& b, BlockId block) { return b.addIntConstant(block, b.uint64Type(), 3); });
+    REQUIRE(verify(constant.package).empty());
+    auto contract = parserContractFor(constant.package, constant.package.inst(constant.read));
+    REQUIRE(contract);
+    CHECK_EQ(contract->success_consumption_bytes, 3);
+    CHECK_EQ(contract->bound, FailureOutcome::BoundExceeded);
+
+    auto computed = makeBytesRead([](Builder& b, BlockId block) {
+        return b.addAdd(block, b.addIntConstant(block, b.uint64Type(), 1), b.addIntConstant(block, b.uint64Type(), 2));
+    });
+    REQUIRE(verify(computed.package).empty());
+    CHECK_EQ(parserContractFor(computed.package, computed.package.inst(computed.read))->success_consumption_bytes, -1);
+
+    auto narrow = makeBytesRead([](Builder& b, BlockId block) { return b.addIntConstant(block, b.uint8Type(), 3); });
+    auto errors = verify(narrow.package);
+    CHECK(std::ranges::any_of(errors, [](auto& e) { return e.tag == "read-bytes-length-type-mismatch"; }));
+
+    auto flag = makeBytesRead([](Builder& b, BlockId block) { return b.addBoolConstant(block, true); });
+    errors = verify(flag.package);
+    CHECK(std::ranges::any_of(errors, [](auto& e) { return e.tag == "operand-type-mismatch"; }));
+}
+
+TEST_CASE("parser.read_integer's consumption is its width") {
+    auto p = makeOneBytePipeline();
+    auto read = p.package.builder().addReadInteger(p.block, p.state0, ReadIntegerPayload{.width = 32});
+    CHECK_EQ(parserContractFor(p.package, p.package.inst(read))->success_consumption_bytes, 4);
+    CHECK_FALSE(parserContractFor(p.package, p.package.inst(p.state0)));
+}
+
+TEST_CASE("parser.expect_bytes yields its literal and knows its consumption and mismatch outcome") {
+    auto p = makeOneBytePipeline();
+    auto builder = p.package.builder();
+    auto expect = builder.addExpectBytes(p.block, p.state0, "END");
+    auto state = builder.addTupleGet(p.block, expect, 0);
+    CHECK_EQ(p.package.inst(builder.addTupleGet(p.block, expect, 1)).result_type, builder.bytesType());
+    builder.addParserFinish(p.block, state, p.unit0);
+    CHECK(verify(p.package).empty());
+
+    auto contract = parserContractFor(p.package, p.package.inst(expect));
+    REQUIRE(contract);
+    CHECK_EQ(contract->success_consumption_bytes, 3);
+    CHECK_EQ(contract->mismatch, FailureOutcome::Mismatch);
+    CHECK_FALSE(parserContractFor(p.package, p.package.inst(state)));
+    CHECK(effectsFor(Opcode::ExpectBytes).may_fail);
+}
+
+TEST_CASE("parser.fail ends a parser function with its message, and only a parser function") {
+    auto p = makeOneBytePipeline();
+    auto builder = p.package.builder();
+    builder.addFail(p.block, p.state0, builder.addStringConstant(p.block, "no"));
+    CHECK(verify(p.package).empty());
+    CHECK(schemaFor(Opcode::Fail)->is_terminator);
+
+    Package package;
+    auto b = package.builder();
+    auto unit = b.createUnitDecl("U");
+    auto fn = b.createFunction("f", {b.parserStateType()}, b.voidType());
+    auto block = b.createBlock(package.function(fn).root_region);
+    b.addFail(block, b.addArgument(fn, block, 0), b.addStringConstant(block, "no"));
+    (void)unit;
+    auto diags = verify(package);
+    CHECK(std::ranges::any_of(diags, [](auto& d) { return d.tag == "fail-in-normal-function"; }));
+
+    // The message must be a string.
+    auto q = makeOneBytePipeline();
+    auto qb = q.package.builder();
+    qb.addInstForTesting(q.block, Opcode::Fail, {q.state0, qb.addBoolConstant(q.block, true)}, qb.voidType());
+    diags = verify(q.package);
+    CHECK(std::ranges::any_of(diags, [](auto& d) { return d.tag == "operand-type-mismatch"; }));
 }
