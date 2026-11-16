@@ -87,6 +87,7 @@ const Kind Cxxname("&cxxname");
 const Kind CxxAnyAsPtr("&cxx-any-as-ptr");
 const Kind Debug("&debug");
 const Kind Default("&default");
+const Kind DirectInit("&direct-init");
 const Kind HavePrototype("&have_prototype");
 const Kind Internal("&internal");
 const Kind NeededByFeature("&needed-by-feature");

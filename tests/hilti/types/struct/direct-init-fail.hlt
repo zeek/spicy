@@ -1,0 +1,32 @@
+# @TEST-EXEC-FAIL: ${HILTIC} -j %INPUT >output 2>&1
+# @TEST-EXEC:      btest-diff output
+#
+# @TEST-DOC: Catch `&direct-init` structs the direct C++ constructor can't build.
+
+module Test {
+
+public type Record = struct {
+    int<64> value &default=1;
+    string s &optional;
+    method void m();
+} &direct-init;
+
+}
+
+@TEST-START-NEXT
+
+module Test {
+
+public type Record = struct(int<64> x) {
+    int<64> value;
+} &direct-init;
+
+}
+
+@TEST-START-NEXT
+
+module Test {
+
+type E = enum { A } &direct-init;
+
+}

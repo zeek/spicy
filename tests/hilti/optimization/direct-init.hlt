@@ -1,0 +1,27 @@
+# @TEST-EXEC: ${HILTIC} --no-strict-public-api -p %INPUT >output
+# @TEST-EXEC: ${HILTIC} --no-strict-public-api -j %INPUT >>output
+# @TEST-EXEC: btest-diff output
+#
+# @TEST-DOC: The optimizer drops a never-read field of a `&direct-init` struct only if it can drop every initializer.
+
+module Test {
+
+import hilti;
+
+function int<64> f() {
+    hilti::print("f()");
+    return 2;
+}
+
+type Record = struct {
+    int<64> value;
+    int<64> unread_constant; # removed, with both initializers
+    int<64> unread_mixed;    # kept: f() must still run, so both initializers stay
+} &direct-init;
+
+global Record a = [$value=1, $unread_constant=1, $unread_mixed=1];
+global Record b = [$value=2, $unread_constant=2, $unread_mixed=f()];
+
+hilti::print((a.value, b.value));
+
+}

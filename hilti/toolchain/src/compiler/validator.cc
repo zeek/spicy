@@ -16,6 +16,7 @@
 #include <hilti/ast/ctors/map.h>
 #include <hilti/ast/ctors/network.h>
 #include <hilti/ast/ctors/set.h>
+#include <hilti/ast/ctors/struct.h>
 #include <hilti/ast/ctors/tuple.h>
 #include <hilti/ast/ctors/vector.h>
 #include <hilti/ast/declarations/constant.h>
@@ -25,6 +26,7 @@
 #include <hilti/ast/declarations/global-variable.h>
 #include <hilti/ast/declarations/imported-module.h>
 #include <hilti/ast/declarations/module.h>
+#include <hilti/ast/declarations/type.h>
 #include <hilti/ast/expressions/assign.h>
 #include <hilti/ast/expressions/ctor.h>
 #include <hilti/ast/expressions/list-comprehension.h>
@@ -846,7 +848,30 @@ struct VisitorPost : visitor::PreOrder, public validator::VisitorMixIn {
             error(fmt("type %s cannot be used inside result", *t), n);
     }
 
+    void operator()(ctor::Struct* n) final {
+        auto* t = n->type()->type()->tryAs<type::Struct>();
+        if ( ! t || ! t->usesDirectFieldInitialization() )
+            return;
+
+        for ( const auto& f : t->fields() ) {
+            // The optimizer marks unused fields `&no-emit` and drops their initializers.
+            if ( f->type()->type()->isA<type::Function>() || f->isNoEmit() )
+                continue;
+
+            if ( ! n->field(f->id()) )
+                error(fmt("&direct-init requires an initializer for field '%s'", f->id()), n);
+        }
+    }
+
+    void operator()(declaration::Type* n) final {
+        if ( n->isDirectInit() && ! n->type()->type()->isA<type::Struct>() )
+            error("&direct-init is only supported for struct types", n);
+    }
+
     void operator()(type::Struct* n) final {
+        if ( n->usesDirectFieldInitialization() && ! n->parameters().empty() )
+            error("&direct-init does not support type parameters", n);
+
         std::map<ID, type::Function*> seen;
 
         for ( const auto& f : n->fields() ) {
@@ -862,6 +887,16 @@ struct VisitorPost : visitor::PreOrder, public validator::VisitorMixIn {
             }
 
             seen.insert({f->id(), func});
+
+            if ( n->usesDirectFieldInitialization() ) {
+                // The optimizer adds `&no-emit`. C++ codegen leaves internal names out of the constructor's arguments.
+                auto has_attribute = std::ranges::any_of(f->attributes()->attributes(), [](const auto* a) {
+                    return a->kind() != attribute::kind::NoEmit;
+                });
+
+                if ( func || has_attribute || util::startsWith(f->id().local(), HILTI_INTERNAL_ID("")) )
+                    error("&direct-init requires plain data fields (no methods, internal IDs or field attributes)", f);
+            }
 
             if ( f->isStatic() && f->default_() )
                 error("&default is currently not supported for static fields", n);
