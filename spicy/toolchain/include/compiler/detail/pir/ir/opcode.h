@@ -236,6 +236,39 @@ enum class Opcode {
      * Ends the parser function with a parse error whose description is its string operand.
      */
     Fail,
+    /**
+     * Matches the regular expression of its payload at the start of the input. Returns a tuple with the updated
+     * parser state and the matched bytes, which end at the cursor.
+     *
+     * The match is anchored and the longest one. It is decided as soon as no transition is possible from the current
+     * state, or at the end of input or its bound, whichever comes first. An empty match succeeds. Suspending for more
+     * input continues the match instead of retrying it. Fails with `failed to match regular expression`.
+     */
+    MatchRegExp,
+    /**
+     * Consumes the longest run of bytes that are in the set of its payload, and returns a tuple with the updated parser
+     * state and the run. The run ends at the first byte outside the set, at the end of input, or at the bound. An empty
+     * run fails with `failed to match regular expression` if the payload says that a run needs a byte.
+     *
+     * It is `parser.match_regexp` of a single byte class repeated, without the matcher.
+     */
+    ScanBytes,
+    /**
+     * Looks at the input without consuming it, and returns an `int64` that tells which literal of its payload the input
+     * starts with: `k` in 1..n is the index of the longest literal that matches, `0` is no match, and `-1` is the end
+     * of input with no byte available. It waits until the longest literal's length is available or the input ends, and
+     * an active byte bound ends the input. Its only failure is a gap. Borrows the parser state.
+     */
+    PeekLiterals,
+    /**
+     * The offset of the cursor of its parser state, as a `uint64`. Borrows the parser state.
+     */
+    Offset,
+    /**
+     * Passes its parser state through, unless the state's offset equals its second operand, a `uint64` offset that was
+     * read earlier. Then it fails with `loop body did not change input position, possible infinite loop`.
+     */
+    RequireProgress,
 };
 
 enum class TypeKind { Void, Integer, Bytes, ParserState, Unit, Tuple, Vector, Set, Opaque, Place, Bool, String };
@@ -365,6 +398,29 @@ struct FieldPayload {
     friend constexpr bool operator==(FieldPayload, FieldPayload) = default;
 };
 
+/** The regular expression that `parser.match_regexp` matches. */
+struct RegExpPayload {
+    RegExpId regexp;
+
+    friend constexpr bool operator==(RegExpPayload, RegExpPayload) = default;
+};
+
+/** The byte set and minimum length of `parser.scan_bytes`. */
+struct ScanBytesPayload {
+    /** Byte `b` is a member if bit `b % 64` of word `b / 64` is set. */
+    std::array<uint64_t, 4> set{};
+    bool at_least_one = false; /**< an empty run fails */
+
+    friend constexpr bool operator==(const ScanBytesPayload&, const ScanBytesPayload&) = default;
+};
+
+/** The literals that `parser.peek_literals` tells apart. They are distinct and not empty. */
+struct LiteralSetPayload {
+    std::vector<std::string> literals;
+
+    friend bool operator==(const LiteralSetPayload&, const LiteralSetPayload&) = default;
+};
+
 struct GlobalPayload {
     GlobalId global;
 
@@ -481,7 +537,10 @@ using InstPayload = std::variant<std::monostate,
                                  PortLiteral,
                                  ConversionPayload,
                                  UpsilonPayload,
-                                 SwitchPayload>;
+                                 SwitchPayload,
+                                 RegExpPayload,
+                                 ScanBytesPayload,
+                                 LiteralSetPayload>;
 
 enum class PayloadKind {
     None,
@@ -503,13 +562,28 @@ enum class PayloadKind {
     Conversion,
     Upsilon,
     Switch,
+    RegExp,
+    ScanBytes,
+    LiteralSet,
 };
 
 /** Whether a suspending parser read consumes bytes and how it resumes. */
-enum class SuspendBehavior { SuspendAndRetry };
+enum class SuspendBehavior {
+    /** The operation starts over on resumption, so it only needs the input that it has not yet consumed. */
+    SuspendAndRetry,
+    /** The operation resumes with its internal progress intact. Only the backend holds that progress. */
+    SuspendAndContinue,
+};
 
 /** How a parser operation completes when its outcome is a failure rather than a value. */
-enum class FailureOutcome { UnexpectedEod, Gap, BoundExceeded, InvalidBound, Mismatch };
+enum class FailureOutcome {
+    UnexpectedEod,
+    Gap,
+    BoundExceeded,
+    InvalidBound,
+    Mismatch,
+    Result, /**< not a failure: the operation completes with a result that says so */
+};
 enum class FailureCursor { OperationStart, Current };
 
 /**
@@ -572,6 +646,9 @@ constexpr bool payloadMatchesKind(const InstPayload& payload, PayloadKind kind) 
         case PayloadKind::Conversion: return std::holds_alternative<ConversionPayload>(payload);
         case PayloadKind::Upsilon: return std::holds_alternative<UpsilonPayload>(payload);
         case PayloadKind::Switch: return std::holds_alternative<SwitchPayload>(payload);
+        case PayloadKind::RegExp: return std::holds_alternative<RegExpPayload>(payload);
+        case PayloadKind::ScanBytes: return std::holds_alternative<ScanBytesPayload>(payload);
+        case PayloadKind::LiteralSet: return std::holds_alternative<LiteralSetPayload>(payload);
     }
 
     return false;
@@ -616,6 +693,14 @@ inline constexpr OperandRole KReadBytesOperandRoles[] = {OperandRole::Consume, O
 
 inline constexpr TypeConstraint KParseStateOperandTypes[] = {fixedType(TypeKind::ParserState)};
 inline constexpr OperandRole KParseStateOperandRoles[] = {OperandRole::Consume};
+
+// These only look at the state, so it stays valid for the operations that follow.
+inline constexpr OperandRole KBorrowStateOperandRoles[] = {OperandRole::Borrow};
+
+// The offset is a `uint64`, which the verifier checks.
+inline constexpr TypeConstraint KRequireProgressOperandTypes[] = {fixedType(TypeKind::ParserState),
+                                                                  fixedType(TypeKind::Integer)};
+inline constexpr OperandRole KRequireProgressOperandRoles[] = {OperandRole::Consume, OperandRole::Borrow};
 
 inline constexpr TypeConstraint KPlaceOperandTypes[] = {anyType()};
 inline constexpr OperandRole KPlaceOperandRoles[] = {OperandRole::Borrow};
@@ -668,6 +753,26 @@ inline constexpr ParserOperationContract KExpectBytesContract{
     .failure_cursor = FailureCursor::OperationStart,
 };
 
+// The end of input and the bound finish the match instead of failing it, so a failure there is a mismatch.
+inline constexpr ParserOperationContract KMatchRegExpContract{
+    .success_consumption_bytes = -1,
+    .insufficient_input = SuspendBehavior::SuspendAndContinue,
+    .eod = FailureOutcome::Mismatch,
+    .gap = FailureOutcome::Gap,
+    .bound = FailureOutcome::Mismatch,
+    .mismatch = FailureOutcome::Mismatch,
+    .failure_cursor = FailureCursor::OperationStart,
+};
+
+// The end of input and the bound end the wait and make the result, so only a gap fails.
+inline constexpr ParserOperationContract KPeekLiteralsContract{
+    .success_consumption_bytes = 0,
+    .insufficient_input = SuspendBehavior::SuspendAndRetry,
+    .eod = FailureOutcome::Result,
+    .gap = FailureOutcome::Gap,
+    .bound = FailureOutcome::Result,
+};
+
 inline constexpr ParserOperationContract KSubunitContract{
     .success_consumption_bytes = -1,
     .insufficient_input = SuspendBehavior::SuspendAndRetry,
@@ -679,7 +784,7 @@ inline constexpr ParserOperationContract KSubunitContract{
 
 // One entry per `Opcode` value, in declaration order, so `schemaFor()` can index directly without
 // per-call allocation.
-inline constexpr std::array<OpcodeSchema, 44> KSchemas{{
+inline constexpr std::array<OpcodeSchema, 49> KSchemas{{
     OpcodeSchema{
         .opcode = Opcode::Add,
         .spelling = "core.add",
@@ -1071,6 +1176,49 @@ inline constexpr std::array<OpcodeSchema, 44> KSchemas{{
                  .payload_kind = PayloadKind::None,
                  .is_terminator = true,
                  .is_pure = false},
+    OpcodeSchema{.opcode = Opcode::MatchRegExp,
+                 .spelling = "parser.match_regexp",
+                 .operand_types = KParseStateOperandTypes,
+                 .operand_roles = KParseStateOperandRoles,
+                 .result_type = fixedType(TypeKind::Tuple),
+                 .payload_kind = PayloadKind::RegExp,
+                 .is_terminator = false,
+                 .is_pure = false,
+                 .parser_contract = KMatchRegExpContract},
+    OpcodeSchema{.opcode = Opcode::ScanBytes,
+                 .spelling = "parser.scan_bytes",
+                 .operand_types = KParseStateOperandTypes,
+                 .operand_roles = KParseStateOperandRoles,
+                 .result_type = fixedType(TypeKind::Tuple),
+                 .payload_kind = PayloadKind::ScanBytes,
+                 .is_terminator = false,
+                 .is_pure = false,
+                 .parser_contract = KMatchRegExpContract},
+    OpcodeSchema{.opcode = Opcode::PeekLiterals,
+                 .spelling = "parser.peek_literals",
+                 .operand_types = KParseStateOperandTypes,
+                 .operand_roles = KBorrowStateOperandRoles,
+                 .result_type = fixedType(TypeKind::Integer),
+                 .payload_kind = PayloadKind::LiteralSet,
+                 .is_terminator = false,
+                 .is_pure = false,
+                 .parser_contract = KPeekLiteralsContract},
+    OpcodeSchema{.opcode = Opcode::Offset,
+                 .spelling = "parser.offset",
+                 .operand_types = KParseStateOperandTypes,
+                 .operand_roles = KBorrowStateOperandRoles,
+                 .result_type = fixedType(TypeKind::Integer),
+                 .payload_kind = PayloadKind::None,
+                 .is_terminator = false,
+                 .is_pure = false},
+    OpcodeSchema{.opcode = Opcode::RequireProgress,
+                 .spelling = "parser.require_progress",
+                 .operand_types = KRequireProgressOperandTypes,
+                 .operand_roles = KRequireProgressOperandRoles,
+                 .result_type = fixedType(TypeKind::ParserState),
+                 .payload_kind = PayloadKind::None,
+                 .is_terminator = false,
+                 .is_pure = false},
 }};
 
 } // namespace detail
@@ -1109,7 +1257,20 @@ constexpr OperationEffects effectsFor(Opcode opcode) {
         case Opcode::ReadBytes:
         case Opcode::ExpectBytes:
         case Opcode::ParseSubunit:
+        // A scan reads input as a match does, but has no matcher to allocate.
+        case Opcode::ScanBytes:
             return {.reads_input = true, .changes_parser_state = true, .may_suspend = true, .may_fail = true};
+        // A peek reads input and waits for it like a read, but consumes nothing.
+        case Opcode::PeekLiterals: return {.reads_input = true, .may_suspend = true, .may_fail = true};
+        case Opcode::Offset: return {};
+        case Opcode::RequireProgress: return {.changes_parser_state = true, .may_fail = true};
+        // The runtime's matcher is allocated for each match.
+        case Opcode::MatchRegExp:
+            return {.reads_input = true,
+                    .changes_parser_state = true,
+                    .allocates = true,
+                    .may_suspend = true,
+                    .may_fail = true};
         case Opcode::RepeatToBound:
             return {.reads_input = true,
                     .changes_parser_state = true,

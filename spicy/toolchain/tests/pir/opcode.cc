@@ -10,6 +10,7 @@
 #include <spicy/compiler/detail/pir/ir/printer.h>
 #include <spicy/compiler/detail/pir/ir/verifier.h>
 #include <spicy/compiler/detail/pir/passes/constant-fold.h>
+#include <spicy/compiler/detail/pir/passes/specialize-regexp.h>
 
 using namespace spicy::detail::pir::ir;
 using namespace spicy::detail::pir::passes;
@@ -61,6 +62,13 @@ constexpr ExpectedSchema ExpectedSchemas[] = {
      .operand_count = 1,
      .payload_kind = PayloadKind::Conversion,
      .is_pure = true},
+    {.opcode = Opcode::PeekLiterals,
+     .spelling = "parser.peek_literals",
+     .operand_count = 1,
+     .payload_kind = PayloadKind::LiteralSet,
+     .has_parser_contract = true},
+    {.opcode = Opcode::Offset, .spelling = "parser.offset", .operand_count = 1},
+    {.opcode = Opcode::RequireProgress, .spelling = "parser.require_progress", .operand_count = 2},
 };
 
 } // namespace
@@ -781,4 +789,192 @@ TEST_CASE("parser.fail ends a parser function with its message, and only a parse
     qb.addInstForTesting(q.block, Opcode::Fail, {q.state0, qb.addBoolConstant(q.block, true)}, qb.voidType());
     diags = verify(q.package);
     CHECK(std::ranges::any_of(diags, [](auto& d) { return d.tag == "operand-type-mismatch"; }));
+}
+
+TEST_CASE("parser.match_regexp yields the matched bytes and continues a suspended match") {
+    auto p = makeOneBytePipeline();
+    auto builder = p.package.builder();
+    auto regexp = builder.internRegExp({RegExpPattern{.value = "A*"}}, true);
+    auto match = builder.addMatchRegExp(p.block, p.state0, regexp);
+    auto state = builder.addTupleGet(p.block, match, 0);
+    CHECK_EQ(p.package.inst(builder.addTupleGet(p.block, match, 1)).result_type, builder.bytesType());
+    builder.addParserFinish(p.block, state, p.unit0);
+    CHECK(verify(p.package).empty());
+    CHECK_NE(print(p.package).find("parser.match_regexp %0, @re%0 : tuple<parser.state, bytes>"), std::string::npos);
+
+    auto contract = parserContractFor(p.package, p.package.inst(match));
+    REQUIRE(contract);
+    CHECK_EQ(contract->success_consumption_bytes, -1);
+    CHECK_EQ(contract->insufficient_input, SuspendBehavior::SuspendAndContinue);
+    CHECK_EQ(contract->eod, FailureOutcome::Mismatch);
+    CHECK_EQ(contract->bound, FailureOutcome::Mismatch);
+    CHECK_EQ(contract->mismatch, FailureOutcome::Mismatch);
+    CHECK_EQ(contract->gap, FailureOutcome::Gap);
+
+    auto effects = effectsFor(Opcode::MatchRegExp);
+    CHECK(effects.reads_input);
+    CHECK(effects.may_suspend);
+    CHECK(effects.may_fail);
+    CHECK(effects.allocates);
+}
+
+TEST_CASE("parser.match_regexp needs a valid regular expression") {
+    auto p = makeOneBytePipeline();
+    auto builder = p.package.builder();
+    auto match = builder.addMatchRegExp(p.block, p.state0, RegExpId{7});
+    builder.addParserFinish(p.block, builder.addTupleGet(p.block, match, 0), p.unit0);
+    CHECK(std::ranges::any_of(verify(p.package), [](auto& d) { return d.tag == "regexp-invalid-id"; }));
+}
+
+namespace {
+
+std::optional<ScanBytesPayload> recognize(std::string pattern, bool case_insensitive = false) {
+    return recognizeByteScan(
+        RegExpDecl{.patterns = {RegExpPattern{.value = std::move(pattern), .case_insensitive = case_insensitive}}});
+}
+
+bool inSet(const ScanBytesPayload& scan, unsigned byte) { return (scan.set[byte / 64] >> (byte % 64)) & 1U; }
+
+} // namespace
+
+TEST_CASE("a repeated byte class is recognized as a scan, and nothing else is") {
+    auto star = recognize("A*");
+    REQUIRE(star);
+    CHECK_FALSE(star->at_least_one);
+    CHECK(inSet(*star, 'A'));
+    CHECK_FALSE(inSet(*star, 'a'));
+
+    auto digits = recognize("[0-9]+");
+    REQUIRE(digits);
+    CHECK(digits->at_least_one);
+    CHECK(inSet(*digits, '5'));
+    CHECK_FALSE(inSet(*digits, 'a'));
+
+    auto line = recognize(R"([^\r\n]*)");
+    REQUIRE(line);
+    CHECK(inSet(*line, 'a'));
+    CHECK(inSet(*line, 0xff));
+    CHECK_FALSE(inSet(*line, '\r'));
+    CHECK_FALSE(inSet(*line, '\n'));
+
+    auto escaped = recognize(R"([\x80-\xff\.\-]+)");
+    REQUIRE(escaped);
+    CHECK(inSet(*escaped, 0x90));
+    CHECK(inSet(*escaped, '.'));
+    CHECK(inSet(*escaped, '-'));
+    CHECK_FALSE(inSet(*escaped, 'a'));
+
+    CHECK(recognize(R"(\.+)"));
+    CHECK(recognize(R"(\x41*)"));
+
+    for ( const auto* shape :
+          {"",    "A",   "A?",      "A**",    "AB*",          "A*B",    "(A)*",   "A|B*", "[a-z]*|[0-9]*",
+           ".*",  "[]*", "[a-]*",   "[z-a]*", "[[:digit:]]+", R"(\d+)", R"(\b*)", "a{2}", "[a-z]{1,3}",
+           "^a*", "a*$", R"(\xg0*)"} )
+        CHECK_FALSE_MESSAGE(recognize(shape), shape);
+
+    CHECK_FALSE(recognize("[a-z]*", true));
+    CHECK_FALSE(
+        recognizeByteScan(RegExpDecl{.patterns = {RegExpPattern{.value = "A*"}, RegExpPattern{.value = "B*"}}}));
+    CHECK_FALSE(recognizeByteScan(RegExpDecl{}));
+}
+
+TEST_CASE("the specialization pass rewrites a recognized match in place and leaves others") {
+    auto p = makeOneBytePipeline();
+    auto builder = p.package.builder();
+    auto scan_regexp = builder.internRegExp({RegExpPattern{.value = "[0-9]+"}}, false);
+    auto other_regexp = builder.internRegExp({RegExpPattern{.value = "a|b"}}, true);
+    auto scan = builder.addMatchRegExp(p.block, p.state0, scan_regexp);
+    auto scan_state = builder.addTupleGet(p.block, scan, 0);
+    auto other = builder.addMatchRegExp(p.block, scan_state, other_regexp);
+    builder.addParserFinish(p.block, builder.addTupleGet(p.block, other, 0), p.unit0);
+
+    CHECK(specializeRegExps(p.package, p.fn));
+    CHECK_EQ(p.package.inst(scan).opcode, Opcode::ScanBytes);
+    CHECK_EQ(p.package.inst(other).opcode, Opcode::MatchRegExp);
+    CHECK(std::get<ScanBytesPayload>(p.package.inst(scan).payload).at_least_one);
+    CHECK(verify(p.package).empty());
+    CHECK_NE(print(p.package).find("parser.scan_bytes %0, set=[0x30-0x39], min=1 : tuple<parser.state, bytes>"),
+             std::string::npos);
+    CHECK_FALSE(specializeRegExps(p.package, p.fn));
+    CHECK_FALSE(effectsFor(Opcode::ScanBytes).allocates);
+}
+
+TEST_CASE("only parser.peek_literals and parser.offset borrow a parser state") {
+    for ( size_t i = 0;; ++i ) {
+        auto opcode = static_cast<Opcode>(i);
+        const auto* schema = schemaFor(opcode);
+        if ( ! schema )
+            break;
+
+        for ( size_t a = 0; a < schema->operand_types.size(); ++a ) {
+            if ( schema->operand_types[a].kind == TypeConstraintKind::Fixed &&
+                 schema->operand_types[a].fixed == TypeKind::ParserState &&
+                 schema->operand_roles[a] == OperandRole::Borrow )
+                CHECK((opcode == Opcode::PeekLiterals || opcode == Opcode::Offset));
+        }
+    }
+}
+
+TEST_CASE("a peek and an offset look at the state, which a read then consumes") {
+    auto p = makeOneBytePipeline();
+    auto builder = p.package.builder();
+    auto peek = builder.addPeekLiterals(p.block, p.state0, {"A", "END"});
+    auto offset = builder.addOffset(p.block, p.state0);
+    auto read = builder.addReadInteger(p.block, p.state0, ReadIntegerPayload{.width = 8});
+    auto state1 = builder.addTupleGet(p.block, read, 0);
+    auto state2 = builder.addRequireProgress(p.block, state1, offset);
+    auto unit1 = builder.addPublishField(p.block, p.unit0, builder.addTupleGet(p.block, read, 1), p.field);
+    builder.addParserFinish(p.block, state2, unit1);
+    CHECK(verify(p.package).empty());
+
+    CHECK_EQ(p.package.inst(peek).result_type, builder.int64Type());
+    CHECK_EQ(p.package.inst(offset).result_type, builder.uint64Type());
+    CHECK_NE(print(p.package).find("parser.peek_literals %"), std::string::npos);
+    CHECK_NE(print(p.package).find("[b\"A\", b\"END\"]"), std::string::npos);
+
+    auto contract = parserContractFor(p.package, p.package.inst(peek));
+    REQUIRE(contract);
+    CHECK_EQ(contract->success_consumption_bytes, 0);
+    CHECK_EQ(contract->insufficient_input, SuspendBehavior::SuspendAndRetry);
+    CHECK_EQ(contract->gap, FailureOutcome::Gap);
+    CHECK_EQ(contract->eod, FailureOutcome::Result);
+    CHECK_FALSE(effectsFor(Opcode::PeekLiterals).changes_parser_state);
+    CHECK(effectsFor(Opcode::PeekLiterals).may_suspend);
+    CHECK_FALSE(effectsFor(Opcode::Offset).may_fail);
+    CHECK(effectsFor(Opcode::RequireProgress).may_fail);
+}
+
+TEST_CASE("verifier rejects a peek of a state that a read already consumed") {
+    auto p = makeOneBytePipeline();
+    auto builder = p.package.builder();
+    auto read = builder.addReadInteger(p.block, p.state0, ReadIntegerPayload{.width = 8});
+    builder.addPeekLiterals(p.block, p.state0, {"A"});
+    auto unit1 = builder.addPublishField(p.block, p.unit0, builder.addTupleGet(p.block, read, 1), p.field);
+    builder.addParserFinish(p.block, builder.addTupleGet(p.block, read, 0), unit1);
+    CHECK(std::ranges::any_of(verify(p.package), [](auto& d) { return d.tag == "use-after-consume"; }));
+}
+
+TEST_CASE("verifier rejects literal sets that are empty or repeat a literal") {
+    for ( const auto& literals : std::vector<std::vector<std::string>>{{}, {"A", ""}, {"A", "B", "A"}} ) {
+        auto p = makeOneBytePipeline();
+        auto builder = p.package.builder();
+        builder.addPeekLiterals(p.block, p.state0, literals);
+        auto read = builder.addReadInteger(p.block, p.state0, ReadIntegerPayload{.width = 8});
+        auto unit1 = builder.addPublishField(p.block, p.unit0, builder.addTupleGet(p.block, read, 1), p.field);
+        builder.addParserFinish(p.block, builder.addTupleGet(p.block, read, 0), unit1);
+        CHECK(std::ranges::any_of(verify(p.package), [](auto& d) { return d.tag == "peek-literals-invalid"; }));
+    }
+}
+
+TEST_CASE("verifier rejects a progress check against an offset that is not a uint64") {
+    auto p = makeOneBytePipeline();
+    auto builder = p.package.builder();
+    auto read = builder.addReadInteger(p.block, p.state0, ReadIntegerPayload{.width = 8});
+    auto state1 = builder.addRequireProgress(p.block,
+                                             builder.addTupleGet(p.block, read, 0),
+                                             builder.addIntConstant(p.block, builder.int64Type(), 0));
+    auto unit1 = builder.addPublishField(p.block, p.unit0, builder.addTupleGet(p.block, read, 1), p.field);
+    builder.addParserFinish(p.block, state1, unit1);
+    CHECK(std::ranges::any_of(verify(p.package), [](auto& d) { return d.tag == "invalid-parser-operation"; }));
 }

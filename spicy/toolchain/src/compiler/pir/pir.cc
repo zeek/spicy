@@ -6,25 +6,55 @@
 #include <hilti/ast/ast-context.h>
 #include <hilti/base/logger.h>
 #include <hilti/base/timing.h>
+#include <hilti/compiler/context.h>
 
+#include <spicy/ast/builder/builder.h>
+#include <spicy/compiler/detail/codegen/codegen.h>
 #include <spicy/compiler/detail/pir/analyses/field-use.h>
 #include <spicy/compiler/detail/pir/ir/printer.h>
 #include <spicy/compiler/detail/pir/ir/verifier.h>
 #include <spicy/compiler/detail/pir/lowerer.h>
 #include <spicy/compiler/detail/pir/passes/constant-fold.h>
+#include <spicy/compiler/detail/pir/passes/specialize-regexp.h>
 #include <spicy/compiler/detail/pir/pir.h>
 
 using namespace spicy;
 using namespace spicy::detail;
 using hilti::util::fmt;
 
-pir::BuildResult pir::build(const hilti::ASTContext& ctx) {
+pir::BuildResult pir::build(spicy::Builder* builder) {
     hilti::util::timing::Collector _("spicy/compiler/pir/build");
 
+    const auto& ctx = *builder->context();
     auto discovery = discoverRoots(ctx);
     HILTI_DEBUG(logging::debug::PIR, fmt("found %d root(s)", discovery.roots.size()));
 
+    // The lowerer reads the units' grammars, which live in `cg`, so the units' pointers to them go away before `cg`
+    // does. Legacy's own grammar check is off; PIR reports look-ahead errors itself.
+    CodeGen cg(builder);
+    auto clear_grammars = hilti::util::scope_exit([&] {
+        for ( auto* decl : discovery.unit_declarations )
+            decl->type()->type()->as<type::Unit>()->setGrammar(nullptr);
+    });
+
     ir::Package package;
+    {
+        hilti::util::timing::Collector _("spicy/compiler/pir/build/grammar");
+        std::vector<ir::Diagnostic> grammar_diags;
+        for ( auto* decl : discovery.unit_declarations ) {
+            auto* unit = decl->type()->type()->as<type::Unit>();
+            if ( auto r = cg.grammarBuilder()->run(unit, false); ! r )
+                return hilti::result::Error(fmt("cannot build the grammar of '%s': %s", decl->id(), r.error()));
+
+            auto diags = checkLookAheads(unit->grammar(), package);
+            grammar_diags.insert(grammar_diags.end(), diags.begin(), diags.end());
+        }
+
+        // The lowerer assumes every look-ahead is decidable.
+        if ( ! grammar_diags.empty() )
+            return BuildOutcome(Failed{.package = std::move(package), .diagnostics = std::move(grammar_diags)});
+    }
+
     std::vector<TargetBinding> bindings;
     {
         hilti::util::timing::Collector _("spicy/compiler/pir/build/lower");
@@ -64,6 +94,14 @@ pir::BuildResult pir::build(const hilti::ASTContext& ctx) {
     }
 
     HILTI_DEBUG(logging::debug::PIR, fmt("constant folding changed the package: %s", changed ? "yes" : "no"));
+
+    // Without optimizations, every operation stays as the lowerer made it, which also gives tests the unspecialized
+    // program.
+    if ( ctx.compilerContext()->options().global_optimizations ) {
+        hilti::util::timing::Collector _("spicy/compiler/pir/build/specialize");
+        for ( size_t i = 0; i < package.functions().size(); ++i )
+            passes::specializeRegExps(package, ir::FunctionId{static_cast<uint32_t>(i)});
+    }
 
     // TODO: Should this verification be only debug or something?
     {

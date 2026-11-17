@@ -3,6 +3,9 @@
 #include <cassert>
 #include <functional>
 #include <limits>
+#include <map>
+#include <memory>
+#include <numeric>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -63,7 +66,11 @@ struct ParserEntryNames {
 
 // Names of the package's functions, plus the module-level names the backend generates for globals and parser entries.
 struct NameMap : std::unordered_map<uint32_t, FunctionNames> {
-    std::vector<std::string> globals;             /**< by global index */
+    std::vector<std::string> globals; /**< by global index */
+    std::vector<std::string> regexps; /**< by regexp index */
+    /** The distinct byte sets that scans use, and the module-level constant that holds each. */
+    std::map<std::array<uint64_t, 4>, std::string> scan_sets;
+    std::unordered_set<uint32_t> used_regexps;    /**< the regexps that an instruction matches */
     std::vector<ParserEntryNames> parser_entries; /**< by parser root index */
     /** Foreign functions that the target realizes itself, by function index. They get no declaration. */
     std::unordered_map<uint32_t, TargetBindingKind> bound;
@@ -138,6 +145,19 @@ NameMap makeNames(const ir::Package& package, const std::vector<TargetBinding>& 
     };
     for ( size_t i = 0; i < package.globals().size(); ++i )
         names.globals.push_back(unique(fmt("g_%zu", i)));
+    for ( size_t i = 0; i < package.regexps().size(); ++i )
+        names.regexps.push_back(unique(fmt("re_%zu", i)));
+    for ( size_t i = 0; i < package.instructions().size(); ++i ) {
+        auto id = ir::InstId{static_cast<uint32_t>(i)};
+        if ( package.isErased(id) )
+            continue;
+        const auto& inst = package.inst(id);
+        if ( const auto* match = std::get_if<ir::RegExpPayload>(&inst.payload) )
+            names.used_regexps.insert(match->regexp.index);
+        if ( const auto* scan = std::get_if<ir::ScanBytesPayload>(&inst.payload);
+             scan && ! names.scan_sets.contains(scan->set) )
+            names.scan_sets.emplace(scan->set, unique(fmt("scan_set_%zu", names.scan_sets.size())));
+    }
     for ( size_t i = 0; i < package.parserRoots().size(); ++i )
         names.parser_entries.push_back(ParserEntryNames{.parse1 = unique(fmt("parse1_%zu", i)),
                                                         .parse3 = unique(fmt("parse3_%zu", i)),
@@ -492,6 +512,8 @@ protected:
                     case ir::Opcode::ReadInteger:
                     case ir::Opcode::ReadBytes:
                     case ir::Opcode::ExpectBytes:
+                    case ir::Opcode::MatchRegExp:
+                    case ir::Opcode::ScanBytes:
                         return index == 0 ?
                                    cursor :
                                    Storage{.name = fmt("v_%u", tuple.index), .owner = tuple, .type = inst.result_type};
@@ -515,6 +537,7 @@ protected:
             case ir::Opcode::FieldPlace: return _storage(inst.args[0]);
             case ir::Opcode::EnterBound:
             case ir::Opcode::LeaveBound:
+            case ir::Opcode::RequireProgress:
             case ir::Opcode::ReleaseInput: return cursor;
             case ir::Opcode::GlobalPlace:
                 return Storage{.name = names_.globals.at(std::get<ir::GlobalPayload>(inst.payload).global.index)};
@@ -1340,6 +1363,135 @@ private:
         _tuples[id.index] = {"cursor", value_name};
     }
 
+    // The matcher keeps its progress across suspensions, so a wait continues the match where it stopped. As in legacy,
+    // the cursor stays at the start until the match is complete, and its result is only the matcher's.
+    void _lowerMatchRegExp(LocalBuilder& b, ir::InstId id) {
+        const auto& inst = package_.inst(id);
+        auto meta = metaFor(package_, inst.span);
+        auto value_name = fmt("v_%u", id.index);
+        auto ncur = fmt("ncur_%u", id.index);
+        const auto& regexp_name = names_.regexps.at(std::get<ir::RegExpPayload>(inst.payload).regexp.index);
+        auto view = [](LocalBuilder& lb) { return lb.qualifiedType(lb.typeStreamView(), ::hilti::Constness::Mutable); };
+
+        _local(b, value_name, b.qualifiedType(b.typeBytes(), ::hilti::Constness::Mutable), b.bytes("", meta), meta);
+        b.addLocal(::hilti::ID(ncur), view(b), b.id(::hilti::ID("cursor")), meta);
+
+        auto* try_body = _b.statementBlock(meta);
+        LocalBuilder tb(_b.context(), try_body);
+        auto ms = fmt("ms_%u", id.index);
+        auto rc = fmt("rc_%u", id.index);
+        tb.addLocal(::hilti::ID(ms),
+                    tb.memberCall(tb.id(::hilti::ID(regexp_name)), "token_matcher", ::hilti::Expressions{}, meta),
+                    meta);
+        tb.addLocal(::hilti::ID(rc), tb.qualifiedType(tb.typeSignedInteger(32), ::hilti::Constness::Mutable), meta);
+        auto loop = tb.addWhile(tb.bool_(true), meta);
+        loop->addAssign(loop->tuple({loop->id(::hilti::ID(rc)), loop->id(::hilti::ID(ncur))}),
+                        loop->memberCall(loop->id(::hilti::ID(ms)), "advance", {loop->id(::hilti::ID(ncur))}, meta),
+                        meta);
+        loop->addIf(loop->greaterEqual(loop->id(::hilti::ID(rc)), loop->integer(0)), meta)->addBreak(meta);
+        // Legacy ignores the result: at the end of input the view is complete, and the next advance is final.
+        loop->addExpression(
+            loop->call(::hilti::ID("spicy_rt::waitForInputOrEod"),
+                       {loop->id(::hilti::ID("data")), loop->id(::hilti::ID(ncur)), loop->id(::hilti::ID("filters_"))},
+                       meta));
+
+        auto no_match = tb.addIf(tb.equal(tb.id(::hilti::ID(rc)), tb.integer(0)), meta);
+        _return(*no_match, "ParseError", nullptr, meta, no_match->stringLiteral("failed to match regular expression"));
+        tb.addAssign(tb.id(::hilti::ID(value_name)),
+                     tb.memberCall(tb.id(::hilti::ID("cursor")), "sub", {tb.begin(tb.id(::hilti::ID(ncur)))}, meta),
+                     meta);
+        tb.addAssign(tb.id(::hilti::ID("cursor")), tb.id(::hilti::ID(ncur)), meta);
+
+        _gapCatch(b, try_body, meta);
+        _tuples[id.index] = {"cursor", value_name};
+    }
+
+    // The run is found by the runtime, which waits for input while the run reaches the end of what is available, and
+    // reports a gap as the matcher does. Nothing is consumed unless the scan succeeds.
+    void _lowerScanBytes(LocalBuilder& b, ir::InstId id) {
+        const auto& inst = package_.inst(id);
+        auto meta = metaFor(package_, inst.span);
+        const auto& scan = std::get<ir::ScanBytesPayload>(inst.payload);
+        auto value_name = fmt("v_%u", id.index);
+
+        _local(b, value_name, b.qualifiedType(b.typeBytes(), ::hilti::Constness::Mutable), b.bytes("", meta), meta);
+
+        auto* try_body = _b.statementBlock(meta);
+        LocalBuilder tb(_b.context(), try_body);
+        auto length = fmt("run_%u", id.index);
+        auto next = fmt("next_%u", id.index);
+        tb.addLocal(::hilti::ID(length),
+                    tb.call(::hilti::ID("spicy_rt::scanBytes"),
+                            {tb.id(::hilti::ID("data")),
+                             tb.id(::hilti::ID("cursor")),
+                             tb.id(::hilti::ID(names_.scan_sets.at(scan.set))),
+                             tb.id(::hilti::ID("filters_"))},
+                            meta),
+                    meta);
+        if ( scan.at_least_one ) {
+            auto empty = tb.addIf(tb.equal(tb.id(::hilti::ID(length)), tb.integer(0U)), meta);
+            _return(*empty, "ParseError", nullptr, meta, empty->stringLiteral("failed to match regular expression"));
+        }
+        tb.addLocal(::hilti::ID(next),
+                    tb.memberCall(tb.id(::hilti::ID("cursor")), "advance", {tb.id(::hilti::ID(length))}, meta),
+                    meta);
+        tb.addAssign(tb.id(::hilti::ID(value_name)),
+                     tb.memberCall(tb.id(::hilti::ID("cursor")), "sub", {tb.begin(tb.id(::hilti::ID(next)))}, meta),
+                     meta);
+        tb.addAssign(tb.id(::hilti::ID("cursor")), tb.id(::hilti::ID(next)), meta);
+
+        _gapCatch(b, try_body, meta);
+        _tuples[id.index] = {"cursor", value_name};
+    }
+
+    // Waits as `expect_bytes` does and looks at the cursor without moving it, trying the longest literals first so that
+    // the longest match wins. Equal-length literals are distinct, so at most one of them matches.
+    void _lowerPeekLiterals(LocalBuilder& b, ir::InstId id) {
+        const auto& inst = package_.inst(id);
+        auto meta = metaFor(package_, inst.span);
+        const auto& literals = std::get<ir::LiteralSetPayload>(inst.payload).literals;
+        auto name = fmt("v_%u", id.index);
+
+        std::vector<size_t> order(literals.size());
+        std::iota(order.begin(), order.end(), size_t{0});
+        std::ranges::stable_sort(order, [&](auto a, auto b) { return literals[a].size() > literals[b].size(); });
+
+        _local(b, name, b.qualifiedType(b.typeSignedInteger(64), ::hilti::Constness::Mutable), b.integer(0), meta);
+
+        auto* try_body = _b.statementBlock(meta);
+        LocalBuilder tb(_b.context(), try_body);
+        auto longest = uint64_t{literals[order.front()].size()};
+        auto wait = tb.addIf(tb.greater(tb.integer(longest), tb.size(tb.id(::hilti::ID("cursor")))), meta);
+        wait->addExpression(wait->call(::hilti::ID("spicy_rt::waitForInputOrEod"),
+                                       {wait->id(::hilti::ID("data")),
+                                        wait->id(::hilti::ID("cursor")),
+                                        wait->integer(longest),
+                                        wait->id(::hilti::ID("filters_"))},
+                                       meta));
+
+        auto assign = [&](LocalBuilder& lb, int64_t value) {
+            lb.addAssign(lb.id(::hilti::ID(name)), lb.integer(value), meta);
+        };
+        LocalBuilder* at = &tb;
+        std::vector<std::shared_ptr<LocalBuilder>> keep;
+        for ( auto i : order ) {
+            auto arms = at->addIfElse(at->memberCall(at->id(::hilti::ID("cursor")),
+                                                     "starts_with",
+                                                     {at->bytes(literals[i], meta)},
+                                                     meta),
+                                      meta);
+            assign(*arms.first, static_cast<int64_t>(i) + 1);
+            keep.push_back(arms.second);
+            at = arms.second.get();
+        }
+        auto arms = at->addIfElse(at->equal(at->size(at->id(::hilti::ID("cursor"))), at->integer(uint64_t{0})), meta);
+        assign(*arms.first, -1);
+        assign(*arms.second, 0);
+
+        _gapCatch(b, try_body, meta);
+        values_[id.index] = std::move(name);
+    }
+
     void _lowerInst(LocalBuilder& b, ir::InstId id) {
         const auto& inst = package_.inst(id);
         if ( _location_block != inst.parent ) {
@@ -1433,6 +1585,32 @@ private:
             case ir::Opcode::ReadInteger: _lowerRead(b, id, true); return;
             case ir::Opcode::ReadBytes: _lowerRead(b, id, false); return;
             case ir::Opcode::ExpectBytes: _lowerExpectBytes(b, id); return;
+            case ir::Opcode::MatchRegExp: _lowerMatchRegExp(b, id); return;
+            case ir::Opcode::ScanBytes: _lowerScanBytes(b, id); return;
+            case ir::Opcode::PeekLiterals: _lowerPeekLiterals(b, id); return;
+            case ir::Opcode::Offset: {
+                auto name = fmt("v_%u", id.index);
+                _local(b,
+                       name,
+                       targetType(b, package_, inst.result_type),
+                       b.memberCall(b.id(::hilti::ID("cursor")), "offset", ::hilti::Expressions{}, meta),
+                       meta);
+                values_[id.index] = std::move(name);
+                return;
+            }
+            case ir::Opcode::RequireProgress: {
+                auto stalled =
+                    b.addIf(b.equal(b.memberCall(b.id(::hilti::ID("cursor")), "offset", ::hilti::Expressions{}, meta),
+                                    _value(b, inst.args[1])),
+                            meta);
+                _return(*stalled,
+                        "ParseError",
+                        nullptr,
+                        meta,
+                        stalled->stringLiteral("loop body did not change input position, possible infinite loop"));
+                values_[id.index] = "cursor";
+                return;
+            }
             case ir::Opcode::Fail: _return(b, "ParseError", nullptr, meta, _value(b, inst.args[1])); return;
             case ir::Opcode::EnterBound: {
                 auto* length = _value(b, inst.args[1]);
@@ -1886,6 +2064,31 @@ LoweringResult lower(::hilti::Builder& builder,
             builder.declarationType(::hilti::ID(names.context_types[i]),
                                     builder.qualifiedType(builder.typeTuple(elements), ::hilti::Constness::Const),
                                     ::hilti::declaration::Linkage::Public));
+    }
+    // A pattern set is compiled once, when the module initializes.
+    for ( size_t i = 0; i < package.regexps().size(); ++i ) {
+        // A scan can replace every match of a regexp.
+        if ( ! names.used_regexps.contains(static_cast<uint32_t>(i)) )
+            continue;
+        const auto& decl = package.regexp(ir::RegExpId{static_cast<uint32_t>(i)});
+        auto meta = metaFor(package, decl.span);
+        ::hilti::ctor::regexp::Patterns patterns;
+        for ( const auto& pattern : decl.patterns )
+            patterns.emplace_back(pattern.value, pattern.case_insensitive, pattern.id);
+        auto* attrs =
+            decl.no_sub ? builder.attributeSet({builder.attribute(::hilti::attribute::kind::Nosub)}) : nullptr;
+        decls.push_back(builder.constant(::hilti::ID(names.regexps.at(i)),
+                                         builder.regexp(std::move(patterns), attrs, meta),
+                                         ::hilti::declaration::Linkage::Private,
+                                         meta));
+    }
+    for ( const auto& [set, name] : names.scan_sets ) {
+        std::string members;
+        for ( auto word : set )
+            for ( unsigned shift = 0; shift < 64; shift += 8 )
+                members += static_cast<char>((word >> shift) & 0xffU);
+        decls.push_back(
+            builder.constant(::hilti::ID(name), builder.bytes(members), ::hilti::declaration::Linkage::Private));
     }
     for ( size_t i = 0; i < package.typeDecls().size(); ++i )
         decls.push_back(lowerUnitType(builder, package, presence, ir::TypeDeclId{static_cast<uint32_t>(i)}));
