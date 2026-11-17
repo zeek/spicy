@@ -72,6 +72,11 @@ public:
      */
     GlobalId createGlobal(std::string name, TypeId type, SourceSpanId span = {});
     void setGlobalInitializer(GlobalId global, FunctionId initializer);
+    /**
+     * Declares a regular expression of `patterns`, which must not be empty, or returns the existing declaration of
+     * identical patterns and flags. The first declaration's `span` is kept.
+     */
+    RegExpId internRegExp(std::vector<RegExpPattern> patterns, bool no_sub, SourceSpanId span = {});
     /** Appends a module-level function to run at the given initialization phase. */
     void addInitializer(InitPhase phase, FunctionId function);
     /** Appends a selected parser implementation; call only once the function is complete. */
@@ -199,6 +204,16 @@ public:
     InstId addSwitch(BlockId block, InstId value, SwitchPayload payload, SourceSpanId span = {});
     /** Adds `parser.expect_bytes` of `literal` over `state`. */
     InstId addExpectBytes(BlockId block, InstId state, std::string literal, SourceSpanId span = {});
+    /** Adds `parser.match_regexp` of `regexp` over `state`. */
+    InstId addMatchRegExp(BlockId block, InstId state, RegExpId regexp, SourceSpanId span = {});
+    /** Adds `parser.scan_bytes` of the run of bytes in `payload`'s set over `state`. */
+    InstId addScanBytes(BlockId block, InstId state, ScanBytesPayload payload, SourceSpanId span = {});
+    /** Adds `parser.peek_literals`, which tells which of `literals` the input of `state` starts with. */
+    InstId addPeekLiterals(BlockId block, InstId state, std::vector<std::string> literals, SourceSpanId span = {});
+    /** Adds `parser.offset`, the cursor's offset in `state`. */
+    InstId addOffset(BlockId block, InstId state, SourceSpanId span = {});
+    /** Adds `parser.require_progress`, which fails if `state` is still at `offset`. */
+    InstId addRequireProgress(BlockId block, InstId state, InstId offset, SourceSpanId span = {});
     /** Adds the terminating `parser.fail` that consumes `state` and fails with the string `description`. */
     InstId addFail(BlockId block, InstId state, InstId description, SourceSpanId span = {});
     /** Adds the terminating `core.jump` to `target`. */

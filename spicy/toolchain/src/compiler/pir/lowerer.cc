@@ -14,6 +14,7 @@
 #include <hilti/ast/ctors/integer.h>
 #include <hilti/ast/ctors/null.h>
 #include <hilti/ast/ctors/port.h>
+#include <hilti/ast/ctors/regexp.h>
 #include <hilti/ast/ctors/string.h>
 #include <hilti/ast/ctors/tuple.h>
 #include <hilti/ast/ctors/vector.h>
@@ -55,6 +56,7 @@
 #include <hilti/ast/types/library.h>
 #include <hilti/ast/types/name.h>
 #include <hilti/ast/types/reference.h>
+#include <hilti/ast/types/regexp.h>
 #include <hilti/ast/types/set.h>
 #include <hilti/ast/types/string.h>
 #include <hilti/ast/types/tuple.h>
@@ -72,6 +74,10 @@
 #include <spicy/ast/types/unit-items/unit-hook.h>
 #include <spicy/ast/types/unit.h>
 #include <spicy/ast/visitor.h>
+#include <spicy/compiler/detail/codegen/grammar.h>
+#include <spicy/compiler/detail/codegen/productions/ctor.h>
+#include <spicy/compiler/detail/codegen/productions/look-ahead.h>
+#include <spicy/compiler/detail/codegen/productions/while.h>
 #include <spicy/compiler/detail/pir/ir/builder.h>
 #include <spicy/compiler/detail/pir/lowerer.h>
 
@@ -202,6 +208,8 @@ struct VisitorRoots : public visitor::PreOrder {
     }
 };
 
+} // namespace
+
 ir::SourceSpanId internSpan(ir::Package& package, const hilti::Location& loc) {
     if ( ! loc )
         return {};
@@ -215,6 +223,8 @@ ir::SourceSpanId internSpan(ir::Package& package, const hilti::Location& loc) {
         .end_column = loc.toCharacter(),
     });
 }
+
+namespace {
 
 class ProcedureLowerer;
 
@@ -1538,19 +1548,30 @@ std::variant<ir::InstId, UnsupportedFeature> BodyLowerer::_lowerCall(hilti::expr
     return _builder.addCall(_block, std::get<ir::FunctionId>(ordinary), std::move(values), span);
 }
 
-enum class FieldForm { Integer, Bytes, Vector, Unit, Literal };
+enum class FieldForm { Integer, Bytes, Vector, Unit, Literal, RegExp };
+
+// What a look-ahead loop decides on: the literals of both alternatives, and the one-based indices that each leads to.
+struct LookAheadSpec {
+    std::vector<std::string> literals;
+    std::vector<uint64_t> body; /**< literals that start another element */
+    std::vector<uint64_t> exit; /**< literals that end the loop */
+    bool eod_exits = false;     /**< whether the end of input ends the loop instead of failing it */
+};
 
 struct FieldSpec {
     type::unit::item::Field* source = nullptr;
     FieldForm form = FieldForm::Integer;
     uint8_t width = 0;
     ir::Signedness signedness = ir::Signedness::Unsigned;
-    hilti::Expression* size = nullptr; /**< the `&size` of a vector or bytes */
-    hilti::Location size_location;     /**< where that `&size` is, which legacy reports when it is not consumed */
-    hilti::Location type_location;     /**< where the field's type is, which legacy reports for an integer read */
-    std::string literal;               /**< the bytes that a literal field expects */
-    bool anonymous = false;            /**< a literal without a name, which nothing can refer to */
-    type::Unit* child = nullptr;       /**< the unit of a vector's elements or of a sub-unit */
+    hilti::Expression* size = nullptr;       /**< the `&size` of a vector or bytes */
+    hilti::Location size_location;           /**< where that `&size` is, which legacy reports when it is not consumed */
+    hilti::Location type_location;           /**< where the field's type is, which legacy reports for an integer read */
+    std::string literal;                     /**< the bytes that a literal field expects */
+    bool anonymous = false;                  /**< a literal without a name, which nothing can refer to */
+    std::vector<ir::RegExpPattern> patterns; /**< the patterns of a regexp field */
+    bool no_sub = true;                      /**< whether a regexp field needs no capture groups */
+    type::Unit* child = nullptr;             /**< the unit of a vector's elements or of a sub-unit */
+    std::optional<LookAheadSpec> look_ahead; /**< a vector without a &size ends where look-ahead says */
     ir::DeclId declaration;
     ir::TypeId type;
     std::vector<spicy::declaration::Hook*> source_hooks; /**< hooks written inside the field */
@@ -1565,6 +1586,7 @@ struct ItemSpec {
 
 struct CaseSpec {
     std::vector<hilti::Expression*> values; /**< the values that select the case */
+    std::vector<uint64_t> tokens;           /**< for look-ahead, the one-based literals that select it */
     bool is_default = false;
     std::vector<ItemSpec> items;
     hilti::Location location;
@@ -1572,7 +1594,8 @@ struct CaseSpec {
 
 struct SwitchSpec {
     type::unit::item::Switch* source = nullptr;
-    hilti::Expression* control = nullptr;
+    hilti::Expression* control = nullptr; /**< absent for a switch by look-ahead */
+    std::vector<std::string> literals;    /**< for look-ahead, the literals that tell the cases apart */
     std::vector<CaseSpec> cases;
 };
 
@@ -1632,7 +1655,8 @@ public:
                         field_type = _builder.vectorType(_builder.unitType(_spec(field.child).declaration));
                         break;
                     case FieldForm::Unit: field_type = _builder.unitType(_spec(field.child).declaration); break;
-                    case FieldForm::Literal: field_type = _builder.bytesType(); break;
+                    case FieldForm::Literal:
+                    case FieldForm::RegExp: field_type = _builder.bytesType(); break;
                 }
                 field.type = field_type;
                 if ( field.anonymous ) {
@@ -1808,16 +1832,19 @@ private:
             auto loc = switch_->meta().location();
             if ( in_case )
                 return reject("nested switches are not supported yet", loc);
-            if ( ! switch_->expression() )
-                return reject("a switch without a control expression is not supported yet", loc);
             if ( switch_->condition() || (switch_->attributes() && *switch_->attributes()) ||
                  ! switch_->hooks().empty() )
                 return reject("switch conditions, attributes, and hooks are not supported yet", loc);
 
             SwitchSpec sw{.source = switch_, .control = switch_->expression()};
+            std::vector<std::vector<uint64_t>> tokens;
+            if ( ! sw.control ) {
+                auto found = _lookAheadSwitch(spec.unit, sw, feature);
+                if ( auto* error = std::get_if<UnsupportedFeature>(&found) )
+                    return *error;
+                tokens = std::move(std::get<std::vector<std::vector<uint64_t>>>(found));
+            }
             for ( auto* c : switch_->cases() ) {
-                if ( c->isLookAhead() )
-                    return reject("look-ahead switch cases are not supported yet", c->meta().location());
                 auto* block = c->block();
                 if ( block->condition() || (block->attributes() && *block->attributes()) ||
                      ! block->elseItems().empty() )
@@ -1836,6 +1863,8 @@ private:
                                .location = c->meta().location()};
                 for ( auto* value : c->expressions() )
                     case_.values.push_back(value);
+                if ( ! sw.control )
+                    case_.tokens = std::move(tokens[sw.cases.size()]);
                 sw.cases.push_back(std::move(case_));
             }
 
@@ -1861,10 +1890,40 @@ private:
         if ( auto* coerced = ctor ? ctor->tryAs<hilti::ctor::Coerced>() : nullptr )
             ctor = coerced->coercedCtor();
         auto* literal = ctor ? ctor->tryAs<hilti::ctor::Bytes>() : nullptr;
-        if ( (field->isAnonymous() && ! literal) || field->isSkip() || field->isForwarding() || field->condition() ||
-             (field->isTransient() && ! field->isAnonymous()) || (ctor && ! literal) || ! field->arguments().empty() ||
-             ! field->sinks().empty() )
-            return reject("field modifiers and constructors other than bytes literals are not supported", field_loc);
+        auto* regexp = ctor ? ctor->tryAs<hilti::ctor::RegExp>() : nullptr;
+        if ( (field->isAnonymous() && ! literal && ! regexp) || field->isSkip() || field->isForwarding() ||
+             field->condition() || (field->isTransient() && ! field->isAnonymous()) ||
+             (ctor && ! literal && ! regexp) || ! field->arguments().empty() || ! field->sinks().empty() )
+            return reject("field modifiers and constructors other than bytes and regexp literals are not supported",
+                          field_loc);
+
+        if ( regexp ) {
+            auto* attrs = field->attributes();
+            auto* item_type = field->itemType() ? field->itemType()->type() : nullptr;
+            auto* parse_type = field->parseType() ? field->parseType()->type() : nullptr;
+            // Only `&nosub` is understood, and a conversion changes the type that hooks see.
+            if ( (attrs && attrs->attributes().size() > (attrs->find(attribute::kind::Nosub) ? 1U : 0U)) ||
+                 field->repeatCount() || field->isContainer() || field->item() ||
+                 ! (field->originalType()->type()->isA<hilti::type::RegExp>()) ||
+                 ! (parse_type && parse_type->isA<hilti::type::Bytes>()) ||
+                 ! (item_type && item_type->isA<hilti::type::Bytes>()) )
+                return reject("regexp fields with attributes or conversions are not supported yet", field_loc);
+            // As in legacy, captures are enabled unless a `&nosub` says that none are needed. Hooks that use them are
+            // rejected when they are lowered.
+            FieldSpec f{.source = field,
+                        .form = FieldForm::RegExp,
+                        .type_location = ctor->meta().location(),
+                        .anonymous = field->isAnonymous(),
+                        .no_sub = regexp->isNoSub() || (attrs && attrs->find(attribute::kind::Nosub))};
+            for ( const auto& pattern : regexp->patterns() )
+                f.patterns.push_back(ir::RegExpPattern{.value = pattern.value(),
+                                                       .case_insensitive = pattern.isCaseInsensitive(),
+                                                       .id = pattern.matchID()});
+            for ( auto* hook : field->hooks() )
+                f.source_hooks.push_back(hook);
+            spec.fields.push_back(f);
+            return std::nullopt;
+        }
 
         if ( literal ) {
             if ( (field->attributes() && *field->attributes()) || field->repeatCount() )
@@ -1910,26 +1969,35 @@ private:
         }
         else if ( auto* vector = parse_type ? parse_type->tryAs<hilti::type::Vector>() : nullptr ) {
             auto* item_vector = item_type ? item_type->tryAs<hilti::type::Vector>() : nullptr;
-            if ( ! item_vector || ! size || ! _onlySize(attrs) || ! field->isContainer() || ! field->repeatCount() ||
+            // A vector with a &size needs the byte bound of a root. Without one, look-ahead ends the loop.
+            bool plain = size ? _onlySize(attrs) && _root_units.contains(unit) : ! (attrs && *attrs);
+            if ( ! item_vector || ! plain || ! field->isContainer() || ! field->repeatCount() ||
                  ! field->repeatCount()->isA<hilti::expression::Ctor>() ||
-                 ! field->repeatCount()->as<hilti::expression::Ctor>()->ctor()->isA<hilti::ctor::Null>() ||
-                 ! _root_units.contains(unit) )
+                 ! field->repeatCount()->as<hilti::expression::Ctor>()->ctor()->isA<hilti::ctor::Null>() )
                 return reject("unsupported vector field form", field_loc);
             f.child = _unitOf(vector->elementType()->type());
             if ( ! f.child )
                 return reject("only vectors of units are supported", field_loc);
             if ( _root_units.contains(f.child) )
                 return reject("vector child must be a private unit", field_loc);
-            auto expr = size->valueAsExpression();
-            if ( ! expr )
-                return reject("vector &size must be an expression", field_loc);
-            f.size = *expr;
-            f.size_location = size->meta().location();
+            if ( size ) {
+                auto expr = size->valueAsExpression();
+                if ( ! expr )
+                    return reject("vector &size must be an expression", field_loc);
+                f.size = *expr;
+                f.size_location = size->meta().location();
+            }
             auto* child_decl = _declaration(f.child);
             if ( ! child_decl )
                 return reject("vector child unit has no source declaration", field_loc);
             if ( auto error = _discover(child_decl) )
                 return error;
+            if ( ! size ) {
+                auto look_ahead = _lookAhead(unit, field, feature);
+                if ( auto* error = std::get_if<UnsupportedFeature>(&look_ahead) )
+                    return *error;
+                f.look_ahead = std::move(std::get<LookAheadSpec>(look_ahead));
+            }
             f.form = FieldForm::Vector;
         }
         else if ( auto* child = parse_type ? _unitOf(parse_type) : nullptr ) {
@@ -2080,7 +2148,7 @@ private:
         auto unit = _builder.unitType(spec.declaration);
         std::vector<ir::Parameter> params = {ir::Parameter(unit, ir::ParameterMode::BorrowMut)};
         bool has_value = field && (field->form == FieldForm::Integer || field->form == FieldForm::Bytes ||
-                                   field->form == FieldForm::Literal);
+                                   field->form == FieldForm::Literal || field->form == FieldForm::RegExp);
         if ( has_value )
             params.emplace_back(field->type, ir::ParameterMode::Take);
         if ( spec.context )
@@ -2105,11 +2173,155 @@ private:
         if ( spec.context )
             body.setContext(_builder.addArgument(id, block, has_value ? 2 : 1, span), spec.context_names);
 
+        // A hook sees the captures of its regexp field through `$@`, which PIR does not carry yet.
+        if ( field && field->form == FieldForm::RegExp && ! field->no_sub ) {
+            auto visitor = hilti::visitor::PreOrder();
+            for ( auto* node : hilti::visitor::range(visitor, hook->body(), {}) )
+                if ( auto* keyword = node->tryAs<hilti::expression::Keyword>();
+                     keyword && keyword->kind() == hilti::expression::keyword::Kind::Captures )
+                    return unsupported(feature, "regexp captures are not supported yet", hook->meta().location());
+        }
+
         if ( auto error = body.lowerStatements(hook->body()->statements()) )
             return *error;
 
         body.returnVoidIfOpen(span);
         return id;
+    }
+
+    // The literals that the grammar's look-ahead production of a loop decides on. The grammar is the legacy one, so
+    // that the same loops are accepted. It was built before lowering, and its errors have been reported already.
+    std::variant<LookAheadSpec, UnsupportedFeature> _lookAhead(type::Unit* unit,
+                                                               type::unit::item::Field* field,
+                                                               const std::string& feature) {
+        auto loc = field->meta().location();
+        for ( const auto& [_, production] : unit->grammar().productions() ) {
+            const auto* loop = production->tryAs<codegen::production::While>();
+            if ( ! loop || loop->meta().field() != field )
+                continue;
+
+            const auto& [exit_tokens, body_tokens] = loop->lookAheadProduction()->lookAheads();
+
+            // The literal of a token, if it is a bytes literal.
+            auto literal = [](const codegen::Production* token) -> std::optional<std::string> {
+                const auto* ctor_token = token->tryAs<codegen::production::Ctor>();
+                if ( ! ctor_token )
+                    return std::nullopt;
+                auto* ctor = ctor_token->ctor();
+                if ( auto* coerced = ctor->tryAs<hilti::ctor::Coerced>() )
+                    ctor = coerced->coercedCtor();
+                if ( auto* bytes = ctor->tryAs<hilti::ctor::Bytes>() )
+                    return bytes->value();
+                return std::nullopt;
+            };
+
+            LookAheadSpec spec;
+            auto add = [&](const codegen::production::Set& tokens,
+                           std::vector<uint64_t>& indices) -> std::optional<std::string> {
+                for ( const auto* token : tokens ) {
+                    auto value = literal(token);
+                    if ( ! value )
+                        return "only bytes literal look-ahead tokens are supported yet";
+
+                    auto it = std::ranges::find(spec.literals, *value);
+                    if ( it == spec.literals.end() )
+                        it = spec.literals.insert(it, *value);
+                    auto index = static_cast<uint64_t>(it - spec.literals.begin()) + 1;
+                    // The grammar only rejects a literal that both alternatives share. Legacy fails on one that
+                    // repeats within an alternative at runtime, as ambiguous.
+                    if ( std::ranges::find(indices, index) != indices.end() )
+                        return "a look-ahead literal that repeats within an alternative is not supported";
+                    indices.push_back(index);
+                }
+                return std::nullopt;
+            };
+
+            // Inserting at the end keeps the indices of the literals that are there.
+            auto error = add(exit_tokens, spec.exit);
+            if ( ! error )
+                error = add(body_tokens, spec.body);
+            if ( error )
+                return unsupported(feature, *error, loc);
+
+            // As legacy does: an epsilon alternative without tokens takes the end of input.
+            spec.eod_exits = exit_tokens.empty();
+            return spec;
+        }
+
+        return unsupported(feature, "the look-ahead of the loop is not in the grammar", loc);
+    }
+
+    // The literals that tell the cases of a switch by look-ahead apart, as the grammar decides them, and the one-based
+    // literals that select each case. The grammar chains one look-ahead production per case after the first, the last
+    // one outermost and located at the last case. Its second alternative is the last case, and its first one holds
+    // all the cases before it.
+    //
+    // Legacy only sends a missing token to a default case that comes last, so no other default is supported.
+    std::variant<std::vector<std::vector<uint64_t>>, UnsupportedFeature> _lookAheadSwitch(type::Unit* unit,
+                                                                                          SwitchSpec& sw,
+                                                                                          const std::string& feature) {
+        auto cases = sw.source->cases();
+        auto loc = sw.source->meta().location();
+        if ( cases.size() < 2 )
+            return unsupported(feature, "a look-ahead switch needs at least two cases", loc);
+        for ( size_t i = 0; i + 1 < cases.size(); ++i )
+            if ( cases[i]->isDefault() )
+                return unsupported(feature, "only the last case of a look-ahead switch can be the default", loc);
+
+        const codegen::production::LookAhead* level = nullptr;
+        for ( const auto& [_, production] : unit->grammar().productions() ) {
+            auto* candidate = production->tryAs<codegen::production::LookAhead>();
+            if ( candidate && candidate->location() == cases.back()->meta().location() )
+                level = candidate;
+        }
+
+        std::vector<codegen::production::Set> sets(cases.size());
+        for ( size_t i = cases.size() - 1; i >= 1; --i ) {
+            if ( ! level )
+                return unsupported(feature, "the look-ahead of the switch is not in the grammar", loc);
+
+            sets[i] = level->lookAheads().second;
+            if ( i == 1 )
+                sets[0] = level->lookAheads().first;
+            else
+                level = level->alternatives().first->tryAs<codegen::production::LookAhead>();
+        }
+
+        std::vector<std::vector<uint64_t>> tokens(cases.size());
+        for ( size_t i = 0; i < cases.size(); ++i ) {
+            for ( const auto* token : sets[i] ) {
+                const auto* ctor_token = token->tryAs<codegen::production::Ctor>();
+                // Legacy does not look for other tokens, so a default case does not need them.
+                if ( ! ctor_token && cases[i]->isDefault() )
+                    continue;
+
+                auto* ctor = ctor_token ? ctor_token->ctor() : nullptr;
+                if ( auto* coerced = ctor ? ctor->tryAs<hilti::ctor::Coerced>() : nullptr )
+                    ctor = coerced->coercedCtor();
+                auto* bytes = ctor ? ctor->tryAs<hilti::ctor::Bytes>() : nullptr;
+                if ( ! bytes )
+                    return unsupported(feature, "only bytes literal look-ahead tokens are supported yet", loc);
+
+                auto it = std::ranges::find(sw.literals, bytes->value());
+                if ( it == sw.literals.end() )
+                    it = sw.literals.insert(it, bytes->value());
+                auto index = static_cast<uint64_t>(it - sw.literals.begin()) + 1;
+                // As for loops, legacy fails at runtime on a literal that repeats within a case.
+                if ( std::ranges::find(tokens[i], index) != tokens[i].end() )
+                    return unsupported(feature,
+                                       "a look-ahead literal that repeats within an alternative is not supported",
+                                       loc);
+                tokens[i].push_back(index);
+            }
+
+            if ( tokens[i].empty() && ! cases[i]->isDefault() )
+                return unsupported(feature, "only bytes literal look-ahead tokens are supported yet", loc);
+        }
+
+        // A default case that only parses a non-literal still needs a literal to look for.
+        if ( sw.literals.empty() )
+            return unsupported(feature, "a look-ahead switch needs a bytes literal token", loc);
+        return tokens;
     }
 
     // The unit that `type` is, directly or by name.
@@ -2241,6 +2453,15 @@ private:
                 break;
             }
 
+            case FieldForm::RegExp: {
+                auto regexp = _builder.internRegExp(field.patterns, field.no_sub, span);
+                auto read =
+                    _builder.addMatchRegExp(at.block, at.state, regexp, internSpan(_package, field.type_location));
+                at.state = _builder.addTupleGet(at.block, read, 0, span);
+                value = _builder.addTupleGet(at.block, read, 1, span);
+                break;
+            }
+
             case FieldForm::Unit: {
                 auto child = _builder.addParseSubunit(at.block, at.state, _spec(field.child).function, span);
                 at.state = _builder.addTupleGet(at.block, child, 0, span);
@@ -2249,6 +2470,11 @@ private:
             }
 
             case FieldForm::Vector: {
+                if ( field.look_ahead ) {
+                    value = _emitLookAheadVector(spec, field, at, span);
+                    break;
+                }
+
                 auto length = size();
                 if ( auto* unsupported_feature = std::get_if<UnsupportedFeature>(&length) )
                     return *unsupported_feature;
@@ -2279,13 +2505,65 @@ private:
         for ( auto hook : field.hooks ) {
             std::vector<ir::InstId> args = {at.unit};
             if ( field.form == FieldForm::Integer || field.form == FieldForm::Bytes ||
-                 field.form == FieldForm::Literal )
+                 field.form == FieldForm::Literal || field.form == FieldForm::RegExp )
                 args.push_back(value);
             if ( context )
                 args.push_back(*context);
             _builder.addCall(at.block, hook, args, span);
         }
         return std::nullopt;
+    }
+
+    // A loop of elements, each chosen by what the input starts with. The loop is a cycle of blocks, which carries the
+    // parser state and the vector in Phis of its header. Emission continues in the exit, where the state and the
+    // finished vector are the header's Phis.
+    ir::InstId _emitLookAheadVector(const UnitSpec& spec,
+                                    const FieldSpec& field,
+                                    EmitPoint& at,
+                                    ir::SourceSpanId span) {
+        const auto& look_ahead = *field.look_ahead;
+        auto region = _package.function(spec.function).root_region;
+        auto head = _builder.createBlock(region);
+        auto body = _builder.createBlock(region);
+        auto exit = _builder.createBlock(region);
+
+        auto empty = _builder.addVectorEmpty(at.block, _builder.unitType(_spec(field.child).declaration), span);
+        auto state = _builder.addPhi(head, _builder.parserStateType(), span);
+        auto vector = _builder.addPhi(head, _package.inst(empty).result_type, span);
+        _builder.addUpsilon(at.block, at.state, state, span);
+        _builder.addUpsilon(at.block, empty, vector, span);
+        _builder.addJump(at.block, head, span);
+
+        // A token that no alternative has ends the loop, and the next field reports the real error.
+        auto peek = _builder.addPeekLiterals(head, state, look_ahead.literals, span);
+        ir::SwitchPayload payload{.default_target = exit};
+        for ( auto index : look_ahead.body )
+            payload.cases.push_back({.value = ir::IntegerLiteral{index}, .target = body});
+        for ( auto index : look_ahead.exit )
+            payload.cases.push_back({.value = ir::IntegerLiteral{index}, .target = exit});
+
+        auto end_of_input = exit;
+        if ( ! look_ahead.eod_exits ) {
+            end_of_input = _builder.createBlock(region);
+            auto message =
+                _builder.addStringConstant(end_of_input, "expected look-ahead token, but reached end-of-data", span);
+            _builder.addFail(end_of_input, state, message, span);
+        }
+        payload.cases.push_back({.value = ir::IntegerLiteral{UINT64_MAX}, .target = end_of_input});
+        _builder.addSwitch(head, peek, std::move(payload), span);
+
+        auto before = _builder.addOffset(body, state, span);
+        auto child = _builder.addParseSubunit(body, state, _spec(field.child).function, span);
+        auto next_vector = _builder.addVectorAppend(body, vector, _builder.addTupleGet(body, child, 1, span), span);
+        auto next_state = _builder.addRequireProgress(body, _builder.addTupleGet(body, child, 0, span), before, span);
+        next_state = _builder.addReleaseInput(body, next_state, span);
+        _builder.addUpsilon(body, next_state, state, span);
+        _builder.addUpsilon(body, next_vector, vector, span);
+        _builder.addJump(body, head, span);
+
+        at.block = exit;
+        at.state = state;
+        return vector;
     }
 
     // A switch ends the current block with `core.switch` on its control value. Each case lowers its items in its own
@@ -2297,11 +2575,17 @@ private:
         auto feature = fmt("parser unit '%s'", std::string(spec.source->id()));
         auto loc = sw.source->meta().location();
         auto span = internSpan(_package, loc);
-        auto control = _lowerUnitExpression(spec, sw.control, at, context);
-        if ( auto* error = std::get_if<UnsupportedFeature>(&control) )
-            return *error;
+        // By look-ahead, the control is which literal the input starts with, which only looks at the input.
+        ir::InstId value;
+        if ( sw.control ) {
+            auto control = _lowerUnitExpression(spec, sw.control, at, context);
+            if ( auto* error = std::get_if<UnsupportedFeature>(&control) )
+                return *error;
+            value = std::get<ir::InstId>(control);
+        }
+        else
+            value = _builder.addPeekLiterals(at.block, at.state, sw.literals, span);
 
-        auto value = std::get<ir::InstId>(control);
         auto type = _package.inst(value).result_type;
         if ( _package.type(type).kind != ir::TypeKind::Integer )
             return unsupported(feature, "only integer switch controls are supported yet", loc);
@@ -2314,6 +2598,8 @@ private:
             blocks.push_back(block);
             if ( c.is_default )
                 payload.default_target = block;
+            for ( auto token : c.tokens )
+                payload.cases.push_back(ir::SwitchCase{.value = ir::IntegerLiteral{token}, .target = block});
             for ( auto* expr : c.values ) {
                 auto bits = _caseValue(expr, _package.type(type).integer);
                 if ( ! bits )
@@ -2328,6 +2614,19 @@ private:
         if ( ! payload.default_target.isSet() ) {
             unmatched = _builder.createBlock(region);
             payload.default_target = *unmatched;
+        }
+        // Legacy fails the same way at the end of input as at a token that no case has, at the last case.
+        if ( ! sw.control ) {
+            auto fail_span = internSpan(_package, sw.cases.back().location);
+            auto fail = [&](ir::BlockId block, const char* text) {
+                _builder.addFail(block, at.state, _builder.addStringConstant(block, text, fail_span), fail_span);
+            };
+            if ( unmatched )
+                fail(*unmatched, "no expected look-ahead token found");
+            auto end_of_input = _builder.createBlock(region);
+            fail(end_of_input, "expected look-ahead token, but reached end-of-data");
+            payload.cases.push_back(ir::SwitchCase{.value = ir::IntegerLiteral{UINT64_MAX}, .target = end_of_input});
+            unmatched.reset();
         }
         _builder.addSwitch(at.block, value, std::move(payload), span);
         if ( unmatched ) {

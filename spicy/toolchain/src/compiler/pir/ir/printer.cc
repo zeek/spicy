@@ -119,6 +119,23 @@ std::optional<std::string> renderPayload(const Package& package,
             return std::string("@<invalid-global>");
         return fmt("@global %%%u \"%s\"", global->global.index, package.global(global->global).name);
     }
+    if ( const auto* scan = std::get_if<ScanBytesPayload>(&payload) ) {
+        // The members as ranges of byte values.
+        std::string members;
+        for ( unsigned byte = 0; byte < 256; ++byte ) {
+            auto in_set = [&](unsigned b) { return (scan->set[b / 64] >> (b % 64)) & 1U; };
+            if ( ! in_set(byte) || (byte > 0 && in_set(byte - 1)) )
+                continue;
+            auto last = byte;
+            while ( last < 255 && in_set(last + 1) )
+                ++last;
+            members += members.empty() ? "" : ",";
+            members += last == byte ? fmt("0x%02x", byte) : fmt("0x%02x-0x%02x", byte, last);
+        }
+        return fmt("set=[%s], min=%u", members, scan->at_least_one ? 1U : 0U);
+    }
+    if ( const auto* regexp = std::get_if<RegExpPayload>(&payload) )
+        return fmt("@re%%%u", regexp->regexp.index);
     if ( const auto* port = std::get_if<PortLiteral>(&payload) ) {
         switch ( port->transport ) {
             case Transport::TCP: return fmt("%u/tcp", port->number);
@@ -149,6 +166,13 @@ std::optional<std::string> renderPayload(const Package& package,
     if ( const auto* bytes = std::get_if<BytesLiteral>(&payload) )
         return fmt("b\"%s\"", bytes->value);
 
+    if ( const auto* set = std::get_if<LiteralSetPayload>(&payload) ) {
+        std::vector<std::string> literals;
+        for ( const auto& literal : set->literals )
+            literals.push_back(fmt("b\"%s\"", literal));
+        return fmt("[%s]", hilti::util::join(literals, ", "));
+    }
+
     return std::nullopt;
 }
 
@@ -162,6 +186,19 @@ std::string foreignParameterName(const Package& package, const ForeignParameter&
     }
 
     return "<unknown-argument>";
+}
+
+// `/p1/ | /p2/`, where a pattern's `i` suffix marks it case-insensitive and `#N` gives its match ID.
+std::string regexpName(const RegExpDecl& decl) {
+    std::string out;
+    for ( const auto& pattern : decl.patterns ) {
+        out += out.empty() ? "" : " | ";
+        out += fmt("/%s/%s", pattern.value, pattern.case_insensitive ? "i" : "");
+        if ( pattern.id != 0 )
+            out += fmt("#%llu", static_cast<unsigned long long>(pattern.id));
+    }
+
+    return out + (decl.no_sub ? " nosub" : "");
 }
 
 std::string printInst(const Package& package, InstId id) {
@@ -300,6 +337,9 @@ std::string print(const Package& package) {
             out += fmt("  field %%%u \"%s\" : %s\n", field_id.index, field.name, typeName(package, field.type));
         }
     }
+
+    for ( size_t i = 0; i < package.regexps().size(); ++i )
+        out += fmt("regexp %%%zu: %s\n", i, regexpName(package.regexp(RegExpId{static_cast<uint32_t>(i)})));
 
     for ( size_t i = 0; i < package.foreignFunctions().size(); ++i ) {
         const auto& fn = package.foreignFunction(ForeignFunctionId{static_cast<uint32_t>(i)});

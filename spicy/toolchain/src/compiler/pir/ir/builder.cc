@@ -190,6 +190,17 @@ void Builder::setGlobalInitializer(GlobalId global, FunctionId initializer) {
     _package._globals.get(global).initializer = initializer;
 }
 
+RegExpId Builder::internRegExp(std::vector<RegExpPattern> patterns, bool no_sub, SourceSpanId span) {
+    for ( size_t i = 0; i < _package._regexps.size(); ++i ) {
+        auto id = RegExpId{static_cast<uint32_t>(i)};
+        const auto& existing = _package._regexps.get(id);
+        if ( existing.no_sub == no_sub && existing.patterns == patterns )
+            return id;
+    }
+
+    return _package._regexps.add(RegExpDecl{.patterns = std::move(patterns), .no_sub = no_sub, .span = span});
+}
+
 void Builder::addInitializer(InitPhase phase, FunctionId function) {
     _package._initializers.push_back(Initializer{.phase = phase, .function = function});
 }
@@ -305,6 +316,41 @@ InstId Builder::addExpectBytes(BlockId block, InstId state, std::string literal,
                    tupleType({parserStateType(), bytesType()}),
                    InstPayload(BytesLiteral{std::move(literal)}),
                    span);
+}
+
+InstId Builder::addMatchRegExp(BlockId block, InstId state, RegExpId regexp, SourceSpanId span) {
+    return addInst(block,
+                   Opcode::MatchRegExp,
+                   {state},
+                   tupleType({parserStateType(), bytesType()}),
+                   InstPayload(RegExpPayload{regexp}),
+                   span);
+}
+
+InstId Builder::addScanBytes(BlockId block, InstId state, ScanBytesPayload payload, SourceSpanId span) {
+    return addInst(block,
+                   Opcode::ScanBytes,
+                   {state},
+                   tupleType({parserStateType(), bytesType()}),
+                   InstPayload(payload),
+                   span);
+}
+
+InstId Builder::addPeekLiterals(BlockId block, InstId state, std::vector<std::string> literals, SourceSpanId span) {
+    return addInst(block,
+                   Opcode::PeekLiterals,
+                   {state},
+                   int64Type(),
+                   InstPayload(LiteralSetPayload{std::move(literals)}),
+                   span);
+}
+
+InstId Builder::addOffset(BlockId block, InstId state, SourceSpanId span) {
+    return addInst(block, Opcode::Offset, {state}, uint64Type(), {}, span);
+}
+
+InstId Builder::addRequireProgress(BlockId block, InstId state, InstId offset, SourceSpanId span) {
+    return addInst(block, Opcode::RequireProgress, {state, offset}, parserStateType(), {}, span);
 }
 
 InstId Builder::addFail(BlockId block, InstId state, InstId description, SourceSpanId span) {

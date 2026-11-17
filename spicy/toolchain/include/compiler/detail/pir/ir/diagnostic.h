@@ -10,6 +10,7 @@
 
 #include <spicy/compiler/detail/pir/ir/diagnostic-definition.h>
 #include <spicy/compiler/detail/pir/ir/diagnostics/fields.h>
+#include <spicy/compiler/detail/pir/ir/diagnostics/grammar.h>
 #include <spicy/compiler/detail/pir/ir/package.h>
 #include <spicy/compiler/detail/pir/ir/source.h>
 
@@ -17,7 +18,8 @@ namespace spicy::detail::pir::ir {
 
 /** A typed anchor for a diagnostic; `std::monostate` means no typed entity is available. */
 using DiagnosticEntity =
-    std::variant<std::monostate, FunctionId, RegionId, BlockId, InstId, TypeId, TypeDeclId, DeclId, ForeignFunctionId>;
+    std::variant<std::monostate, FunctionId, RegionId, BlockId, InstId, TypeId, TypeDeclId, DeclId, ForeignFunctionId,
+                 RegExpId>;
 
 /** Where a diagnostic (or note) points: an optional source span plus an optional typed IR anchor. */
 struct DiagnosticSite {
@@ -85,6 +87,13 @@ inline DiagnosticSite siteFor(const Package& package, ForeignFunctionId id) {
     SourceSpanId span;
     if ( package.isValid(id) )
         span = package.foreignFunction(id).span;
+    return DiagnosticSite{.source = span, .entity = id};
+}
+
+inline DiagnosticSite siteFor(const Package& package, RegExpId id) {
+    SourceSpanId span;
+    if ( package.isValid(id) )
+        span = package.regexp(id).span;
     return DiagnosticSite{.source = span, .entity = id};
 }
 
