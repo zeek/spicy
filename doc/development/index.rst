@@ -12,5 +12,5 @@ Developer's Manual
    testing
    debugging
    coding-style
-   pir/index
+   ir/index
    doxygen

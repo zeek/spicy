@@ -1,0 +1,12 @@
+# @TEST-DOC: A regular expression as a look-ahead token forces whole-compilation fallback.
+
+module Test;
+
+type Item = unit {
+    a: /A+/;
+};
+
+public type Root = unit {
+    items: Item[];
+    end_: b"END";
+};

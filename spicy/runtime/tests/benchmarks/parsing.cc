@@ -60,7 +60,7 @@ static std::uint64_t expectedNested(std::int64_t count) { return makeNestedInput
 
 static std::uint64_t expectedBytes(std::int64_t count) { return makeBytesInput(count).size(); }
 
-// Initialize once per process. PIR-compiled modules keep their parser in module globals, which
+// Initialize once per process. IR-compiled modules keep their parser in module globals, which
 // `done()` destroys while the registry still points at it, so re-initializing per benchmark breaks
 // the parser lookup.
 static void initRuntime() {
@@ -125,6 +125,11 @@ static const int64_t min_input = 100;
 static const int64_t max_input = 100000;
 static const int64_t mult = 10;
 
+#ifdef SPICY_IR_BENCHMARK
+// CodSpeed includes the namespace in its benchmark IDs.
+namespace spicy_ir {
+#endif
+
 BENCHMARK_CAPTURE(benchmarkParser, Benchmark::UnitVectorSize, "Benchmark::UnitVectorSize"_hs, makeInput, expectedInput)
     ->RangeMultiplier(mult)
     ->Range(min_input, max_input);
@@ -160,5 +165,9 @@ BENCHMARK_CAPTURE(benchmarkParser,
 BENCHMARK_CAPTURE(benchmarkParser, Benchmark::UnitBytes, "BenchmarkBytes::UnitBytes"_hs, makeBytesInput, expectedBytes)
     ->RangeMultiplier(mult)
     ->Range(min_input, max_input);
+
+#ifdef SPICY_IR_BENCHMARK
+} // namespace spicy_ir
+#endif
 
 BENCHMARK_MAIN();

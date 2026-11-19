@@ -1,0 +1,12 @@
+# @TEST-DOC: An integer constant as a look-ahead token forces whole-compilation fallback.
+
+module Test;
+
+type Item = unit {
+    a: uint8(1);
+};
+
+public type Root = unit {
+    items: Item[];
+    end_: uint8(2);
+};

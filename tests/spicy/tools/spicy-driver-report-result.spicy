@@ -1,0 +1,38 @@
+# @TEST-DOC: Checks that --report-result prints the outcome of each batch flow and of each side of a connection, and needs a batch file. A block flow without data is the one that ends
+# as waiting.
+
+# @TEST-EXEC: spicyc -d -j -o test.hlto %INPUT
+# @TEST-EXEC: spicy-driver --report-result -F test.dat test.hlto >output 2>&1
+# @TEST-EXEC: btest-diff output
+# @TEST-EXEC-FAIL: spicy-driver --report-result test.hlto </dev/null
+
+module Test;
+
+public type X = unit {
+    a: b"AB";
+    b: b"CD";
+};
+
+@TEST-START-FILE test.dat
+!spicy-batch v2
+@begin-flow ok stream Test::X
+@begin-flow waiting block Test::X
+@begin-flow bad stream Test::X
+@begin-flow extra stream Test::X
+@data ok 4
+ABCD
+@data bad 4
+ABXX
+@data extra 6
+ABCDEF
+@end-flow ok
+@end-flow waiting
+@end-flow bad
+@end-flow extra
+@begin-conn c1 stream orig Test::X resp Test::X
+@data orig 4
+ABCD
+@data resp 4
+ABXX
+@end-conn c1
+@TEST-END-FILE

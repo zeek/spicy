@@ -1,0 +1,101 @@
+# @TEST-EXEC: ${SCRIPTS}/ir-execute -u -l -r 'attached IR-produced|falling back|core.switch|core.phi|parser.fail' -f '/^(tlv-|hook-unset)/s/: error .*/: error/' %INPUT
+# @TEST-EXEC: btest-diff route
+# @TEST-EXEC: btest-diff output
+
+# Errors in the TLV and hook cases are compared without their text; the no-default error in full.
+
+# @TEST-DOC: Switches on a tag. Tlv: a tag-length-value switch, the shape of the UnitSwitch benchmark, with cases of one and two values, a field name that two cases share, and a default; the output matches legacy for whole and incremental input, and both fail alike for input that ends or has a gap inside a case. NoDefault: an unmatched value fails with legacy's message and location. Hook: field hooks inside cases run in priority order, and a `%done` hook reads a field that the tag may have skipped.
+
+module Test;
+
+type Entry = unit {
+    tag: uint8;
+    switch ( self.tag ) {
+        1 -> a: uint8;
+        2, 5 -> b: uint16;
+        3 -> c: uint32;
+        4 -> a: uint8;
+        * -> d: uint64;
+    };
+
+    on %done {
+        if ( self.tag == 1 )
+            print "a", self.a;
+        if ( self.tag == 4 )
+            print "a again", self.a;
+        if ( self.tag == 2 )
+            print "b", self.b;
+        if ( self.tag == 5 )
+            print "b again", self.b;
+        if ( self.tag == 3 )
+            print "c", self.c;
+        if ( self.tag == 9 )
+            print "d", self.d;
+    }
+};
+
+public type TlvMessage = unit {
+    length: uint64;
+    entries: Entry[] &size=self.length;
+};
+
+public type NoDefaultMessage = unit {
+    tag: uint8;
+    switch ( self.tag ) {
+        1 -> a: uint8;
+        2 -> b: uint16;
+    };
+
+    on %done {
+        print "done", self.tag;
+    }
+};
+
+public type HookMessage = unit {
+    tag: uint8;
+    switch ( self.tag ) {
+        1 -> a: uint8 {
+            print "a", $$;
+        }
+        * -> b: uint16;
+    };
+
+    on b priority=5 {
+        print "b first", $$;
+    }
+
+    on b priority=-5 {
+        print "b last", self.b;
+    }
+
+    on %done {
+        print "reading a";
+        print self.a;
+    }
+};
+
+@TEST-START-FILE inputs.py
+def be64(n):
+    return n.to_bytes(8, "big")
+
+
+entries = (
+    b"\x01\x11"
+    b"\x02\x01\x02"
+    b"\x03\x00\x00\x01\x00"
+    b"\x04\x44"
+    b"\x05\x00\x05"
+    b"\x09\x00\x00\x00\x00\x00\x00\x00\x09"
+)
+data = be64(len(entries)) + entries
+cases = [("Test::TlvMessage", "tlv-whole", data, 0)]
+cases += [("Test::TlvMessage", f"tlv-chunk-{c}", data, c) for c in (1, 2, 7)]
+cases += [
+    ("Test::TlvMessage", "tlv-eod-in-case", data[:13], 0),
+    ("Test::TlvMessage", "tlv-gap-in-case", [data[:13], 2, data[15:]], 0),
+    ("Test::NoDefaultMessage", "nodefault-matched", b"\x01\x07", 0),
+    ("Test::NoDefaultMessage", "nodefault-unmatched", b"\x07\x07", 0),
+    ("Test::HookMessage", "hook-set", b"\x01\x07", 0),
+    ("Test::HookMessage", "hook-unset", b"\x02\x00\x08", 0),
+]
+@TEST-END-FILE

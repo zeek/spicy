@@ -13,7 +13,7 @@ using namespace spicy;
 
 namespace {
 // Values for our long-only command-line options.
-constexpr int OptExperimentalPIR = hilti::driver::LongOptionValueBase;
+constexpr int OptExperimentalIR = hilti::driver::LongOptionValueBase;
 } // namespace
 
 spicy::Options Driver::spicyCompilerOptions() const {
@@ -21,7 +21,7 @@ spicy::Options Driver::spicyCompilerOptions() const {
 
     const auto& hilti_options = hiltiOptions();
     options.track_offsets = hilti_options.getAuxOption<bool>("spicy.track_offsets", false);
-    options.experimental_pir = hilti_options.getAuxOption<bool>("spicy.experimental_pir", false);
+    options.experimental_ir = hilti_options.getAuxOption<bool>("spicy.experimental_ir", false);
     options.suppressed_warnings = hilti_options.getAuxOption<std::vector<std::string>>("spicy.suppressed_warnings", {});
     return options;
 }
@@ -29,7 +29,7 @@ spicy::Options Driver::spicyCompilerOptions() const {
 void Driver::setSpicyCompilerOptions(const spicy::Options& options) {
     auto hilti_options = hiltiOptions();
     hilti_options.setAuxOption("spicy.track_offsets", options.track_offsets);
-    hilti_options.setAuxOption("spicy.experimental_pir", options.experimental_pir);
+    hilti_options.setAuxOption("spicy.experimental_ir", options.experimental_ir);
     hilti_options.setAuxOption("spicy.suppressed_warnings", options.suppressed_warnings);
     setCompilerOptions(std::move(hilti_options));
 }
@@ -42,7 +42,7 @@ std::string Driver::hookAddCommandLineOptions() { return "QW:"; }
 
 std::vector<hilti::driver::LongOption> Driver::hookAddCommandLineLongOptions() {
     return {{.name = "include-offsets", .has_argument = false, .val = 'Q'},
-            {.name = "experimental-pir", .has_argument = false, .val = OptExperimentalPIR}};
+            {.name = "experimental-ir", .has_argument = false, .val = OptExperimentalIR}};
 }
 
 bool Driver::hookProcessCommandLineOption(int opt, const char* optarg) {
@@ -61,7 +61,7 @@ bool Driver::hookProcessCommandLineOption(int opt, const char* optarg) {
             hilti_options.setAuxOption("spicy.suppressed_warnings", std::move(suppressed));
             break;
         }
-        case OptExperimentalPIR: hilti_options.setAuxOption("spicy.experimental_pir", true); break;
+        case OptExperimentalIR: hilti_options.setAuxOption("spicy.experimental_ir", true); break;
         default: return false;
     }
 
@@ -71,7 +71,7 @@ bool Driver::hookProcessCommandLineOption(int opt, const char* optarg) {
 
 std::string Driver::hookAugmentUsage() {
     return "  -Q | --include-offsets            Include stream offsets of parsed data in output.\n"
-           "       --experimental-pir           Run the experimental Parser IR phase (for development only).\n"
+           "       --experimental-ir           Run the experimental Spicy IR phase (for development only).\n"
            "  -W no-<id>                       Do not report the warning <id> (currently only applies to\n"
-           "                                   --experimental-pir diagnostics). Can be given multiple times.\n";
+           "                                   --experimental-ir diagnostics). Can be given multiple times.\n";
 }

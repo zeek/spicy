@@ -54,12 +54,13 @@ jobs:
           HILTI_OPTIMIZER_ENABLE_CFG: 1
         run: |
           cmake -G Ninja -DCODSPEED_MODE=instrumentation -DCMAKE_BUILD_TYPE=RelWithDebInfo -Bbuild /spicy
-          ninja -C build spicy-rt-parsing-benchmark hilti-rt-benchmark
+          ninja -C build spicy-rt-parsing-benchmark spicy-rt-parsing-ir-benchmark hilti-rt-benchmark
 
       - uses: CodSpeedHQ/action@ca909ca8b60401c041f627a1d9117aa90dce9524
         with:
           run: |
             ./build/bin/hilti-rt-benchmark
             ./build/bin/spicy-rt-parsing-benchmark
+            ./build/bin/spicy-rt-parsing-ir-benchmark
           token: ${{ secrets.CODSPEED_TOKEN }}
           mode: simulation

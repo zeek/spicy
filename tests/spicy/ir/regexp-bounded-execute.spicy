@@ -1,0 +1,47 @@
+# @TEST-EXEC: ${SCRIPTS}/ir-execute -u -l -r 'attached IR-produced|parser.match_regexp' %INPUT
+# @TEST-EXEC: btest-diff route
+# @TEST-EXEC: btest-diff output
+
+# @TEST-DOC: A regular expression inside a byte-bounded vector element sees the bound as the end of input: the match stops there, and a pattern that needs more bytes fails as in legacy, whole and one byte at a time.
+
+module Test;
+
+type Item = unit {
+    tag: /[a-z]+/;
+    value: uint8;
+};
+
+public type Message = unit {
+    length: uint64;
+    items: Item[] &size=self.length;
+    end_: b"END";
+
+    on %done {
+        print "done", self.length, |self.items|;
+    }
+};
+
+public type Greedy = unit {
+    length: uint64;
+    items: Item[] &size=self.length;
+
+    on %done {
+        print "done", self.length, |self.items|;
+    }
+};
+
+@TEST-START-FILE inputs.py
+def be64(n):
+    return n.to_bytes(8, "big")
+
+
+cases = [
+    ("Test::Message", "match", be64(6) + b"ab\x01cd\x02END"),
+    ("Test::Message", "bound-ends-match", be64(3) + b"ab\x01abcEND"),
+    ("Test::Message", "bound-cuts-pattern", be64(2) + b"abcd\x01END"),
+    ("Test::Message", "bound-before-value", be64(2) + b"ab\x01END"),
+    ("Test::Message", "empty-bound", be64(0) + b"END"),
+    ("Test::Message", "no-pattern-start", be64(2) + b"1\x01END"),
+    ("Test::Greedy", "greedy", be64(3) + b"ab\x01xyz"),
+]
+@TEST-END-FILE
