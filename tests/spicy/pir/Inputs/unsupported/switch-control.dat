@@ -1,0 +1,11 @@
+# @TEST-DOC: A switch on a value that is not an integer falls back to the standard code generator.
+
+module Test;
+
+public type Message = unit {
+    tag: bytes &size=1;
+    switch ( self.tag ) {
+        b"a" -> a: uint8;
+        * -> b: uint8;
+    };
+};

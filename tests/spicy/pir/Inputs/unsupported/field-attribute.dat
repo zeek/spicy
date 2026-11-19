@@ -1,0 +1,11 @@
+# @TEST-DOC: Tests that a public one-field unit whose field carries an attribute outside PIR's
+# accepted subset is reported precisely and that compilation still falls back to the standard
+# code generator.
+
+module Test;
+
+import spicy;
+
+public type OneByte = unit {
+    value: uint8 &byte-order=spicy::ByteOrder::Little;
+};
