@@ -1,10 +1,11 @@
-# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -P "" -o Foo.h
-# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -j driver.cc >output
+# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -j -o pir.hlto
+# @TEST-EXEC: spicy-driver -p Test::Driver pir.hlto </dev/null >output
 # @TEST-EXEC: btest-diff output
-# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -g -j driver.cc >unoptimized
+# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -g -j -o pir-g.hlto
+# @TEST-EXEC: spicy-driver -p Test::Driver pir-g.hlto </dev/null >unoptimized
 # @TEST-EXEC: cmp output unoptimized
-# @TEST-EXEC: spicyc %INPUT --strict-public-api -P "" -o Legacy.h
-# @TEST-EXEC: spicyc %INPUT --strict-public-api -j legacy-driver.cc >legacy
+# @TEST-EXEC: spicyc %INPUT -j -o legacy.hlto
+# @TEST-EXEC: spicy-driver -p Test::Driver legacy.hlto </dev/null >legacy
 # @TEST-EXEC: cmp output legacy
 # @TEST-EXEC: spicyc %INPUT --experimental-pir -p -D spicy-pir 2>&1 >/dev/null | rg "attached PIR-produced" >route
 # @TEST-EXEC: btest-diff route
@@ -58,62 +59,20 @@ public function escape(a: int64, c: bool, d: bool): int64 {
     return 1;
 }
 
-@TEST-START-FILE driver.cc
-#include <iostream>
-
-#include <hilti/rt/libhilti.h>
-#include <spicy/rt/libspicy.h>
-
-#include "Foo.h"
-
-using Int = hilti::rt::integer::safe<int64_t>;
-
-extern "C" int HILTI_EXPORT hilti_main() {
-    for ( bool a : {false, true} )
-        for ( bool b : {false, true} )
-            std::cout << "nested " << a << b << " " << hlt::_r__spicy_pir_backend::nested(a, b).get<Int>() << std::endl;
-    for ( int n = 0; n <= 4; ++n )
-        std::cout << "chain " << n << " " << hlt::_r__spicy_pir_backend::chain(n).get<Int>() << std::endl;
-    for ( bool c : {false, true} )
-        for ( bool d : {false, true} )
-            std::cout << "escape " << c << d << " " << hlt::_r__spicy_pir_backend::escape(5, c, d).get<Int>() << std::endl;
-    return 0;
-}
-
-int main() {
-    hilti::rt::init();
-    spicy::rt::init();
-    hilti_main();
-    hilti::rt::done();
-    return 0;
-}
-@TEST-END-FILE
-
-@TEST-START-FILE legacy-driver.cc
-#include <iostream>
-
-#include <hilti/rt/libhilti.h>
-#include <spicy/rt/libspicy.h>
-
-#include "Legacy.h"
-
-extern "C" int HILTI_EXPORT hilti_main() {
-    for ( bool a : {false, true} )
-        for ( bool b : {false, true} )
-            std::cout << "nested " << a << b << " " << hlt_internal::Test::nested(a, b) << std::endl;
-    for ( int n = 0; n <= 4; ++n )
-        std::cout << "chain " << n << " " << hlt_internal::Test::chain(n) << std::endl;
-    for ( bool c : {false, true} )
-        for ( bool d : {false, true} )
-            std::cout << "escape " << c << d << " " << hlt_internal::Test::escape(5, c, d) << std::endl;
-    return 0;
-}
-
-int main() {
-    hilti::rt::init();
-    spicy::rt::init();
-    hilti_main();
-    hilti::rt::done();
-    return 0;
-}
-@TEST-END-FILE
+public type Driver = unit {
+    on %init {
+        print "nested", False, False, nested(False, False);
+        print "nested", False, True, nested(False, True);
+        print "nested", True, False, nested(True, False);
+        print "nested", True, True, nested(True, True);
+        print "chain", 0, chain(0);
+        print "chain", 1, chain(1);
+        print "chain", 2, chain(2);
+        print "chain", 3, chain(3);
+        print "chain", 4, chain(4);
+        print "escape", False, False, escape(5, False, False);
+        print "escape", False, True, escape(5, False, True);
+        print "escape", True, False, escape(5, True, False);
+        print "escape", True, True, escape(5, True, True);
+    }
+};

@@ -1,9 +1,12 @@
-# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -P "" -o Foo.h
-# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -j driver.cc >output
+# @TEST-EXEC: python3 ${SCRIPTS}/pir-batch.py >cases.dat
+# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -j -o pir.hlto
+# @TEST-EXEC: spicy-driver --report-result -F cases.dat pir.hlto >output
 # @TEST-EXEC: btest-diff output
-# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -g -j driver.cc >unoptimized
+# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -g -j -o pir-g.hlto
+# @TEST-EXEC: spicy-driver --report-result -F cases.dat pir-g.hlto >unoptimized
 # @TEST-EXEC: cmp output unoptimized
-# @TEST-EXEC: spicyc %INPUT -j legacy-driver.cc >legacy
+# @TEST-EXEC: spicyc %INPUT -j -o legacy.hlto
+# @TEST-EXEC: spicy-driver --report-result -F cases.dat legacy.hlto >legacy
 # @TEST-EXEC: cmp output legacy
 # @TEST-EXEC: spicyc %INPUT --experimental-pir -p -D spicy-pir 2>&1 >/dev/null | rg "attached PIR-produced" >route
 # @TEST-EXEC: btest-diff route
@@ -37,53 +40,9 @@ on Item::%done { print "item after", self.value; }
 on Message::%done priority=5 { print "describe", describe(self), outer(self); bump(self); bump_through(self); }
 on Message::%done { print "later", self.length, self.tail; }
 
-@TEST-START-FILE driver.cc
-#include <iostream>
-#include <hilti/rt/libhilti.h>
-#include <spicy/rt/libspicy.h>
-
-#include "Foo.h"
-
-extern "C" int HILTI_EXPORT hilti_main() {
-    std::string input(7, '\0');
-    input += '\x10';
-    input += std::string(7, '\0') + '\x01';
-    input += std::string(7, '\0') + '\x02';
-    input += "END";
-    auto stream = hilti::rt::reference::make_value<hilti::rt::Stream>(hilti::rt::Bytes(input));
-    stream->freeze();
-    hlt::_r__spicy_pir_backend::parse_root_0(stream, {});
-    return 0;
-}
-
-int main(int argc, char** argv) {
-    hilti::rt::init();
-    spicy::rt::init();
-    hilti_main();
-    hilti::rt::done();
-    return 0;
-}
-@TEST-END-FILE
-
-@TEST-START-FILE legacy-driver.cc
-#include <iostream>
-#include <hilti/rt/libhilti.h>
-#include <spicy/rt/libspicy.h>
-using namespace hilti::rt::string::literals;
-extern "C" int HILTI_EXPORT hilti_main() {
-    const spicy::rt::Parser* parser = nullptr;
-    for ( const auto* p : spicy::rt::parsers() )
-        if ( p->name == "Test::Message"_hs ) parser = p;
-    if ( ! parser ) return 1;
-    std::string input(7, '\0');
-    input += '\x10';
-    input += std::string(7, '\0') + '\x01';
-    input += std::string(7, '\0') + '\x02';
-    input += "END";
-    auto stream = hilti::rt::reference::make_value<hilti::rt::Stream>(hilti::rt::Bytes(input));
-    stream->freeze();
-    parser->parse1(stream, {}, {});
-    return 0;
-}
-int main() { hilti::rt::init(); spicy::rt::init(); auto result = hilti_main(); hilti::rt::done(); return result; }
+@TEST-START-FILE inputs.py
+z = bytes(7)
+cases = [
+    ("Test::Message", "borrow", z + b"\x10" + z + b"\x01" + z + b"\x02END", 0),
+]
 @TEST-END-FILE

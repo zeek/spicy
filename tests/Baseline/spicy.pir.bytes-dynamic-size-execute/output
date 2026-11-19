@@ -3,23 +3,23 @@ entry, 3, abc
 entry, 0, 
 entry, 2, xy
 tail, ZZ
-whole ok offset=20
+whole: ok offset=20
 entry, 3, abc
 entry, 0, 
 entry, 2, xy
 tail, ZZ
-chunk-1 ok offset=20
+chunk-1: ok offset=20
 entry, 3, abc
 entry, 0, 
 entry, 2, xy
 tail, ZZ
-chunk-2 ok offset=20
+chunk-2: ok offset=20
 entry, 3, abc
 entry, 0, 
 entry, 2, xy
 tail, ZZ
-chunk-7 ok offset=20
-eod-in-payload error
-gap-in-payload error
-crossing-bound error
-crossing-bound-chunked error
+chunk-7: ok offset=20
+eod-in-payload: error spicy::rt::ParseError: expected 3 bytes (1 available) (<...>/bytes-dynamic-size-execute.spicy:27:5-27:34)
+gap-in-payload: error hilti::rt::MissingData: data is missing (<...>/bytes-dynamic-size-execute.spicy:27:5-27:34)
+crossing-bound: error spicy::rt::ParseError: expected 5 bytes (3 available) (<...>/bytes-dynamic-size-execute.spicy:27:5-27:34)
+crossing-bound-chunked: error spicy::rt::ParseError: expected 5 bytes (3 available) (<...>/bytes-dynamic-size-execute.spicy:27:5-27:34)

@@ -9,7 +9,7 @@
 # @TEST-EXEC: spicyc %INPUT --experimental-pir -p -D spicy-pir 2>&1 >/dev/null | rg -c "parser.release_input" >releases
 # @TEST-EXEC: btest-diff releases
 
-# @TEST-DOC: Parses a message with a byte-bounded vector that is fed in chunks, and reads the stream's retained input after every delivery. The beginning of the retained input advances while parsing, so the stream does not hold the whole connection, and it ends at the consumed position. Values extracted earlier (the header bytes and the length) are still correct at the end, and a gap inside the vector still reports the legacy gap. The output must match the legacy build, optimized and not.
+# @TEST-DOC: Feeds messages in chunks, down to one byte at a time, and reads the stream's retained input after every delivery. This is the one test that drives the runtime from C++, since spicy-driver does not expose retained input. It covers a byte-bounded vector, a regular expression field and a look-ahead vector. The beginning of the retained input advances while parsing, so the stream does not hold the whole connection, and it ends at the consumed position. A match is not released while it is matching, so its value is intact. Values extracted earlier (the header bytes and the length) are still correct at the end. The output must match the legacy build, optimized and not.
 
 module Test;
 
@@ -18,14 +18,36 @@ type Item = unit {
     second: uint8;
 };
 
-public type Frame = unit {
+public type SizedFrame = unit {
     head: bytes &size=4;
     count: uint64;
     items: Item[] &size=self.count;
     tail: bytes &size=3;
 };
 
-on Frame::%done { print "done", self.head, self.count, self.tail; }
+on SizedFrame::%done { print "done", self.head, self.count, self.tail; }
+
+public type RegexpFrame = unit {
+    head: bytes &size=4;
+    data: /[a-z]*/;
+    tail: b"END";
+};
+
+on RegexpFrame::%done { print "done", self.head, self.data, self.tail; }
+
+type LookaheadItem = unit {
+    first: b"A";
+    second: uint8;
+};
+
+public type LookaheadFrame = unit {
+    head: bytes &size=4;
+    count: uint64;
+    items: LookaheadItem[];
+    tail: b"END";
+};
+
+on LookaheadFrame::%done { print "done", self.head, self.count, self.tail; }
 
 @TEST-START-FILE driver.cc
 
@@ -83,29 +105,46 @@ static void run(const spicy::rt::Parser* parser, const std::string& name, const 
               << " advanced=" << (moves > 0 ? "yes" : "no") << std::endl;
 }
 
-extern "C" int HILTI_EXPORT hilti_main() {
-    const spicy::rt::Parser* parser = nullptr;
+static const spicy::rt::Parser* lookup(const char* name) {
     for ( const auto* p : spicy::rt::parsers() )
-        if ( p->name == "Test::Frame"_hs )
-            parser = p;
-    if ( ! parser )
-        return 1;
+        if ( p->name == hilti::rt::String(name) )
+            return p;
+    return nullptr;
+}
 
-    // A short message, traced after every byte.
-    run(parser, "short", "HEAD" + be(4) + "abcd" + "END", 1, true);
+// Runs the short message traced per byte, then the long one in several chunk sizes and whole.
+static void runAll(const spicy::rt::Parser* parser, const std::string& prefix, const std::string& shortMessage,
+                   const std::string& message) {
+    run(parser, prefix + "short", shortMessage, 1, true);
+    run(parser, prefix + "chunk-1", message, 1, false);
+    run(parser, prefix + "chunk-7", message, 7, false);
+    run(parser, prefix + "chunk-64", message, 64, false);
+    run(parser, prefix + "whole", message, message.size(), false);
+}
+
+extern "C" int HILTI_EXPORT hilti_main() {
+    auto sized = lookup("Test::SizedFrame");
+    auto regexp = lookup("Test::RegexpFrame");
+    auto lookahead = lookup("Test::LookaheadFrame");
+    if ( ! sized || ! regexp || ! lookahead )
+        return 1;
 
     // Many items fed in small chunks: the retained input stays small while the connection grows.
     std::string items;
     for ( int i = 0; i < 300; ++i )
         items += std::string{static_cast<char>('a' + i % 26), static_cast<char>('A' + i % 26)};
+    runAll(sized, "sized-", "HEAD" + be(4) + "abcd" + "END", "HEAD" + be(items.size()) + items + "END");
 
-    auto message = "HEAD" + be(items.size()) + items + "END";
-    run(parser, "chunk-1", message, 1, false);
-    run(parser, "chunk-7", message, 7, false);
-    run(parser, "chunk-64", message, 64, false);
+    // The match spans many chunks, and the input stays retained until it is complete.
+    std::string letters;
+    for ( int i = 0; i < 300; ++i )
+        letters += static_cast<char>('a' + i % 26);
+    runAll(regexp, "regexp-", "HEAD" "abcd" "END", "HEAD" + letters + "END");
 
-    // The whole message in one piece is trimmed as it is parsed.
-    run(parser, "whole", message, message.size(), false);
+    std::string pairs;
+    for ( int i = 0; i < 300; ++i )
+        pairs += std::string{'A', static_cast<char>('a' + i % 26)};
+    runAll(lookahead, "lookahead-", "HEAD" + be(2) + "AaAb" + "END", "HEAD" + be(300) + pairs + "END");
     return 0;
 }
 

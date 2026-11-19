@@ -12,7 +12,7 @@ leaf, 3, 4
 inner done
 n, 5
 done, 12
-whole ok offset=26
+whole: ok offset=26
 leaf, 1, 2
 leaf, 3, 4
 inner done
@@ -26,7 +26,7 @@ leaf, 3, 4
 inner done
 n, 5
 done, 12
-chunk-1 ok offset=26
+chunk-1: ok offset=26
 leaf, 1, 2
 leaf, 3, 4
 inner done
@@ -40,10 +40,10 @@ leaf, 3, 4
 inner done
 n, 5
 done, 12
-chunk-5 ok offset=26
+chunk-5: ok offset=26
 leaf, 1, 2
 leaf, 3, 4
 inner done
 n, 5
 leaf, 17, 18
-eod-in-child error
+eod-in-child: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/subunit-field-execute.spicy:23:8-23:12)

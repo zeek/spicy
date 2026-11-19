@@ -1,12 +1,15 @@
-# @TEST-EXEC: cp ${SCRIPTS}/pir-parse.h parse.h
 # @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -p -D spicy-pir >/dev/null 2>pir.log
 # @TEST-EXEC: rg "attached PIR-produced" pir.log >route
 # @TEST-EXEC: btest-diff route
-# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -j driver.cc >output
+# @TEST-EXEC: python3 ${SCRIPTS}/pir-batch.py >cases.dat
+# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -j -o pir.hlto
+# @TEST-EXEC: spicy-driver --report-result -F cases.dat pir.hlto >output
 # @TEST-EXEC: btest-diff output
-# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -g -j driver.cc >unoptimized
+# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -g -j -o pir-g.hlto
+# @TEST-EXEC: spicy-driver --report-result -F cases.dat pir-g.hlto >unoptimized
 # @TEST-EXEC: cmp output unoptimized
-# @TEST-EXEC: spicyc %INPUT -j driver.cc >legacy
+# @TEST-EXEC: spicyc %INPUT -j -o legacy.hlto
+# @TEST-EXEC: spicy-driver --report-result -F cases.dat legacy.hlto >legacy
 # @TEST-EXEC: cmp output legacy
 
 # @TEST-DOC: Runtime error locations survive child completion hooks, vector backedges, switch arms, and
@@ -31,24 +34,14 @@ public type Message = unit {
     tail: uint16;
 };
 
-@TEST-START-FILE driver.cc
-static constexpr unsigned error_style = 2;
-#include "parse.h"
-
-extern "C" int HILTI_EXPORT hilti_main() {
-    for ( auto input : {std::string("\x02\x04\x05\x01\x01\x02\x03\x04", 8),
-                       std::string("\x02\x04\x05\x02\x01\x02\x03\x04\x05\x06", 10)} ) {
-        run("Test::Message", "whole", {{input}});
-        run("Test::Message", "bytewise", {{input}}, 1);
-        for ( size_t offset = 0; offset < input.size(); ++offset ) {
-            const auto label = std::to_string(input.size()) + "-" + std::to_string(offset);
-            if ( offset == 0 || offset >= 3 )
-                run("Test::Message", ("eod-" + label).c_str(), {{input.substr(0, offset)}});
-            run("Test::Message", ("gap-" + label).c_str(),
-                {{input.substr(0, offset)}, {"", 1}, {input.substr(offset + 1)}}, 1);
-        }
-    }
-    return 0;
-}
-
+@TEST-START-FILE inputs.py
+cases = []
+for input in (b"\x02\x04\x05\x01\x01\x02\x03\x04", b"\x02\x04\x05\x02\x01\x02\x03\x04\x05\x06"):
+    cases.append(("Test::Message", "whole", input, 0))
+    cases.append(("Test::Message", "bytewise", input, 1))
+    for offset in range(len(input)):
+        label = f"{len(input)}-{offset}"
+        if offset == 0 or offset >= 3:
+            cases.append(("Test::Message", f"eod-{label}", input[:offset], 0))
+        cases.append(("Test::Message", f"gap-{label}", [input[:offset], 1, input[offset + 1 :]], 1))
 @TEST-END-FILE

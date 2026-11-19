@@ -1,6 +1,11 @@
-# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -P "" -o Foo.h
-# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -j driver.cc >output
+# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -j -o pir.hlto
+# @TEST-EXEC: spicy-driver -p Test::Driver pir.hlto </dev/null >output
 # @TEST-EXEC: btest-diff output
+# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -g -j -o pir-g.hlto
+# @TEST-EXEC: spicy-driver -p Test::Driver pir-g.hlto </dev/null >unoptimized
+# @TEST-EXEC: cmp output unoptimized
+# @TEST-EXEC: spicyc %INPUT --experimental-pir -p -D spicy-pir 2>&1 >/dev/null | rg "attached PIR-produced" >route
+# @TEST-EXEC: btest-diff route
 
 # @TEST-DOC: Compiles public functions whose names match the names the backend gives its module-level variables.
 # The public functions keep distinct names, so the module declares each one once and both run.
@@ -17,29 +22,9 @@ public function g_0_1(): int64 {
     return x + 2;
 }
 
-@TEST-START-FILE driver.cc
-
-#include <iostream>
-
-#include <hilti/rt/libhilti.h>
-#include <spicy/rt/libspicy.h>
-
-#include "Foo.h"
-
-extern "C" int HILTI_EXPORT hilti_main() {
-    auto a = hlt::_r__spicy_pir_backend::g_0();
-    auto b = hlt::_r__spicy_pir_backend::g_0_1();
-    std::cout << "g_0: " << a.get<hilti::rt::integer::safe<int64_t>>() << std::endl;
-    std::cout << "g_0_1: " << b.get<hilti::rt::integer::safe<int64_t>>() << std::endl;
-    return 0;
-}
-
-int main(int argc, char** argv) {
-    hilti::rt::init();
-    spicy::rt::init();
-    hilti_main();
-    hilti::rt::done();
-    return 0;
-}
-
-@TEST-END-FILE
+public type Driver = unit {
+    on %init {
+        print "g_0:", g_0();
+        print "g_0_1:", g_0_1();
+    }
+};

@@ -2,8 +2,8 @@
 a, 7
 reading a
 7
-set ok offset=2
+set: ok offset=2
 b first, 8
 b last, 8
 reading a
-unset error
+unset: error hilti::rt::UnsetOptional: unset optional value (<...>/switch-hook-execute.spicy:40:14-43:5)

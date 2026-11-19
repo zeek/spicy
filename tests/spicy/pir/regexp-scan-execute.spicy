@@ -1,14 +1,17 @@
-# @TEST-EXEC: cp ${SCRIPTS}/pir-parse.h parse.h
 # @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -p -D spicy-pir >/dev/null 2>pir.log
 # @TEST-EXEC: rg "attached PIR-produced|parser.scan_bytes" pir.log | sort -u >route
 # @TEST-EXEC: btest-diff route
-# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -j driver.cc >output
+# @TEST-EXEC: python3 ${SCRIPTS}/pir-batch.py >cases.dat
+# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -j -o pir.hlto
+# @TEST-EXEC: spicy-driver --report-result -F cases.dat pir.hlto >output
 # @TEST-EXEC: btest-diff output
-# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -g -j driver.cc >unoptimized
+# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -g -j -o pir-g.hlto
+# @TEST-EXEC: spicy-driver --report-result -F cases.dat pir-g.hlto >unoptimized
 # @TEST-EXEC: cmp output unoptimized
 # @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -g -p -D spicy-pir 2>&1 >/dev/null | rg -c "parser.scan_bytes" >unoptimized-scans || echo 0 >unoptimized-scans
 # @TEST-EXEC: btest-diff unoptimized-scans
-# @TEST-EXEC: spicyc %INPUT -j driver.cc >legacy
+# @TEST-EXEC: spicyc %INPUT -j -o legacy.hlto
+# @TEST-EXEC: spicy-driver --report-result -F cases.dat legacy.hlto >legacy
 # @TEST-EXEC: cmp output legacy
 
 # @TEST-DOC: A pattern of one byte class repeated runs as a byte scan, and the scan and the matcher parse every input the same way, as legacy does: whole and in small chunks, with runs that stop at another byte, at the end of input or at a bound, with the empty run that `*` accepts and `+` rejects, with bytes above 0x7f, and with a gap. Shapes that are not one byte class repeated keep the matcher. The same program with `-g` has no scans.
@@ -142,66 +145,73 @@ public type Several = unit {
     on %done { print "done", self.x; }
 };
 
-@TEST-START-FILE driver.cc
-static constexpr unsigned error_style = 2;
-#include "parse.h"
+@TEST-START-FILE inputs.py
+def chunks(parser, label, data):
+    return [(parser, label, data, 0)] + [(parser, f"{label}-chunk{c}", data, c) for c in (1, 2, 7)]
 
-extern "C" int HILTI_EXPORT hilti_main() {
-    auto both = [](const char* unit, const char* label, const std::string& input) {
-        run(unit, label, {{input}});
-        for ( size_t chunk : {1, 2, 7} )
-            run(unit, (std::string(label) + "-chunk" + std::to_string(chunk)).c_str(), {{input}}, chunk);
-    };
 
-    both("Test::Star", "star", "AAAA!");
-    both("Test::Star", "star-empty", "!");
-    both("Test::Star", "star-other", "AABA!");
-    both("Test::Star", "star-eod", "AAA");
-    both("Test::Plus", "plus", "2024!");
-    both("Test::Plus", "plus-empty", "!");
-    both("Test::Plus", "plus-eod-empty", "");
-    both("Test::Plus", "plus-eod", "123");
-    both("Test::Line", "line", "GET / HTTP/1.1\r\n");
-    both("Test::Line", "line-empty", "\r\n");
-    both("Test::Line", "line-bare-cr", "a\rb\r\n");
-    both("Test::Line", "line-high-bytes", "\xc3\xa9\xff\r\n");
-    both("Test::Negated", "negated", "xyz\x80\xff" "a");
-    both("Test::Negated", "negated-first", "a");
-    both("Test::Hex", "hex", "09afAF!");
-    both("Test::Hex", "hex-other", "09g!");
-    both("Test::Escaped", "escaped", "\x80\xff.-\x90!");
-    both("Test::Escaped", "escaped-other", "\x80x!");
-    both("Test::Dot", "dot", "...!");
-    both("Test::Dot", "dot-any", "..x!");
-    both("Test::Open", "open", "abc");
-    both("Test::Open", "open-empty", "");
+def be64(n):
+    return n.to_bytes(8, "big")
 
-    const std::string items = std::string("ab\x01") + "cd\x02";
-    both("Test::Bounded", "bounded", be64(6) + items + "END");
-    both("Test::Bounded", "bounded-cut", be64(2) + items + "END");
-    both("Test::Bounded", "bounded-empty", be64(0) + "END");
 
-    run("Test::Gap", "gap-in-run", {{std::string("\x01" "abc", 4)}, {"", 2}, {"de!"}});
-    run("Test::Gap", "gap-at-start", {{std::string("\x01", 1)}, {"", 2}, {"de!"}});
-    run("Test::Gap", "gap-after-run", {{std::string("\x01" "abc!", 5)}, {"", 2}});
-    run("Test::Gap", "gap-in-run-chunk1", {{std::string("\x01" "abc", 4)}, {"", 2}, {"de!"}}, 1);
+cases = []
+for parser, label, data in [
+    ("Test::Star", "star", b'AAAA!'),
+    ("Test::Star", "star-empty", b'!'),
+    ("Test::Star", "star-other", b'AABA!'),
+    ("Test::Star", "star-eod", b'AAA'),
+    ("Test::Plus", "plus", b'2024!'),
+    ("Test::Plus", "plus-empty", b'!'),
+    ("Test::Plus", "plus-eod-empty", b''),
+    ("Test::Plus", "plus-eod", b'123'),
+    ("Test::Line", "line", b'GET / HTTP/1.1\r\n'),
+    ("Test::Line", "line-empty", b'\r\n'),
+    ("Test::Line", "line-bare-cr", b'a\rb\r\n'),
+    ("Test::Line", "line-high-bytes", b'\xc3\xa9\xff\r\n'),
+    ("Test::Negated", "negated", b'xyz\x80\xffa'),
+    ("Test::Negated", "negated-first", b'a'),
+    ("Test::Hex", "hex", b'09afAF!'),
+    ("Test::Hex", "hex-other", b'09g!'),
+    ("Test::Escaped", "escaped", b'\x80\xff.-\x90!'),
+    ("Test::Escaped", "escaped-other", b'\x80x!'),
+    ("Test::Dot", "dot", b'...!'),
+    ("Test::Dot", "dot-any", b'..x!'),
+    ("Test::Open", "open", b'abc'),
+    ("Test::Open", "open-empty", b''),
+]:
+    cases += chunks(parser, label, data)
 
-    both("Test::Alternatives", "alternatives", "abc!");
-    both("Test::Alternatives", "alternatives-digits", "123!");
-    both("Test::Optional", "optional", "a!");
-    both("Test::Optional", "optional-empty", "!");
-    both("Test::Sequence", "sequence", "abbb!");
-    both("Test::Sequence", "sequence-a", "a!");
-    both("Test::Group", "group", "ababab!");
-    both("Test::AnyByte", "any-byte", "xyz!");
-    both("Test::Folded", "folded", "aBcD!");
-    both("Test::Posix", "posix", "123!");
-    both("Test::Shorthand", "shorthand", "123!");
-    both("Test::Counted", "counted", "aaa!");
-    both("Test::Counted", "counted-short", "a!");
-    both("Test::Several", "several", "AAA!");
-    both("Test::Several", "several-second", "BBB!");
-    return 0;
-}
+items = b"ab\x01cd\x02"
+for parser, label, data in [
+    ("Test::Bounded", "bounded", be64(6) + items + b"END"),
+    ("Test::Bounded", "bounded-cut", be64(2) + items + b"END"),
+    ("Test::Bounded", "bounded-empty", be64(0) + b"END"),
+]:
+    cases += chunks(parser, label, data)
 
+cases += [
+    ("Test::Gap", "gap-in-run", [b"\x01abc", 2, b"de!"], 0),
+    ("Test::Gap", "gap-at-start", [b"\x01", 2, b"de!"], 0),
+    ("Test::Gap", "gap-after-run", [b"\x01abc!", 2], 0),
+    ("Test::Gap", "gap-in-run-chunk1", [b"\x01abc", 2, b"de!"], 1),
+]
+
+for parser, label, data in [
+    ("Test::Alternatives", "alternatives", b'abc!'),
+    ("Test::Alternatives", "alternatives-digits", b'123!'),
+    ("Test::Optional", "optional", b'a!'),
+    ("Test::Optional", "optional-empty", b'!'),
+    ("Test::Sequence", "sequence", b'abbb!'),
+    ("Test::Sequence", "sequence-a", b'a!'),
+    ("Test::Group", "group", b'ababab!'),
+    ("Test::AnyByte", "any-byte", b'xyz!'),
+    ("Test::Folded", "folded", b'aBcD!'),
+    ("Test::Posix", "posix", b'123!'),
+    ("Test::Shorthand", "shorthand", b'123!'),
+    ("Test::Counted", "counted", b'aaa!'),
+    ("Test::Counted", "counted-short", b'a!'),
+    ("Test::Several", "several", b'AAA!'),
+    ("Test::Several", "several-second", b'BBB!'),
+]:
+    cases += chunks(parser, label, data)
 @TEST-END-FILE

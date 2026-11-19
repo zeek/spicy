@@ -1,12 +1,15 @@
-# @TEST-EXEC: cp ${SCRIPTS}/pir-parse.h parse.h
 # @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -p -D spicy-pir >/dev/null 2>pir.log
 # @TEST-EXEC: rg "attached PIR-produced|falling back" pir.log | sort -u >route
 # @TEST-EXEC: btest-diff route
-# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -j driver.cc >output
+# @TEST-EXEC: python3 ${SCRIPTS}/pir-batch.py >cases.dat
+# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -j -o pir.hlto
+# @TEST-EXEC: spicy-driver --report-result -F cases.dat pir.hlto >output
 # @TEST-EXEC: btest-diff output
-# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -g -j driver.cc >unoptimized
+# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -g -j -o pir-g.hlto
+# @TEST-EXEC: spicy-driver --report-result -F cases.dat pir-g.hlto >unoptimized
 # @TEST-EXEC: cmp output unoptimized
-# @TEST-EXEC: spicyc %INPUT -j driver.cc >legacy
+# @TEST-EXEC: spicyc %INPUT -j -o legacy.hlto
+# @TEST-EXEC: spicy-driver --report-result -F cases.dat legacy.hlto >legacy
 # @TEST-EXEC: cmp output legacy
 
 # @TEST-DOC: Two nested look-ahead vectors, as in the regression test of #1844, with bytes literals as their tokens.
@@ -28,20 +31,15 @@ public type X = unit {
     x: b"x";
 };
 
-@TEST-START-FILE driver.cc
-static constexpr unsigned error_style = 2;
-#include "parse.h"
-
-extern "C" int HILTI_EXPORT hilti_main() {
-    for ( size_t chunk : {0, 1, 2} ) {
-        auto label = [&](const char* name) { return std::string(name) + "-" + std::to_string(chunk); };
-        run("Test::X", label("regression").c_str(), {{"yz1z2z3yyz1x"}}, chunk);
-        run("Test::X", label("only-x").c_str(), {{"x"}}, chunk);
-        run("Test::X", label("empty-inner").c_str(), {{"yyyx"}}, chunk);
-        run("Test::X", label("eod").c_str(), {{"yz1"}}, chunk);
-        run("Test::X", label("wrong-byte").c_str(), {{"yz1q"}}, chunk);
-    }
-    return 0;
-}
-
+@TEST-START-FILE inputs.py
+cases = []
+for chunk in (0, 1, 2):
+    for label, data in [
+        ("regression", b"yz1z2z3yyz1x"),
+        ("only-x", b"x"),
+        ("empty-inner", b"yyyx"),
+        ("eod", b"yz1"),
+        ("wrong-byte", b"yz1q"),
+    ]:
+        cases.append(("Test::X", f"{label}-{chunk}", data, chunk))
 @TEST-END-FILE

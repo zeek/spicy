@@ -2,9 +2,9 @@
 1, 258, 16909060, 72623859790382856
 -1, -2, -2147483648, -9223372036854775807
 True, False, True, True, True
-whole ok offset=30
+whole: ok offset=30
 1, 258, 16909060, 72623859790382856
 -1, -2, -2147483648, -9223372036854775807
 True, False, True, True, True
-bytewise ok offset=30
-eod error
+bytewise: ok offset=30
+eod: error spicy::rt::ParseError: expecting 4 bytes for unpacking value (2 bytes available) (<...>/integer-widths-execute.spicy:27:10-27:14)
