@@ -1,0 +1,102 @@
+# @TEST-EXEC: python3 ${SCRIPTS}/pir-batch.py >cases.dat
+# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -p -D spicy-pir >/dev/null 2>pir.log
+# @TEST-EXEC: rg "attached PIR-produced" pir.log >route
+# @TEST-EXEC: btest-diff route
+# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -j -o pir.hlto
+# @TEST-EXEC: spicy-driver --report-result -F cases.dat pir.hlto >output
+# @TEST-EXEC: btest-diff output
+# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -g -j -o unoptimized.hlto
+# @TEST-EXEC: spicy-driver --report-result -F cases.dat unoptimized.hlto >unoptimized
+# @TEST-EXEC: cmp output unoptimized
+# @TEST-EXEC: spicyc %INPUT -j -o legacy.hlto
+# @TEST-EXEC: spicy-driver --report-result -F cases.dat legacy.hlto >legacy
+# @TEST-EXEC: sed '/^gap-in-bytes:/s/ \(.*\)$//' output >output.cmp
+# @TEST-EXEC: sed '/^gap-in-bytes:/s/ \(.*\)$//' legacy >legacy.cmp
+# @TEST-EXEC: cmp output.cmp legacy.cmp
+
+# @TEST-DOC: Each parser fails one way, and PIR reports the failure as legacy does: an integer or bytes read that hits the
+# end of input or crosses its vector's `&size` bound, a vector element that consumes nothing, and a failure three
+# sub-units deep, which reports the innermost operation's description and location. Gaps inside an integer, a bytes
+# field, and a sub-unit fail with the exception type, text, and location of legacy. For a gap in bytes, legacy reports
+# the location of the field's type, but of the whole field when the input ends early, and PIR reports the field's for
+# both; that location is not compared. Cases run on whole input and one byte at a time, except gaps.
+
+module Test;
+
+public type IntegerEod = unit {
+    a: uint32;
+};
+
+public type BytesEod = unit {
+    len: uint8;
+    payload: bytes &size=self.len;
+};
+
+type IntegerElement = unit {
+    a: uint32;
+};
+
+public type IntegerBound = unit {
+    length: uint64;
+    items: IntegerElement[] &size=self.length;
+};
+
+type BytesElement = unit {
+    payload: bytes &size=3;
+};
+
+public type BytesBound = unit {
+    length: uint64;
+    items: BytesElement[] &size=self.length;
+};
+
+type Empty = unit {};
+
+public type NoProgress = unit {
+    length: uint64;
+    items: Empty[] &size=self.length;
+};
+
+type Leaf = unit {
+    a: uint8;
+    b: uint32;
+};
+
+type Inner = unit {
+    leaf: Leaf;
+};
+
+type Middle = unit {
+    inner: Inner;
+};
+
+public type Outer = unit {
+    middle: Middle;
+};
+
+type Child = unit {
+    a: uint16;
+};
+
+public type Message = unit {
+    i: uint32;
+    b: bytes &size=4;
+    c: Child;
+};
+
+@TEST-START-FILE inputs.py
+import struct
+
+cases = [
+    ("Test::IntegerEod", "integer-eod", b"\x01\x02"),
+    ("Test::IntegerEod", "integer-empty", b""),
+    ("Test::BytesEod", "bytes-eod", b"\x05ab"),
+    ("Test::IntegerBound", "integer-bound", struct.pack(">Q", 6) + bytes(range(1, 9))),
+    ("Test::BytesBound", "bytes-bound", struct.pack(">Q", 5) + b"abcdefgh"),
+    ("Test::NoProgress", "no-progress", struct.pack(">Q", 2) + b"xy"),
+    ("Test::Outer", "deep", b"\x01\x02\x03"),
+    ("Test::Message", "gap-in-integer", [b"\x01\x02", 1, b"\x04abcd\x00\x01"], 0),
+    ("Test::Message", "gap-in-bytes", [b"\x01\x02\x03\x04ab", 1, b"d\x00\x01"], 0),
+    ("Test::Message", "gap-in-child", [b"\x01\x02\x03\x04abcd\x00", 1], 0),
+]
+@TEST-END-FILE

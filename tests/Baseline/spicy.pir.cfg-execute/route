@@ -14,6 +14,42 @@
       %51: core.branch %50, then %16, else %17 : void
       %58: core.jump %18 : void
       %59: core.jump %18 : void
+      %65: core.branch %61, then %20, else %21 : void
+      %66: core.branch %62, then %22, else %23 : void
+      %72: core.branch %62, then %25, else %26 : void
+      %71: core.jump %24 : void
+      %78: core.jump %28 : void
+      %77: core.jump %27 : void
+      %79: core.jump %28 : void
+      %90 = core.equal %86, %89 : bool
+      %91: core.branch %90, then %30, else %31 : void
+      %94: core.jump %32 : void
+      %95: core.jump %32 : void
+      %97 = core.equal %86, %96 : bool
+      %98: core.branch %97, then %33, else %34 : void
+      %101: core.jump %35 : void
+      %102: core.jump %35 : void
+      %104 = core.equal %86, %103 : bool
+      %105: core.branch %104, then %36, else %37 : void
+      %108: core.jump %38 : void
+      %117: core.branch %113, then %40, else %41 : void
+      %121: core.branch %114, then %42, else %43 : void
+      %127: core.jump %45 : void
+      %124: core.jump %44 : void
+      %132: core.branch %130, then %47, else %48 : void
+      %133: core.branch %131, then %49, else %50 : void
+      %138: core.jump %52 : void
+      %136: core.jump %51 : void
+      %137: core.jump %52 : void
+      %144: core.branch %141, then %54, else %55 : void
+      %145: core.branch %142, then %56, else %57 : void
+      %153: core.branch %143, then %62, else %63 : void
+      %148: core.jump %58 : void
+      %149: core.branch %143, then %59, else %60 : void
+      %152: core.jump %61 : void
+      %157: core.jump %65 : void
+      %156: core.jump %64 : void
+      %158: core.jump %65 : void
       %12 = core.equal %10, %11 : bool
       %13: core.branch %12, then %2, else %3 : void
       %19: core.jump %4 : void
@@ -29,3 +65,40 @@
       %51: core.branch %50, then %16, else %17 : void
       %58: core.jump %18 : void
       %59: core.jump %18 : void
+      %65: core.branch %61, then %20, else %21 : void
+      %66: core.branch %62, then %22, else %23 : void
+      %72: core.branch %62, then %25, else %26 : void
+      %71: core.jump %24 : void
+      %78: core.jump %28 : void
+      %77: core.jump %27 : void
+      %79: core.jump %28 : void
+      %90 = core.equal %86, %89 : bool
+      %91: core.branch %90, then %30, else %31 : void
+      %94: core.jump %32 : void
+      %95: core.jump %32 : void
+      %97 = core.equal %86, %96 : bool
+      %98: core.branch %97, then %33, else %34 : void
+      %101: core.jump %35 : void
+      %102: core.jump %35 : void
+      %104 = core.equal %86, %103 : bool
+      %105: core.branch %104, then %36, else %37 : void
+      %108: core.jump %38 : void
+      %117: core.branch %113, then %40, else %41 : void
+      %121: core.branch %114, then %42, else %43 : void
+      %127: core.jump %45 : void
+      %124: core.jump %44 : void
+      %132: core.branch %130, then %47, else %48 : void
+      %133: core.branch %131, then %49, else %50 : void
+      %138: core.jump %52 : void
+      %136: core.jump %51 : void
+      %137: core.jump %52 : void
+      %144: core.branch %141, then %54, else %55 : void
+      %145: core.branch %142, then %56, else %57 : void
+      %153: core.branch %143, then %62, else %63 : void
+      %148: core.jump %58 : void
+      %149: core.branch %143, then %59, else %60 : void
+      %152: core.jump %61 : void
+      %157: core.jump %65 : void
+      %156: core.jump %64 : void
+      %158: core.jump %65 : void
+[debug/spicy-pir] attached PIR-produced HILTI module

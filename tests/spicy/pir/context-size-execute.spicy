@@ -2,26 +2,61 @@
 # @TEST-EXEC: rg 'attached PIR-produced' pir.log >route
 # @TEST-EXEC: btest-diff route
 # @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -j -o pir.hlto
-# @TEST-EXEC: printf abc | spicy-driver -p Test::Message pir.hlto >output
+# @TEST-EXEC: spicy-driver --report-result -F cases.dat pir.hlto >output
 # @TEST-EXEC: btest-diff output
-# @TEST-EXEC: printf abc | spicy-driver -i 1 -p Test::Message pir.hlto >incremental
-# @TEST-EXEC: cmp output incremental
 # @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -g -j -o unoptimized.hlto
-# @TEST-EXEC: printf abc | spicy-driver -i 1 -p Test::Message unoptimized.hlto >unoptimized
+# @TEST-EXEC: spicy-driver --report-result -F cases.dat unoptimized.hlto >unoptimized
 # @TEST-EXEC: cmp output unoptimized
-# @TEST-EXEC: printf abc | spicy-driver -i 1 -p Test::Message %INPUT >legacy
+# @TEST-EXEC: spicyc %INPUT -j -o legacy.hlto
+# @TEST-EXEC: spicy-driver --report-result -F cases.dat legacy.hlto >legacy
 # @TEST-EXEC: cmp output legacy
 
-# @TEST-DOC: A context tuple projection used as a computed bytes length lowers as an ordinary tuple,
-# including the explicit integer widening. It must execute through PIR without a backend exception.
+# @TEST-DOC: A context tuple projection used as a computed bytes length or as a switch control lowers as an ordinary tuple, including the explicit integer widening and the case branch. It must execute through PIR without a backend exception, whole and one byte at a time, and with a gap.
 
 module Test;
 
 type Context = tuple<n: uint8>;
 
-public type Message = unit {
+public type Size = unit {
     %context = Context;
     on %init { self.context().n = 3; }
     payload: bytes &size=self.context().n;
     on %done { print self.payload; }
 };
+
+public type Switch = unit {
+    %context = Context;
+    on %init { self.context().n = 1; }
+    switch ( self.context().n ) {
+        1 -> value: uint8;
+        * -> other: uint16;
+    };
+    on %done { print self.value; }
+};
+
+@TEST-START-FILE cases.dat
+!spicy-batch v2
+@begin-flow size stream Test::Size
+@data size 3
+abc
+@end-flow size
+@begin-flow size-chunked stream Test::Size
+@data size-chunked 1
+a
+@data size-chunked 1
+b
+@data size-chunked 1
+c
+@end-flow size-chunked
+@begin-flow switch stream Test::Switch
+@data switch 1
+A
+@end-flow switch
+@begin-flow switch-first stream Test::Switch
+@begin-flow switch-second stream Test::Switch
+@data switch-first 1
+A
+@gap switch-second 1
+@end-flow switch-first
+@end-flow switch-second
+@TEST-END-FILE

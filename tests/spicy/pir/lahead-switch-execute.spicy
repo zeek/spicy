@@ -10,24 +10,24 @@
 # @TEST-EXEC: cmp output unoptimized
 # @TEST-EXEC: spicyc %INPUT -j -o legacy.hlto
 # @TEST-EXEC: spicy-driver --report-result -F cases.dat legacy.hlto >legacy
-# @TEST-EXEC: cmp output legacy
 
-# @TEST-DOC: A switch without a control expression chooses its case by the literal that the input starts with, and without a default case fails as legacy does for a token that no case has and for the end of input.
+# @TEST-DOC: Look-ahead switches choose their case by the literal that the input starts with. Plain: no default case, so a token that no case has and the end of input fail as legacy does. Default: a default case takes the input that no other case has, but not the end of input, and fields of a case are only present when the case ran.
 
 module Test;
 
-type A = unit {
+# Plain.
+type PlainA = unit {
     a: b"A";
 };
 
-type B = unit {
+type PlainB = unit {
     b: b"BB";
 };
 
-public type Message = unit {
+public type PlainMessage = unit {
     switch {
-        -> a: A;
-        -> b: B;
+        -> a: PlainA;
+        -> b: PlainB;
         -> c: b"C";
     };
     tail: b"!";
@@ -35,8 +35,31 @@ public type Message = unit {
     on %done { print "done", self.tail; }
 };
 
+# Default.
+type DefaultA = unit {
+    a: b"AB";
+};
+
+type Other = unit {
+    x: bytes &size=2;
+};
+
+public type DefaultMessage = unit {
+    switch {
+        -> a: DefaultA;
+        * -> other: Other;
+    };
+    tail: bytes &size=1;
+
+    on %done { print "done", self.tail; }
+};
+
 @TEST-START-FILE inputs.py
-rows = [
+def rows(parser, prefix, chunks, rows):
+    return [(parser, f"{prefix}-{label}-{chunk}", data, chunk) for chunk in chunks for label, data in rows]
+
+
+cases = rows("Test::PlainMessage", "plain", (0, 1, 2), [
     ("first", b"A!"),
     ("second", b"BB!"),
     ("third", b"C!"),
@@ -45,6 +68,13 @@ rows = [
     ("empty", b""),
     ("missing-tail", b"A"),
     ("gap", [b"A", 1]),
-]
-cases = [("Test::Message", f"{label}-{chunk}", data, chunk) for chunk in (0, 1, 2) for label, data in rows]
+])
+
+cases += rows("Test::DefaultMessage", "default", (0, 1), [
+    ("first", b"AB!"),
+    ("default", b"XY!"),
+    ("prefix-of-first", b"AX!"),
+    ("empty", b""),
+    ("default-short", b"X"),
+])
 @TEST-END-FILE

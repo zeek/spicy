@@ -6,12 +6,16 @@
 # @TEST-EXEC: cmp output unoptimized
 # @TEST-EXEC: spicyc %INPUT --experimental-pir -p -D spicy-pir 2>&1 >/dev/null | rg "attached PIR-produced" >route
 # @TEST-EXEC: btest-diff route
+# @TEST-EXEC: spicyc %INPUT --experimental-pir -p -D spicy-pir >pir.txt 2>pir.log
+# @TEST-EXEC: rg "constructed|core\.(call|local_place|load|store|return)|opaque\.op|foreign function|function %" pir.log >ir
+# @TEST-EXEC: btest-diff ir
 
 # @TEST-DOC: Executes an ordinary public function through PIR and its HILTI backend. The function
 # stores an argument in a local, passes that local to a Spicy helper that forwards it as an `inout`
 # argument to a native function, and returns the updated local. The native function observes the
 # caller's value and mutates it by reference, so the result proves the mutation was visible to the
-# caller, both optimized and unoptimized.
+# caller, both optimized and unoptimized. The `ir` check prints the lowered PIR: locals, ordinary calls, and the native
+# call with its `inout` argument.
 
 module Test;
 

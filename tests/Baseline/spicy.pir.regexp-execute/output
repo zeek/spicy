@@ -131,3 +131,38 @@ folded-mismatch: error spicy::rt::ParseError: failed to match regular expression
 folded-mismatch-chunk1: error spicy::rt::ParseError: failed to match regular expression (<...>/regexp-execute.spicy:57:11-57:16)
 folded-mismatch-chunk2: error spicy::rt::ParseError: failed to match regular expression (<...>/regexp-execute.spicy:57:11-57:16)
 folded-mismatch-chunk7: error spicy::rt::ParseError: failed to match regular expression (<...>/regexp-execute.spicy:57:11-57:16)
+groups: error spicy::rt::ParseError: expected bytes literal "b" but input starts with "a" (<...>/regexp-execute.spicy:67:8-67:11)
+groups-chunked: error spicy::rt::ParseError: expected bytes literal "b" but input starts with "a" (<...>/regexp-execute.spicy:67:8-67:11)
+done, aaaa
+groups-two: ok offset=5
+done, aaaa
+groups-two-chunked: ok offset=5
+groups-nosub: error spicy::rt::ParseError: failed to match regular expression (<...>/regexp-execute.spicy:75:8-75:14)
+groups-nosub-chunked: error spicy::rt::ParseError: failed to match regular expression (<...>/regexp-execute.spicy:75:8-75:14)
+done, aaaa
+groups-nosub-two: ok offset=5
+done, aaaa
+groups-nosub-two-chunked: ok offset=5
+done, abcd
+alternation: ok offset=4
+done, abcd
+alternation-chunked: ok offset=4
+done, aa, ab
+incremental: ok offset=4
+done, aa, ab
+incremental-chunked: ok offset=4
+done, , ab
+incremental-short: ok offset=2
+done, , ab
+incremental-short-chunked: ok offset=2
+done, aa, ab
+incremental-nosub: ok offset=4
+done, aa, ab
+incremental-nosub-chunked: ok offset=4
+incremental-nosub-short: error spicy::rt::ParseError: failed to match regular expression (<...>/regexp-execute.spicy:101:8-101:21)
+incremental-nosub-short-chunked: error spicy::rt::ParseError: failed to match regular expression (<...>/regexp-execute.spicy:101:8-101:21)
+gap-in-match: error hilti::rt::MissingData: data is missing (<...>/regexp-execute.spicy:111:11-111:18)
+gap-at-start: error hilti::rt::MissingData: data is missing (<...>/regexp-execute.spicy:111:11-111:18)
+done, abc
+gap-after-match: ok offset=5
+gap-in-match-chunked: error hilti::rt::MissingData: data is missing (<...>/regexp-execute.spicy:111:11-111:18)

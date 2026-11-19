@@ -2,3 +2,46 @@
 first, 2
 done, 2, END
 message: ok offset=11
+done, 4, END
+whole: ok offset=15
+done, 4, END
+split1: ok offset=15
+done, 4, END
+split2: ok offset=15
+done, 4, END
+split3: ok offset=15
+done, 4, END
+split4: ok offset=15
+done, 4, END
+split5: ok offset=15
+done, 4, END
+split6: ok offset=15
+done, 4, END
+split7: ok offset=15
+done, 4, END
+split8: ok offset=15
+done, 4, END
+split9: ok offset=15
+done, 4, END
+split10: ok offset=15
+done, 4, END
+split11: ok offset=15
+done, 4, END
+split12: ok offset=15
+done, 4, END
+split13: ok offset=15
+done, 4, END
+split14: ok offset=15
+done, 4, END
+split15: ok offset=15
+done, 4, END
+split16: ok offset=15
+done, 4, END
+again: ok offset=15
+short-tail: error spicy::rt::ParseError: expected 3 bytes (2 available) (<...>/parser-entry-execute.spicy:43:5-43:24)
+short-item: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/parser-entry-execute.spicy:29:13-29:17)
+short-bound: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/parser-entry-execute.spicy:28:12-28:16)
+empty: error spicy::rt::ParseError: expecting 8 bytes for unpacking value (0 bytes available) (<...>/parser-entry-execute.spicy:41:13-41:18)
+gap-item: error hilti::rt::MissingData: data is missing (<...>/parser-entry-execute.spicy:28:12-28:16)
+gap-length: error hilti::rt::MissingData: data is missing (<...>/parser-entry-execute.spicy:41:13-41:18)
+bound-too-small: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/parser-entry-execute.spicy:29:13-29:17)

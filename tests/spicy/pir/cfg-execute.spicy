@@ -7,14 +7,14 @@
 # @TEST-EXEC: spicyc %INPUT -j -o legacy.hlto
 # @TEST-EXEC: spicy-driver -p Test::Driver legacy.hlto </dev/null >legacy
 # @TEST-EXEC: cmp output legacy
-# @TEST-EXEC: spicyc %INPUT --experimental-pir -p -D spicy-pir 2>&1 >/dev/null | rg "core.branch|core.jump|core.equal" >route
+# @TEST-EXEC: spicyc %INPUT --experimental-pir -p -D spicy-pir 2>&1 >/dev/null | rg "attached PIR-produced|core.branch|core.jump|core.equal" >route
 # @TEST-EXEC: btest-diff route
 
-# @TEST-DOC: Executes guards through PIR's control flow. A handler-style condition with a side effect is
-# evaluated once, and both of its outcomes run. Early returns leave the function, and both arms of an
-# `if` assign a local that is read after the join. An `else if` chain returns from one arm and falls
-# through from another, and a void function falls off the end of its body. The output matches the
-# legacy build both optimized and unoptimized.
+# @TEST-DOC: Executes control flow through PIR's blocks and gotos, optimized and not, and compares with legacy. Covers a
+# handler-style condition with a side effect that runs once, early returns from nested guards on both arms, values
+# computed before or inside a guard and read after the join, a chain of guards that fall into one tail, an `else if`
+# chain, a void function falling off its end, and inner returns that cut across the outer join. The route check proves
+# PIR produced the module.
 
 module Test;
 
@@ -64,6 +64,78 @@ public function toggle(flag: bool): void {
     }
 }
 
+public function nested_goto(a: bool, b: bool): int64 {
+    local base: int64 = 10;
+
+    if ( a ) {
+        if ( b )
+            return base + 1;
+    }
+    else {
+        if ( b )
+            return base + 2;
+    }
+
+    print "tail", a, b;
+    return base;
+}
+
+public function chain(n: int64): int64 {
+    local picked: int64 = 0;
+
+    if ( n == 1 )
+        picked = 100;
+    if ( n == 2 )
+        picked = 200;
+    if ( n == 3 )
+        return 300;
+
+    return picked + n;
+}
+
+# A value computed in a guard and returned from a nested guard, whose return is reached only by a goto.
+public function escape(a: int64, c: bool, d: bool): int64 {
+    local x: int64 = 0;
+
+    if ( c ) {
+        x = a + 1;
+        if ( d )
+            return x;
+        return 0;
+    }
+
+    return 1;
+}
+
+public function nested(a: bool, b: bool): int64 {
+    if ( a ) {
+        if ( b ) {
+            return 1;
+        }
+    }
+
+    return 2;
+}
+
+public function branchy(a: bool, b: bool, c: bool): int64 {
+    if ( a ) {
+        if ( b ) {
+            return 1;
+        }
+
+        if ( c ) {
+            return 3;
+        }
+    }
+    else {
+        if ( c ) {
+            return 4;
+        }
+    }
+
+    return 2;
+}
+
 public type Driver = unit {
     on %init {
         print "guard", 3, False, "=", guard(3, False);
@@ -80,5 +152,30 @@ public type Driver = unit {
         print "classify", 4, "=", classify(4);
         toggle(True);
         toggle(False);
+        print "nested", False, False, nested_goto(False, False);
+        print "nested", False, True, nested_goto(False, True);
+        print "nested", True, False, nested_goto(True, False);
+        print "nested", True, True, nested_goto(True, True);
+        print "chain", 0, chain(0);
+        print "chain", 1, chain(1);
+        print "chain", 2, chain(2);
+        print "chain", 3, chain(3);
+        print "chain", 4, chain(4);
+        print "escape", False, False, escape(5, False, False);
+        print "escape", False, True, escape(5, False, True);
+        print "escape", True, False, escape(5, True, False);
+        print "escape", True, True, escape(5, True, True);
+        print "nested", False, False, "=", nested(False, False);
+        print "branchy", False, False, False, "=", branchy(False, False, False);
+        print "branchy", False, False, True, "=", branchy(False, False, True);
+        print "nested", False, True, "=", nested(False, True);
+        print "branchy", False, True, False, "=", branchy(False, True, False);
+        print "branchy", False, True, True, "=", branchy(False, True, True);
+        print "nested", True, False, "=", nested(True, False);
+        print "branchy", True, False, False, "=", branchy(True, False, False);
+        print "branchy", True, False, True, "=", branchy(True, False, True);
+        print "nested", True, True, "=", nested(True, True);
+        print "branchy", True, True, False, "=", branchy(True, True, False);
+        print "branchy", True, True, True, "=", branchy(True, True, True);
     }
 };

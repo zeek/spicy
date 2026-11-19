@@ -13,3 +13,17 @@ alone-two: ok offset=2
 request first, 73, 1, 73
 request second, 74, 1, 73
 other-req: ok offset=2
+request, 1
+peer, 11
+shared-orig: ok offset=1
+shared-resp: ok offset=1
+request, 1
+stranger-orig: ok offset=1
+stranger-resp: error spicy::rt::ContextMismatch
+inline one, 1
+inline two, 2
+inline-orig: ok offset=1
+inline-resp: ok offset=1
+inline one, 1
+inline-vs-named-orig: ok offset=1
+inline-vs-named-resp: error spicy::rt::ContextMismatch

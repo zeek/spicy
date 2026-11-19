@@ -33,3 +33,30 @@ note, 4
 classify, 4, =, 300
 on
 off
+tail, False, False
+nested, False, False, 10
+nested, False, True, 12
+tail, True, False
+nested, True, False, 10
+nested, True, True, 11
+chain, 0, 0
+chain, 1, 101
+chain, 2, 202
+chain, 3, 300
+chain, 4, 4
+escape, False, False, 1
+escape, False, True, 1
+escape, True, False, 0
+escape, True, True, 6
+nested, False, False, =, 2
+branchy, False, False, False, =, 2
+branchy, False, False, True, =, 4
+nested, False, True, =, 2
+branchy, False, True, False, =, 2
+branchy, False, True, True, =, 4
+nested, True, False, =, 2
+branchy, True, False, False, =, 2
+branchy, True, False, True, =, 3
+nested, True, True, =, 1
+branchy, True, True, False, =, 1
+branchy, True, True, True, =, 1

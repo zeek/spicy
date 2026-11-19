@@ -12,7 +12,7 @@
 # @TEST-EXEC: spicy-driver --report-result -F cases.dat legacy.hlto >legacy
 # @TEST-EXEC: cmp output legacy
 
-# @TEST-DOC: Matches regular expression fields as legacy does, whole and in small chunks: the longest match ends before the first byte that cannot continue it, at the end of input in an accepting state, or empty; a pattern that cannot match, or that is cut short by the end of input, fails with legacy's message; a pattern set matches any of its patterns; and a case-insensitive pattern ignores case.
+# @TEST-DOC: Matches regular expression fields as legacy does, whole and in small chunks: the longest match ends before the first byte that cannot continue it, at the end of input in an accepting state, or empty; a pattern that cannot match, or that is cut short by the end of input, fails with legacy's message; a pattern set matches any of its patterns; and a case-insensitive pattern ignores case. Patterns that the minimal and the standard matcher of the runtime treat differently match as legacy does: a pattern with groups uses the standard matcher unless it says `&nosub`, and the `&nosub` variants of the inputs in rsmmr/justrx#7 record the current mismatch on both routes, so a later fix changes both baselines together. A gap inside the region that a pattern matches fails with the exception type, text, and location of legacy; a gap after the match does not affect it.
 
 module Test;
 
@@ -62,6 +62,60 @@ public type Folded = unit {
     }
 };
 
+public type Groups = unit {
+    x: /(aa)*/;
+    y: b"b";
+
+    on %done {
+        print "done", self.x;
+    }
+};
+
+public type GroupsNosub = unit {
+    x: /(aa)*/ &nosub;
+    y: b"b";
+
+    on %done {
+        print "done", self.x;
+    }
+};
+
+public type Alternation = unit {
+    x: /(a|ab)(c|bcd)/;
+
+    on %done {
+        print "done", self.x;
+    }
+};
+
+public type Incremental = unit {
+    x: /([^a]|(aa))*/;
+    y: b"ab";
+
+    on %done {
+        print "done", self.x, self.y;
+    }
+};
+
+public type IncrementalNosub = unit {
+    x: /([^a]|(aa))*/ &nosub;
+    y: b"ab";
+
+    on %done {
+        print "done", self.x, self.y;
+    }
+};
+
+public type GapMessage = unit {
+    head: uint8;
+    data: /[a-z]*/;
+    end_: b"!";
+
+    on %done {
+        print "done", self.data;
+    }
+};
+
 @TEST-START-FILE inputs.py
 def chunks(parser, label, data):
     return [(parser, label, data, 0)] + [(parser, f"{label}-chunk{c}", data, c) for c in (1, 2, 7)]
@@ -93,4 +147,25 @@ for parser, label, data in [
     ("Test::Folded", "folded-mismatch", b"abd"),
 ]:
     cases += chunks(parser, label, data)
+
+cases_parity = [
+    ("Test::Groups", "groups", b"ab"),
+    ("Test::Groups", "groups-two", b"aaaab"),
+    ("Test::GroupsNosub", "groups-nosub", b"ab"),
+    ("Test::GroupsNosub", "groups-nosub-two", b"aaaab"),
+    ("Test::Alternation", "alternation", b"abcd"),
+    ("Test::Incremental", "incremental", b"aaab"),
+    ("Test::Incremental", "incremental-short", b"ab"),
+    ("Test::IncrementalNosub", "incremental-nosub", b"aaab"),
+    ("Test::IncrementalNosub", "incremental-nosub-short", b"ab"),
+]
+
+cases_gap = [
+    ("Test::GapMessage", "gap-in-match", [b"\x01abc", 2, b"de!"], 0),
+    ("Test::GapMessage", "gap-at-start", [b"\x01", 2, b"de!"], 0),
+    ("Test::GapMessage", "gap-after-match", [b"\x01abc!", 2], 0),
+    ("Test::GapMessage", "gap-in-match-chunked", [b"\x01abc", 2, b"de!"], 1),
+]
+
+cases += cases_parity + cases_gap
 @TEST-END-FILE
