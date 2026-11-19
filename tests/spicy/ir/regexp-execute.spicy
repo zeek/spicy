@@ -1,0 +1,161 @@
+# @TEST-EXEC: ${SCRIPTS}/ir-execute -u -l -r 'attached IR-produced|parser.match_regexp|regexp %' %INPUT
+# @TEST-EXEC: btest-diff route
+# @TEST-EXEC: btest-diff output
+
+# @TEST-DOC: Matches regular expression fields as legacy does, whole and in small chunks: the longest match ends before the first byte that cannot continue it, at the end of input in an accepting state, or empty; a pattern that cannot match, or that is cut short by the end of input, fails with legacy's message; a pattern set matches any of its patterns; and a case-insensitive pattern ignores case. Patterns that the minimal and the standard matcher of the runtime treat differently match as legacy does: a pattern with groups uses the standard matcher unless it says `&nosub`, and the `&nosub` variants of the inputs in rsmmr/justrx#7 record the current mismatch on both routes, so a later fix changes both baselines together. A gap inside the region that a pattern matches fails with the exception type, text, and location of legacy; a gap after the match does not affect it.
+
+module Test;
+
+public type Run = unit {
+    length: uint64;
+    data: /A*/ {
+        print "data", $$;
+    }
+    end_: b"END";
+
+    on %done {
+        print "done", self.length, self.data, self.end_;
+    }
+};
+
+public type Open = unit {
+    data: /A*/;
+
+    on %done {
+        print "done", self.data;
+    }
+};
+
+public type Required = unit {
+    data: /AB/;
+
+    on %done {
+        print "done", self.data;
+    }
+};
+
+public type Several = unit {
+    first: /A+/ | /B+/;
+    second: /[0-9]+/ | /x/;
+
+    on %done {
+        print "done", self.first, self.second;
+    }
+};
+
+public type Folded = unit {
+    word: /abc/i;
+    rest: /[a-c]*/i;
+
+    on %done {
+        print "done", self.word, self.rest;
+    }
+};
+
+public type Groups = unit {
+    x: /(aa)*/;
+    y: b"b";
+
+    on %done {
+        print "done", self.x;
+    }
+};
+
+public type GroupsNosub = unit {
+    x: /(aa)*/ &nosub;
+    y: b"b";
+
+    on %done {
+        print "done", self.x;
+    }
+};
+
+public type Alternation = unit {
+    x: /(a|ab)(c|bcd)/;
+
+    on %done {
+        print "done", self.x;
+    }
+};
+
+public type Incremental = unit {
+    x: /([^a]|(aa))*/;
+    y: b"ab";
+
+    on %done {
+        print "done", self.x, self.y;
+    }
+};
+
+public type IncrementalNosub = unit {
+    x: /([^a]|(aa))*/ &nosub;
+    y: b"ab";
+
+    on %done {
+        print "done", self.x, self.y;
+    }
+};
+
+public type GapMessage = unit {
+    head: uint8;
+    data: /[a-z]*/;
+    end_: b"!";
+
+    on %done {
+        print "done", self.data;
+    }
+};
+
+@TEST-START-FILE inputs.py
+def chunks(parser, label, data):
+    return [(parser, label, data, 0)] + [(parser, f"{label}-chunk{c}", data, c) for c in (1, 2, 7)]
+
+
+def be64(n):
+    return n.to_bytes(8, "big")
+
+
+cases = []
+for parser, label, data in [
+    ("Test::Run", "run", be64(5) + b"AAAAAEND"),
+    ("Test::Run", "run-empty", be64(0) + b"END"),
+    ("Test::Run", "run-stops-early", be64(3) + b"AAAENDEND"),
+    ("Test::Run", "run-no-end", be64(2) + b"AAEN"),
+    ("Test::Open", "eod-accepting", b"AAA"),
+    ("Test::Open", "eod-empty", b""),
+    ("Test::Open", "stops-at-other-byte", b"AAAB"),
+    ("Test::Open", "first-byte-other", b"B"),
+    ("Test::Required", "required-match", b"AB"),
+    ("Test::Required", "required-eod-in-prefix", b"A"),
+    ("Test::Required", "required-first-byte", b"XB"),
+    ("Test::Required", "required-second-byte", b"AX"),
+    ("Test::Required", "required-empty", b""),
+    ("Test::Several", "several-first-second", b"AAA42"),
+    ("Test::Several", "several-other-first", b"BBx"),
+    ("Test::Several", "several-neither", b"C1"),
+    ("Test::Folded", "folded", b"AbCaBc"),
+    ("Test::Folded", "folded-mismatch", b"ab\x64"),
+]:
+    cases += chunks(parser, label, data)
+
+cases_parity = [
+    ("Test::Groups", "groups", b"ab"),
+    ("Test::Groups", "groups-two", b"aaaab"),
+    ("Test::GroupsNosub", "groups-nosub", b"ab"),
+    ("Test::GroupsNosub", "groups-nosub-two", b"aaaab"),
+    ("Test::Alternation", "alternation", b"abcd"),
+    ("Test::Incremental", "incremental", b"aaab"),
+    ("Test::Incremental", "incremental-short", b"ab"),
+    ("Test::IncrementalNosub", "incremental-nosub", b"aaab"),
+    ("Test::IncrementalNosub", "incremental-nosub-short", b"ab"),
+]
+
+cases_gap = [
+    ("Test::GapMessage", "gap-in-match", [b"\x01abc", 2, b"de!"], 0),
+    ("Test::GapMessage", "gap-at-start", [b"\x01", 2, b"de!"], 0),
+    ("Test::GapMessage", "gap-after-match", [b"\x01abc!", 2], 0),
+    ("Test::GapMessage", "gap-in-match-chunked", [b"\x01abc", 2, b"de!"], 1),
+]
+
+cases += cases_parity + cases_gap
+@TEST-END-FILE

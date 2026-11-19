@@ -1,0 +1,14 @@
+# @TEST-DOC: An unsupported private child forces whole-compilation fallback.
+
+module Test;
+
+import spicy;
+
+type Child = unit {
+    value: uint16 &byte-order=spicy::ByteOrder::Little;
+};
+
+public type Root = unit {
+    length: uint64;
+    children: Child[] &size=self.length;
+};

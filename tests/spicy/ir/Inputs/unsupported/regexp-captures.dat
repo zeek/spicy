@@ -1,0 +1,9 @@
+# @TEST-DOC: A hook that uses the captures of a regular expression falls back to the standard code generator.
+
+module Test;
+
+public type Message = unit {
+    data: /(a+)(b+)/ {
+        print $1, $2;
+    }
+};

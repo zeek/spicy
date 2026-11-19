@@ -56,23 +56,23 @@ set(SOURCES_COMPILER
     src/compiler/driver.cc
     src/compiler/init.cc
     src/compiler/parser/driver.cc
-    src/compiler/pir/analyses/field-use.cc
-    src/compiler/pir/ir/builder.cc
-    src/compiler/pir/ir/cfg.cc
-    src/compiler/pir/ir/publication.cc
-    src/compiler/pir/ir/internal-error.cc
-    src/compiler/pir/ir/package.cc
-    src/compiler/pir/ir/printer.cc
-    src/compiler/pir/ir/reachability.cc
-    src/compiler/pir/ir/source.cc
-    src/compiler/pir/ir/verifier.cc
-    src/compiler/pir/backends/hilti/backend.cc
-    src/compiler/pir/backends/hilti/coverage.cc
-    src/compiler/pir/grammar-check.cc
-    src/compiler/pir/lowerer.cc
-    src/compiler/pir/passes/constant-fold.cc
-    src/compiler/pir/passes/specialize-regexp.cc
-    src/compiler/pir/pir.cc
+    src/compiler/ir/analyses/field-use.cc
+    src/compiler/ir/builder.cc
+    src/compiler/ir/cfg.cc
+    src/compiler/ir/publication.cc
+    src/compiler/ir/internal-error.cc
+    src/compiler/ir/package.cc
+    src/compiler/ir/printer.cc
+    src/compiler/ir/reachability.cc
+    src/compiler/ir/source.cc
+    src/compiler/ir/verifier.cc
+    src/compiler/ir/backends/hilti/backend.cc
+    src/compiler/ir/backends/hilti/coverage.cc
+    src/compiler/ir/grammar-check.cc
+    src/compiler/ir/lowerer.cc
+    src/compiler/ir/passes/constant-fold.cc
+    src/compiler/ir/passes/specialize-regexp.cc
+    src/compiler/ir/ir.cc
     src/compiler/plugin.cc
     src/compiler/printer.cc
     src/compiler/resolver.cc
@@ -241,13 +241,13 @@ add_executable(
     EXCLUDE_FROM_ALL
     tests/main.cc
     tests/grammar.cc
-    tests/pir/borrow.cc
-    tests/pir/diagnostic.cc
-    tests/pir/ir-core.cc
-    tests/pir/opcode.cc
-    tests/pir/source.cc
-    tests/pir/backends/hilti/coverage.cc
-    tests/pir/backends/hilti/backend.cc
+    tests/ir/borrow.cc
+    tests/ir/diagnostic.cc
+    tests/ir/ir-core.cc
+    tests/ir/opcode.cc
+    tests/ir/source.cc
+    tests/ir/backends/hilti/coverage.cc
+    tests/ir/backends/hilti/backend.cc
 )
 spicy_link_executable_in_tree(spicy-toolchain-tests PRIVATE)
 target_link_libraries(spicy-toolchain-tests PRIVATE doctest::doctest)

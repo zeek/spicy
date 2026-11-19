@@ -1,0 +1,33 @@
+# @TEST-EXEC: ${SCRIPTS}/ir-execute -l -d '-p Test::Run' %INPUT
+# @TEST-EXEC: btest-diff route
+# @TEST-EXEC: btest-diff output
+
+# @TEST-DOC: Executes `print` through Spicy IR's runtime calls. It covers an empty statement, single values of
+# each supported type, and several values printed as one tuple, including an operand computed by a Spicy
+# helper, and checks that each operand is evaluated once and in order. The output matches the legacy build
+# both optimized and unoptimized.
+
+module Test;
+
+function note(x: int64): int64 {
+    print "note", x;
+    return x;
+}
+
+function double(x: int64): int64 {
+    return x + x;
+}
+
+public function show(): void {
+    print;
+    print -42;
+    print True;
+    print "text";
+    print b"bytes";
+    print "several", -7, False, double(note(-3));
+    print note(-1), note(-2);
+}
+
+public type Run = unit {
+    on %init { show(); }
+};

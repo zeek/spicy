@@ -1,0 +1,64 @@
+# @TEST-EXEC: ${SCRIPTS}/ir-execute -l -f 's/(error [^:]*):.*/\1/' %INPUT
+# @TEST-EXEC: btest-diff route
+# @TEST-EXEC: btest-diff output
+
+# @TEST-DOC: Drives public parsers through their registered runtime entries as the runtime does: the entry is looked
+# up by name and linker scope, and its `parse1` adapter runs the parser over one complete input. The `%done` hooks run
+# during that call in priority order, and the adapter's resumable finishes. The second parser is driven over the
+# views, deliveries, and failures that the entry must handle. It returns where it stopped, which leaves trailing input
+# alone. It runs once per delivery split of the input and consumes the same total, and it runs again on a fresh unit
+# afterwards, so no state carries over. Truncated input, a gap, and a byte bound that is too small for its items each
+# fail with the same category as the legacy parser, and none of them runs the completion hook. The output must match
+# the legacy build, optimized and not.
+
+module Test;
+
+type Item = unit {
+    first: uint8;
+    second: uint8;
+};
+
+public type Plain = unit {
+    length: uint64;
+    tail: bytes &size=3;
+};
+
+on Plain::%done { print "done", self.length, self.tail; }
+on Plain::%done priority=5 { print "first", self.length; }
+
+public type Message = unit {
+    length: uint64;
+    items: Item[] &size=self.length;
+    tail: bytes &size=3;
+};
+
+on Message::%done { print "done", self.length, self.tail; }
+
+@TEST-START-FILE inputs.py
+def be(n):
+    return n.to_bytes(8, "big")
+
+
+P = "Test::Message"
+# Two items of two bytes, then the tail; the trailing bytes belong to whatever follows.
+message = be(4) + b"abcd" + b"END"
+data = message + b"ZZ"
+cases = [("Test::Plain", "message", b"\0\0\0\0\0\0\0\2END", 0)]
+cases += [(P, "whole", data, 0)]
+# Delivered in two pieces at every split, so that each part of the message suspends the parser.
+cases += [(P, f"split{n}", [data[:n], data[n:]], 0) for n in range(1, len(data))]
+# Again, so that no state carries over from the earlier runs.
+cases += [(P, "again", data, 0)]
+# The input ends inside the tail, inside an item, and before the bound is satisfied.
+cases += [
+    (P, "short-tail", message[:-1], 0),
+    (P, "short-item", message[:11], 0),
+    (P, "short-bound", be(40) + b"abcd", 0),
+    (P, "empty", b"", 0),
+    # A gap where the first item's data should be.
+    (P, "gap-item", [be(4), 4], 0),
+    (P, "gap-length", [be(4)[:3], 5], 0),
+    # The bound holds three bytes, which the second two-byte item overruns.
+    (P, "bound-too-small", be(3) + b"abcdEND", 0),
+]
+@TEST-END-FILE

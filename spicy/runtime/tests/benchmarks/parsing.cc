@@ -60,7 +60,7 @@ static std::uint64_t expectedNested(std::int64_t count) { return makeNestedInput
 
 static std::uint64_t expectedBytes(std::int64_t count) { return makeBytesInput(count).size(); }
 
-// Initialize once per process. PIR-compiled modules keep their parser in module globals, which
+// Initialize once per process. IR-compiled modules keep their parser in module globals, which
 // `done()` destroys while the registry still points at it, so re-initializing per benchmark breaks
 // the parser lookup.
 static void initRuntime() {

@@ -1,0 +1,73 @@
+# @TEST-EXEC: ${SCRIPTS}/ir-execute -u -l -r 'attached IR-produced|parser.read_integer|core.int_constant|core.convert' %INPUT
+# @TEST-EXEC: btest-diff route
+# @TEST-EXEC: btest-diff output
+
+# @TEST-DOC: Integer parsing and conversion through Spicy IR, compared with legacy. Integers of every width and signedness
+# parse and compare with literals of their own types, also one byte at a time and when the input ends early. The
+# frontend's integer coercions lower to explicit conversions: widening for a function argument, a local of a wider
+# signed type, `&size` lengths of narrower types, and an integer used as a condition.
+
+module Test;
+
+public type Widths = unit {
+    u8: uint8;
+    u16: uint16;
+    u32: uint32;
+    u64: uint64;
+    i8: int8;
+    i16: int16;
+    i32: int32;
+    i64: int64;
+
+    on %done {
+        print self.u8, self.u16, self.u32, self.u64;
+        print self.i8, self.i16, self.i32, self.i64;
+        print self.u16 == 258, self.u32 == 1, self.i8 == -1, self.i16 == -2, self.i64 == -9223372036854775807;
+    }
+};
+
+function widen(x: uint64): uint64 {
+    return x;
+}
+
+public type X = unit {
+    small: uint8;
+    signed_: int8;
+
+    on %done {
+        if ( self.small )
+            print "nonzero", widen(self.small);
+        else
+            print "zero", widen(self.small);
+
+        local wide: int32 = self.small;
+        local wide_signed: int64 = self.signed_;
+        print wide, wide_signed;
+    }
+};
+
+public type Sizes = unit {
+    l8: uint8;
+    p8: bytes &size=self.l8;
+    l16: uint16;
+    p16: bytes &size=self.l16;
+    l32: uint32;
+    p32: bytes &size=self.l32;
+
+    on %done {
+        print self.p8, self.p16, self.p32;
+    }
+};
+
+@TEST-START-FILE inputs.py
+data = b"\x01\x01\x02\x01\x02\x03\x04\x01\x02\x03\x04\x05\x06\x07\x08"
+data += b"\xff\xff\xfe\x80\x00\x00\x00\x80\x00\x00\x00\x00\x00\x00\x01"
+cases = [
+    ("Test::Widths", "whole", data, 0),
+    ("Test::Widths", "bytewise", data, 1),
+    ("Test::Widths", "eod", data[:20], 0),
+    ("Test::X", "nonzero", b"\xfe\xfe", 0),
+    ("Test::X", "zero", b"\x00\x05", 0),
+    ("Test::Sizes", "sizes", b"\x01a\x00\x02bc\x00\x00\x00\x03def", 0),
+]
+@TEST-END-FILE

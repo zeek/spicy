@@ -11,9 +11,9 @@
 #include <spicy/autogen/config.h>
 #include <spicy/compiler/detail/codegen/codegen.h>
 #include <spicy/compiler/detail/coercer.h>
+#include <spicy/compiler/detail/ir/backends/hilti/backend.h>
+#include <spicy/compiler/detail/ir/ir.h>
 #include <spicy/compiler/detail/parser/driver.h>
-#include <spicy/compiler/detail/pir/backends/hilti/backend.h>
-#include <spicy/compiler/detail/pir/pir.h>
 #include <spicy/compiler/detail/plugin.h>
 #include <spicy/compiler/detail/printer.h>
 #include <spicy/compiler/detail/resolver.h>
@@ -107,59 +107,59 @@ hilti::Plugin spicy::detail::createSpicyPlugin() {
             auto* spicy_builder = static_cast<spicy::Builder*>(builder);
 
             // The experimental route either replaces the complete source compilation or falls back intact.
-            if ( builder->options().getAuxOption<bool>("spicy.experimental_pir", false) ) {
-                auto result = pir::build(spicy_builder);
+            if ( builder->options().getAuxOption<bool>("spicy.experimental_ir", false) ) {
+                auto result = ir::build(spicy_builder);
                 if ( ! result ) {
-                    // A failure inside PIR is not a reason to fall back.
-                    hilti::logger().error(hilti::util::fmt("PIR: %s", result.error().description()));
+                    // A failure inside Spicy IR is not a reason to fall back.
+                    hilti::logger().error(hilti::util::fmt("Spicy IR: %s", result.error().description()));
                     return false;
                 }
 
                 auto suppressed =
                     builder->options().getAuxOption<std::vector<std::string>>("spicy.suppressed_warnings", {});
 
-                if ( const auto* failed = std::get_if<pir::Failed>(&*result) ) {
-                    pir::report(failed->package, failed->diagnostics, suppressed);
+                if ( const auto* failed = std::get_if<ir::Failed>(&*result) ) {
+                    ir::report(failed->package, failed->diagnostics, suppressed);
                     return false;
                 }
 
-                if ( const auto* error = std::get_if<pir::Error>(&*result) ) {
-                    // A malformed PIR package is a hard failure; do not run the legacy generator.
-                    hilti::logger().error(pir::ir::render(error->package, error->errors));
+                if ( const auto* error = std::get_if<ir::Error>(&*result) ) {
+                    // A malformed Spicy IR package is a hard failure; do not run the legacy generator.
+                    hilti::logger().error(ir::render(error->package, error->errors));
                     return false;
                 }
 
-                if ( const auto* unsupported = std::get_if<pir::Unsupported>(&*result) ) {
+                if ( const auto* unsupported = std::get_if<ir::Unsupported>(&*result) ) {
                     for ( const auto& f : unsupported->features )
-                        HILTI_DEBUG(spicy::logging::debug::PIR,
+                        HILTI_DEBUG(spicy::logging::debug::IR,
                                     hilti::util::fmt("unsupported: %s (%s)", f.feature, f.reason));
 
-                    HILTI_DEBUG(spicy::logging::debug::PIR, "falling back to the standard code generator");
+                    HILTI_DEBUG(spicy::logging::debug::IR, "falling back to the standard code generator");
                 }
                 else {
-                    // A successful PIR build; try the HILTI backend before deciding whether the
+                    // A successful Spicy IR build; try the HILTI backend before deciding whether the
                     // legacy generator runs at all for this compilation.
-                    const auto& success = std::get<pir::Success>(*result);
+                    const auto& success = std::get<ir::Success>(*result);
 
                     // Report diagnostics even if the backend falls back. User errors stop compilation.
-                    if ( pir::report(success.package, success.diagnostics, suppressed) )
+                    if ( ir::report(success.package, success.diagnostics, suppressed) )
                         return false;
 
-                    auto lowering = pir::backend::hilti::lower(*spicy_builder, success.package, success.bindings);
+                    auto lowering = ir::backend::hilti::lower(*spicy_builder, success.package, success.bindings);
 
-                    if ( auto* pir_module = std::get_if<hilti::declaration::Module*>(&lowering) ) {
-                        auto pir_uid = spicy_builder->context()->addModule(*pir_module);
+                    if ( auto* ir_module = std::get_if<hilti::declaration::Module*>(&lowering) ) {
+                        auto ir_uid = spicy_builder->context()->addModule(*ir_module);
 
                         // Also add to driver
                         auto* driver = spicy_builder->context()->driver();
                         if ( ! driver ) {
-                            hilti::logger().error("PIR: no driver available to register the HILTI backend module");
+                            hilti::logger().error("Spicy IR: no driver available to register the HILTI backend module");
                             return false;
                         }
 
-                        if ( auto rc = driver->addInput(pir_uid); ! rc ) {
+                        if ( auto rc = driver->addInput(ir_uid); ! rc ) {
                             hilti::logger().error(
-                                hilti::util::fmt("PIR: failed to register HILTI backend module: %s", rc.error()));
+                                hilti::util::fmt("Spicy IR: failed to register HILTI backend module: %s", rc.error()));
                             return false;
                         }
 
@@ -171,18 +171,18 @@ hilti::Plugin spicy::detail::createSpicyPlugin() {
                                  module && module->uid().process_extension == ".spicy" )
                                 module->setSkipImplementation(true);
 
-                        HILTI_DEBUG(spicy::logging::debug::PIR, "attached PIR-produced HILTI module");
+                        HILTI_DEBUG(spicy::logging::debug::IR, "attached IR-produced HILTI module");
 
                         // Don't run the Spicy->hilti generator.
                         return true;
                     }
 
-                    const auto& backend_unsupported = std::get<pir::Unsupported>(lowering);
+                    const auto& backend_unsupported = std::get<ir::Unsupported>(lowering);
                     for ( const auto& f : backend_unsupported.features )
-                        HILTI_DEBUG(spicy::logging::debug::PIR,
+                        HILTI_DEBUG(spicy::logging::debug::IR,
                                     hilti::util::fmt("HILTI backend unsupported: %s (%s)", f.feature, f.reason));
 
-                    HILTI_DEBUG(spicy::logging::debug::PIR, "falling back to the standard code generator");
+                    HILTI_DEBUG(spicy::logging::debug::IR, "falling back to the standard code generator");
                 }
             }
 

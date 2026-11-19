@@ -460,7 +460,7 @@ public:
 
 namespace detail {
 
-// Rejects a context that a parser cannot use. A parser compiled by the experimental Parser IR that declares no
+// Rejects a context that a parser cannot use. A parser compiled by the experimental Spicy IR that declares no
 // `%context` refuses one that the runtime hands to it.
 inline void rejectUnitContext(const hilti::rt::Optional<UnitContext>& ctx) {
     if ( ctx )

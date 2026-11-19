@@ -1,0 +1,11 @@
+# @TEST-DOC: A switch with `&size` falls back to the standard code generator.
+
+module Test;
+
+public type Message = unit {
+    tag: uint8;
+    switch ( self.tag ) {
+        1 -> a: uint8;
+        * -> b: uint8;
+    } &size=1;
+};
