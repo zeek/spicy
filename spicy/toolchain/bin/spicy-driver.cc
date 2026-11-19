@@ -20,6 +20,7 @@ using spicy::rt::fmt;
 
 constexpr int OptStrictPublicAPI = 1000;
 constexpr int OptNoStrictPublicAPI = 1001;
+constexpr int OptReportResult = 1002;
 
 static struct option long_driver_options[] = {
     {.name = "abort-on-exceptions", .has_arg = required_argument, .flag = nullptr, .val = 'A'},
@@ -37,6 +38,7 @@ static struct option long_driver_options[] = {
     {.name = "list-parsers", .has_arg = no_argument, .flag = nullptr, .val = 'l'},
     {.name = "parser", .has_arg = required_argument, .flag = nullptr, .val = 'p'},
     {.name = "parser-alias", .has_arg = required_argument, .flag = nullptr, .val = 'P'},
+    {.name = "report-result", .has_arg = no_argument, .flag = nullptr, .val = OptReportResult},
     {.name = "report-times", .has_arg = required_argument, .flag = nullptr, .val = 'R'},
     {.name = "show-backtraces", .has_arg = required_argument, .flag = nullptr, .val = 'B'},
     {.name = "skip-dependencies", .has_arg = no_argument, .flag = nullptr, .val = 'S'},
@@ -112,6 +114,8 @@ void SpicyDriver::usage() {
            "  -L | --library-path <path>          Add path to list of directories to search when importing modules.\n"
            "  -P | --parser-alias <alias>=<name>  Add alias name for parser of existing name.\n"
            "  -R | --report-times                 Report a break-down of compiler's execution time.\n"
+           "       --report-result                With -F, print each flow's outcome (end offset, waiting, or error) "
+           "when it ends.\n"
            "  -S | --skip-dependencies            Do not automatically compile dependencies during JIT.\n"
            "  -U | --report-resource-usage        Print summary of runtime resource usage.\n"
            "  -V | --skip-validation              Don't validate ASTs (for debugging only).\n"
@@ -220,6 +224,8 @@ void SpicyDriver::parseOptions(int argc, char** argv) {
 
                 break;
             }
+
+            case OptReportResult: report_result = true; break;
 
             case 'i':
                 opt_increment = atoi(optarg); // NOLINT
@@ -335,6 +341,9 @@ int main(int argc, char** argv) try {
                 driver.fatalError(x.error());
         }
         else {
+            if ( driver.report_result )
+                driver.fatalError("--report-result requires a batch file (-F)");
+
             auto parser = driver.lookupParser(hilti::rt::String(driver.opt_parser));
             if ( ! parser )
                 driver.fatalError(parser.error());

@@ -440,6 +440,38 @@ Result<hilti::rt::Nothing> Driver::processPreBatchedInput(std::istream& in) {
         }
     };
 
+    // With `report_result`, errors are held until the flow ends and then reported with its outcome.
+    std::unordered_map<hilti::rt::String, std::string> errors;
+
+    auto guarded = [&](const hilti::rt::String& id, auto&& fn) {
+        try {
+            fn();
+        } catch ( const hilti::rt::Exception& e ) {
+            if ( ! report_result )
+                std::cout << hilti::rt::fmt("error for ID %s: %s\n", id, e.what());
+            else if ( ! errors.contains(id) )
+                errors[id] = hilti::rt::fmt("error %s: %s", hilti::rt::demangle(typeid(e).name()), e.what());
+        }
+    };
+
+    // Ends a flow. With `report_result`, this is where its outcome is printed.
+    auto finish = [&](const hilti::rt::String& id, driver::ParsingStateForDriver& state) {
+        hilti::rt::Optional<hilti::rt::stream::Offset> offset;
+        guarded(id, [&] { offset = state.finish(); });
+
+        if ( ! report_result )
+            return;
+
+        if ( auto e = errors.find(id); e != errors.end() ) {
+            std::cout << hilti::rt::fmt("%s: %s\n", id, e->second);
+            errors.erase(e);
+        }
+        else if ( offset )
+            std::cout << hilti::rt::fmt("%s: ok offset=%d\n", id, offset->Ref());
+        else
+            std::cout << hilti::rt::fmt("%s: waiting\n", id);
+    };
+
     while ( in.good() && ! in.eof() ) {
         std::string cmd;
         std::getline(in, cmd);
@@ -538,13 +570,8 @@ Result<hilti::rt::Nothing> Driver::processPreBatchedInput(std::istream& in) {
                 return hilti::rt::result::Error("premature end of @data");
 
             auto s = flows.find(id);
-            if ( s != flows.end() ) {
-                try {
-                    s->second.process(size, data.data());
-                } catch ( const hilti::rt::Exception& e ) {
-                    std::cout << hilti::rt::fmt("error for ID %s: %s\n", id, e.what());
-                }
-            }
+            if ( s != flows.end() )
+                guarded(id, [&] { s->second.process(size, data.data()); });
         }
         else if ( m[0] == "@gap" ) {
             // @gap <id> <size>
@@ -555,13 +582,8 @@ Result<hilti::rt::Nothing> Driver::processPreBatchedInput(std::istream& in) {
             auto size = std::stoul(std::string(m[2]));
 
             auto s = flows.find(id);
-            if ( s != flows.end() ) {
-                try {
-                    s->second.process(size, nullptr);
-                } catch ( const hilti::rt::Exception& e ) {
-                    std::cout << hilti::rt::fmt("error for ID %s: %s\n", id, e.what());
-                }
-            }
+            if ( s != flows.end() )
+                guarded(id, [&] { s->second.process(size, nullptr); });
         }
         else if ( m[0] == "@end-flow" ) {
             // @end-flow <id>
@@ -572,12 +594,7 @@ Result<hilti::rt::Nothing> Driver::processPreBatchedInput(std::istream& in) {
 
             auto s = flows.find(id);
             if ( s != flows.end() ) {
-                try {
-                    s->second.finish();
-                } catch ( const hilti::rt::Exception& e ) {
-                    std::cout << hilti::rt::fmt("error for ID %s: %s\n", id, e.what());
-                }
-
+                finish(id, s->second);
                 flows.erase(s);
                 DRIVER_DEBUG_STATS(flows.size(), connections.size());
             }
@@ -590,19 +607,11 @@ Result<hilti::rt::Nothing> Driver::processPreBatchedInput(std::istream& in) {
             auto cid = m[1];
 
             if ( auto s = connections.find(cid); s != connections.end() ) {
-                try {
-                    if ( s->second.orig_state )
-                        s->second.orig_state->finish();
-                } catch ( const hilti::rt::Exception& e ) {
-                    std::cout << hilti::rt::fmt("error for ID %s: %s\n", s->second.orig_id, e.what());
-                }
+                if ( s->second.orig_state )
+                    finish(s->second.orig_id, *s->second.orig_state);
 
-                try {
-                    if ( s->second.resp_state )
-                        s->second.resp_state->finish();
-                } catch ( const hilti::rt::Exception& e ) {
-                    std::cout << hilti::rt::fmt("error for ID %s: %s\n", s->second.resp_id, e.what());
-                }
+                if ( s->second.resp_state )
+                    finish(s->second.resp_id, *s->second.resp_state);
 
                 flows.erase(s->second.orig_id);
                 flows.erase(s->second.resp_id);
