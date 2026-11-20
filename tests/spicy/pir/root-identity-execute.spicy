@@ -1,5 +1,5 @@
 # @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -p -D spicy-pir >/dev/null 2>pir.log
-# @TEST-EXEC: rg "attached PIR-produced" pir.log >route
+# @TEST-EXEC: grep -E "attached PIR-produced" pir.log >route
 # @TEST-EXEC: btest-diff route
 # @TEST-EXEC: HILTI_CXX_FLAGS="-I. -include observe.h" spicyc %INPUT --experimental-pir --strict-public-api -j driver.cc >output
 # @TEST-EXEC: btest-diff output

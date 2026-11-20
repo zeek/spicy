@@ -295,4 +295,4 @@ count late, 3, 1
 cell, 97, 97
 not y
 cell done, 97
-short: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/hook-points-execute.spicy:16:8-16:12)
+short: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/hook-points-execute.spicy:10:8-10:12)

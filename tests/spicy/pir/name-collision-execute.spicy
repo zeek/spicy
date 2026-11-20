@@ -1,11 +1,6 @@
-# @TEST-EXEC: spicyc %INPUT other.spicy --experimental-pir --strict-public-api -j -o pir.hlto
-# @TEST-EXEC: spicy-driver -p Test::Driver pir.hlto </dev/null >output
-# @TEST-EXEC: btest-diff output
-# @TEST-EXEC: spicyc %INPUT other.spicy --experimental-pir --strict-public-api -g -j -o pir-g.hlto
-# @TEST-EXEC: spicy-driver -p Test::Driver pir-g.hlto </dev/null >unoptimized
-# @TEST-EXEC: cmp output unoptimized
-# @TEST-EXEC: spicyc %INPUT other.spicy --experimental-pir -p -D spicy-pir 2>&1 >/dev/null | rg "attached PIR-produced" >route
+# @TEST-EXEC: ${SCRIPTS}/pir-execute %INPUT other.spicy
 # @TEST-EXEC: btest-diff route
+# @TEST-EXEC: btest-diff output
 
 # @TEST-DOC: Public functions keep distinct backend symbols. Functions named like the backend's module-level variables
 # are declared once and both run. A call to a public function is not captured by a generated parameter or local of the

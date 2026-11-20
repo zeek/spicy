@@ -1,12 +1,7 @@
-# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -j -o pir.hlto
-# @TEST-EXEC: python3 ${SCRIPTS}/pir-batch.py >cases.dat
-# @TEST-EXEC: spicy-driver --report-result -F cases.dat pir.hlto >output
-# @TEST-EXEC: btest-diff output
-# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -g -j -o pir-g.hlto
-# @TEST-EXEC: spicy-driver --report-result -F cases.dat pir-g.hlto >unoptimized
-# @TEST-EXEC: cmp output unoptimized
-# @TEST-EXEC: spicyc %INPUT --experimental-pir -p -D spicy-pir 2>&1 >/dev/null | rg "attached PIR-produced" >route
+# @TEST-EXEC: ${SCRIPTS}/pir-execute %INPUT
 # @TEST-EXEC: btest-diff route
+# @TEST-EXEC: btest-diff output
+
 # @TEST-DOC: Reads of different widths preserve bounds, failure cursors, gap metadata, and suspension whether input is already available or arrives byte by byte. Bytes beyond a bound must not satisfy a read inside it.
 
 module Test;

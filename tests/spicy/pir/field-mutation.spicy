@@ -1,12 +1,6 @@
-# @TEST-EXEC: python3 ${SCRIPTS}/pir-batch.py >cases.dat
-# @TEST-EXEC: HILTI_CXX_FLAGS="-I. -include bump.h" spicyc %INPUT --experimental-pir --strict-public-api -j -o pir.hlto callbacks.cc
-# @TEST-EXEC: spicy-driver --report-result -F cases.dat pir.hlto >output
-# @TEST-EXEC: btest-diff output
-# @TEST-EXEC: HILTI_CXX_FLAGS="-I. -include bump.h" spicyc %INPUT --experimental-pir --strict-public-api -g -j -o pir-g.hlto callbacks.cc
-# @TEST-EXEC: spicy-driver --report-result -F cases.dat pir-g.hlto >unoptimized
-# @TEST-EXEC: cmp output unoptimized
-# @TEST-EXEC: spicyc %INPUT --experimental-pir -p -D spicy-pir 2>&1 >/dev/null | rg "attached PIR-produced" >route
+# @TEST-EXEC: HILTI_CXX_FLAGS="-I. -include bump.h" ${SCRIPTS}/pir-execute %INPUT callbacks.cc
 # @TEST-EXEC: btest-diff route
+# @TEST-EXEC: btest-diff output
 
 # @TEST-DOC: Parses a field whose value a native `inout` call changes during a vector's byte bound. The bound
 # is computed by a Spicy helper that passes the length field by reference, so the first vector's length is the

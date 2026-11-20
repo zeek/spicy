@@ -1023,11 +1023,11 @@ bytewise-254: ok offset=4
 whole-255: ok offset=4
 255, -1, 255, -1
 bytewise-255: ok offset=4
-eod-0: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/byte-integers-execute.spicy:26:8-26:12)
-gap-0: error hilti::rt::MissingData: data is missing (<...>/byte-integers-execute.spicy:26:8-26:12)
-eod-1: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/byte-integers-execute.spicy:27:8-27:11)
-gap-1: error hilti::rt::MissingData: data is missing (<...>/byte-integers-execute.spicy:27:8-27:11)
-eod-2: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/byte-integers-execute.spicy:21:8-21:12)
-gap-2: error hilti::rt::MissingData: data is missing (<...>/byte-integers-execute.spicy:21:8-21:12)
-eod-3: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/byte-integers-execute.spicy:22:8-22:11)
-gap-3: error hilti::rt::MissingData: data is missing (<...>/byte-integers-execute.spicy:22:8-22:11)
+eod-0: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/byte-integers-execute.spicy:16:8-16:12)
+gap-0: error hilti::rt::MissingData: data is missing (<...>/byte-integers-execute.spicy:16:8-16:12)
+eod-1: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/byte-integers-execute.spicy:17:8-17:11)
+gap-1: error hilti::rt::MissingData: data is missing (<...>/byte-integers-execute.spicy:17:8-17:11)
+eod-2: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/byte-integers-execute.spicy:11:8-11:12)
+gap-2: error hilti::rt::MissingData: data is missing (<...>/byte-integers-execute.spicy:11:8-11:12)
+eod-3: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/byte-integers-execute.spicy:12:8-12:11)
+gap-3: error hilti::rt::MissingData: data is missing (<...>/byte-integers-execute.spicy:12:8-12:11)

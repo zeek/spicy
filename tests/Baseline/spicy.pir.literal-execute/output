@@ -5,21 +5,21 @@ match: ok offset=22
 start, BEGIN
 done, BEGIN, END
 match-chunked: ok offset=22
-mismatch-start: error spicy::rt::ParseError: expected bytes literal "BEGIN" but input starts with "BEGXN" (<...>/literal-execute.spicy:27:12-27:19)
-mismatch-start-chunked: error spicy::rt::ParseError: expected bytes literal "BEGIN" but input starts with "BEGXN" (<...>/literal-execute.spicy:27:12-27:19)
+mismatch-start: error spicy::rt::ParseError: expected bytes literal "BEGIN" but input starts with "BEGXN" (<...>/literal-execute.spicy:17:12-17:19)
+mismatch-start-chunked: error spicy::rt::ParseError: expected bytes literal "BEGIN" but input starts with "BEGXN" (<...>/literal-execute.spicy:17:12-17:19)
 start, BEGIN
-mismatch-end: error spicy::rt::ParseError: expected bytes literal "END" but input starts with "ENX" (<...>/literal-execute.spicy:33:11-33:16)
+mismatch-end: error spicy::rt::ParseError: expected bytes literal "END" but input starts with "ENX" (<...>/literal-execute.spicy:23:11-23:16)
 start, BEGIN
-mismatch-end-chunked: error spicy::rt::ParseError: expected bytes literal "END" but input starts with "ENX" (<...>/literal-execute.spicy:33:11-33:16)
+mismatch-end-chunked: error spicy::rt::ParseError: expected bytes literal "END" but input starts with "ENX" (<...>/literal-execute.spicy:23:11-23:16)
 start, BEGIN
-short-end: error spicy::rt::ParseError: expected 3 bytes for bytes literal "END" (2 available) (<...>/literal-execute.spicy:33:11-33:16)
+short-end: error spicy::rt::ParseError: expected 3 bytes for bytes literal "END" (2 available) (<...>/literal-execute.spicy:23:11-23:16)
 start, BEGIN
-short-end-chunked: error spicy::rt::ParseError: expected 3 bytes for bytes literal "END" (2 available) (<...>/literal-execute.spicy:33:11-33:16)
+short-end-chunked: error spicy::rt::ParseError: expected 3 bytes for bytes literal "END" (2 available) (<...>/literal-execute.spicy:23:11-23:16)
 start, BEGIN
-mismatch-in-vector: error spicy::rt::ParseError: expected bytes literal "I" but input starts with "X" (<...>/literal-execute.spicy:22:10-22:13)
+mismatch-in-vector: error spicy::rt::ParseError: expected bytes literal "I" but input starts with "X" (<...>/literal-execute.spicy:12:10-12:13)
 start, BEGIN
-mismatch-in-vector-chunked: error spicy::rt::ParseError: expected bytes literal "I" but input starts with "X" (<...>/literal-execute.spicy:22:10-22:13)
+mismatch-in-vector-chunked: error spicy::rt::ParseError: expected bytes literal "I" but input starts with "X" (<...>/literal-execute.spicy:12:10-12:13)
 start, BEGIN
-crossing-bound: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/literal-execute.spicy:23:12-23:16)
+crossing-bound: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/literal-execute.spicy:13:12-13:16)
 start, BEGIN
-crossing-bound-chunked: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/literal-execute.spicy:23:12-23:16)
+crossing-bound-chunked: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/literal-execute.spicy:13:12-13:16)

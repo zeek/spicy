@@ -1,5 +1,5 @@
-# @TEST-EXEC: spicyc %INPUT --experimental-pir -p -D spicy-pir 2>&1 >/dev/null | rg "attached PIR-produced" >route
-# @TEST-EXEC: spicyc %INPUT --experimental-pir -c 2>/dev/null | rg "native-pointer.h" >includes
+# @TEST-EXEC: spicyc %INPUT --experimental-pir -p -D spicy-pir 2>&1 >/dev/null | grep -E "attached PIR-produced" >route
+# @TEST-EXEC: spicyc %INPUT --experimental-pir -c 2>/dev/null | grep -E "native-pointer.h" >includes
 # @TEST-EXEC: btest-diff route
 # @TEST-EXEC: btest-diff includes
 

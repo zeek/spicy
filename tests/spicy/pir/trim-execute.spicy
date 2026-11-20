@@ -4,9 +4,9 @@
 # @TEST-EXEC: cmp output unoptimized
 # @TEST-EXEC: spicyc %INPUT -j driver.cc >legacy
 # @TEST-EXEC: cmp output legacy
-# @TEST-EXEC: spicyc %INPUT --experimental-pir -p -D spicy-pir 2>&1 >/dev/null | rg "attached PIR-produced" >route
+# @TEST-EXEC: spicyc %INPUT --experimental-pir -p -D spicy-pir 2>&1 >/dev/null | grep -E "attached PIR-produced" >route
 # @TEST-EXEC: btest-diff route
-# @TEST-EXEC: spicyc %INPUT --experimental-pir -p -D spicy-pir 2>&1 >/dev/null | rg -c "parser.release_input" >releases
+# @TEST-EXEC: spicyc %INPUT --experimental-pir -p -D spicy-pir 2>&1 >/dev/null | grep -cE "parser.release_input" >releases
 # @TEST-EXEC: btest-diff releases
 
 # @TEST-DOC: Feeds messages in chunks, down to one byte at a time, and reads the stream's retained input after every delivery. This is the one test that drives the runtime from C++, since spicy-driver does not expose retained input. It covers a byte-bounded vector, a regular expression field and a look-ahead vector. The beginning of the retained input advances while parsing, so the stream does not hold the whole connection, and it ends at the consumed position. A match is not released while it is matching, so its value is intact. Values extracted earlier (the header bytes and the length) are still correct at the end. The output must match the legacy build, optimized and not.

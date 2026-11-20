@@ -1,14 +1,6 @@
-# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -j -o pir.hlto
-# @TEST-EXEC: spicy-driver -p Test::Driver pir.hlto </dev/null >output
-# @TEST-EXEC: btest-diff output
-# @TEST-EXEC: spicyc %INPUT --experimental-pir --strict-public-api -g -j -o pir-g.hlto
-# @TEST-EXEC: spicy-driver -p Test::Driver pir-g.hlto </dev/null >unoptimized
-# @TEST-EXEC: cmp output unoptimized
-# @TEST-EXEC: spicyc %INPUT -j -o legacy.hlto
-# @TEST-EXEC: spicy-driver -p Test::Driver legacy.hlto </dev/null >legacy
-# @TEST-EXEC: cmp output legacy
-# @TEST-EXEC: spicyc %INPUT --experimental-pir -p -D spicy-pir 2>&1 >/dev/null | rg "attached PIR-produced|core.branch|core.jump|core.equal" >route
+# @TEST-EXEC: ${SCRIPTS}/pir-execute -l -r 'attached PIR-produced|core.branch|core.jump|core.equal' %INPUT
 # @TEST-EXEC: btest-diff route
+# @TEST-EXEC: btest-diff output
 
 # @TEST-DOC: Executes control flow through PIR's blocks and gotos, optimized and not, and compares with legacy. Covers a
 # handler-style condition with a side effect that runs once, early returns from nested guards on both arms, values

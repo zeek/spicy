@@ -17,4 +17,4 @@ item, 99
 first done
 item, 100
 item, 101
-short: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/field-mutation.spicy:27:8-27:12)
+short: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/field-mutation.spicy:21:8-21:12)

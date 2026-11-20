@@ -7,53 +7,53 @@ length, 2
 child, 4
 child, 5
 bytewise: ok offset=8
-eod-8-0: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/location-boundaries-execute.spicy:27:13-27:17)
-gap-8-0: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:27:13-27:17)
+eod-8-0: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/location-boundaries-execute.spicy:17:13-17:17)
+gap-8-0: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:17:13-17:17)
 length, 2
-gap-8-1: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:22:10-22:14)
-length, 2
-child, 4
-gap-8-2: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:22:10-22:14)
+gap-8-1: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:12:10-12:14)
 length, 2
 child, 4
-child, 5
-eod-8-3: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/location-boundaries-execute.spicy:29:15-29:19)
+gap-8-2: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:12:10-12:14)
 length, 2
 child, 4
 child, 5
-gap-8-3: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:29:15-29:19)
+eod-8-3: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/location-boundaries-execute.spicy:19:15-19:19)
 length, 2
 child, 4
 child, 5
-eod-8-4: error spicy::rt::ParseError: expecting 2 bytes for unpacking value (0 bytes available) (<...>/location-boundaries-execute.spicy:31:17-31:22)
+gap-8-3: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:19:15-19:19)
 length, 2
 child, 4
 child, 5
-gap-8-4: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:31:17-31:22)
+eod-8-4: error spicy::rt::ParseError: expecting 2 bytes for unpacking value (0 bytes available) (<...>/location-boundaries-execute.spicy:21:17-21:22)
 length, 2
 child, 4
 child, 5
-eod-8-5: error spicy::rt::ParseError: expecting 2 bytes for unpacking value (1 byte available) (<...>/location-boundaries-execute.spicy:31:17-31:22)
+gap-8-4: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:21:17-21:22)
 length, 2
 child, 4
 child, 5
-gap-8-5: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:31:17-31:22)
+eod-8-5: error spicy::rt::ParseError: expecting 2 bytes for unpacking value (1 byte available) (<...>/location-boundaries-execute.spicy:21:17-21:22)
 length, 2
 child, 4
 child, 5
-eod-8-6: error spicy::rt::ParseError: expecting 2 bytes for unpacking value (0 bytes available) (<...>/location-boundaries-execute.spicy:34:11-34:16)
+gap-8-5: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:21:17-21:22)
 length, 2
 child, 4
 child, 5
-gap-8-6: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:34:11-34:16)
+eod-8-6: error spicy::rt::ParseError: expecting 2 bytes for unpacking value (0 bytes available) (<...>/location-boundaries-execute.spicy:24:11-24:16)
 length, 2
 child, 4
 child, 5
-eod-8-7: error spicy::rt::ParseError: expecting 2 bytes for unpacking value (1 byte available) (<...>/location-boundaries-execute.spicy:34:11-34:16)
+gap-8-6: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:24:11-24:16)
 length, 2
 child, 4
 child, 5
-gap-8-7: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:34:11-34:16)
+eod-8-7: error spicy::rt::ParseError: expecting 2 bytes for unpacking value (1 byte available) (<...>/location-boundaries-execute.spicy:24:11-24:16)
+length, 2
+child, 4
+child, 5
+gap-8-7: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:24:11-24:16)
 length, 2
 child, 4
 child, 5
@@ -62,66 +62,66 @@ length, 2
 child, 4
 child, 5
 bytewise: ok offset=10
-eod-10-0: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/location-boundaries-execute.spicy:27:13-27:17)
-gap-10-0: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:27:13-27:17)
+eod-10-0: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/location-boundaries-execute.spicy:17:13-17:17)
+gap-10-0: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:17:13-17:17)
 length, 2
-gap-10-1: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:22:10-22:14)
-length, 2
-child, 4
-gap-10-2: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:22:10-22:14)
+gap-10-1: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:12:10-12:14)
 length, 2
 child, 4
-child, 5
-eod-10-3: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/location-boundaries-execute.spicy:29:15-29:19)
+gap-10-2: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:12:10-12:14)
 length, 2
 child, 4
 child, 5
-gap-10-3: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:29:15-29:19)
+eod-10-3: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/location-boundaries-execute.spicy:19:15-19:19)
 length, 2
 child, 4
 child, 5
-eod-10-4: error spicy::rt::ParseError: expecting 4 bytes for unpacking value (0 bytes available) (<...>/location-boundaries-execute.spicy:32:17-32:22)
+gap-10-3: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:19:15-19:19)
 length, 2
 child, 4
 child, 5
-gap-10-4: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:32:17-32:22)
+eod-10-4: error spicy::rt::ParseError: expecting 4 bytes for unpacking value (0 bytes available) (<...>/location-boundaries-execute.spicy:22:17-22:22)
 length, 2
 child, 4
 child, 5
-eod-10-5: error spicy::rt::ParseError: expecting 4 bytes for unpacking value (1 byte available) (<...>/location-boundaries-execute.spicy:32:17-32:22)
+gap-10-4: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:22:17-22:22)
 length, 2
 child, 4
 child, 5
-gap-10-5: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:32:17-32:22)
+eod-10-5: error spicy::rt::ParseError: expecting 4 bytes for unpacking value (1 byte available) (<...>/location-boundaries-execute.spicy:22:17-22:22)
 length, 2
 child, 4
 child, 5
-eod-10-6: error spicy::rt::ParseError: expecting 4 bytes for unpacking value (2 bytes available) (<...>/location-boundaries-execute.spicy:32:17-32:22)
+gap-10-5: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:22:17-22:22)
 length, 2
 child, 4
 child, 5
-gap-10-6: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:32:17-32:22)
+eod-10-6: error spicy::rt::ParseError: expecting 4 bytes for unpacking value (2 bytes available) (<...>/location-boundaries-execute.spicy:22:17-22:22)
 length, 2
 child, 4
 child, 5
-eod-10-7: error spicy::rt::ParseError: expecting 4 bytes for unpacking value (3 bytes available) (<...>/location-boundaries-execute.spicy:32:17-32:22)
+gap-10-6: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:22:17-22:22)
 length, 2
 child, 4
 child, 5
-gap-10-7: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:32:17-32:22)
+eod-10-7: error spicy::rt::ParseError: expecting 4 bytes for unpacking value (3 bytes available) (<...>/location-boundaries-execute.spicy:22:17-22:22)
 length, 2
 child, 4
 child, 5
-eod-10-8: error spicy::rt::ParseError: expecting 2 bytes for unpacking value (0 bytes available) (<...>/location-boundaries-execute.spicy:34:11-34:16)
+gap-10-7: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:22:17-22:22)
 length, 2
 child, 4
 child, 5
-gap-10-8: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:34:11-34:16)
+eod-10-8: error spicy::rt::ParseError: expecting 2 bytes for unpacking value (0 bytes available) (<...>/location-boundaries-execute.spicy:24:11-24:16)
 length, 2
 child, 4
 child, 5
-eod-10-9: error spicy::rt::ParseError: expecting 2 bytes for unpacking value (1 byte available) (<...>/location-boundaries-execute.spicy:34:11-34:16)
+gap-10-8: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:24:11-24:16)
 length, 2
 child, 4
 child, 5
-gap-10-9: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:34:11-34:16)
+eod-10-9: error spicy::rt::ParseError: expecting 2 bytes for unpacking value (1 byte available) (<...>/location-boundaries-execute.spicy:24:11-24:16)
+length, 2
+child, 4
+child, 5
+gap-10-9: error hilti::rt::MissingData: data is missing (<...>/location-boundaries-execute.spicy:24:11-24:16)

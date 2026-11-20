@@ -1,4 +1,4 @@
-# @TEST-EXEC: for f in %DIR/Inputs/unsupported/*.dat; do n=$(basename $f .dat); cp $f $n.spicy; echo "== $n"; spicyc $n.spicy -p --experimental-pir -D spicy-pir 2>&1 >/dev/null | rg "unsupported|falling back|attached PIR"; done >output
+# @TEST-EXEC: for f in %DIR/Inputs/unsupported/*.dat; do n=$(basename $f .dat); cp $f $n.spicy; echo "== $n"; spicyc $n.spicy -p --experimental-pir -D spicy-pir 2>&1 >/dev/null | grep -E "unsupported|falling back|attached PIR"; done >output
 # @TEST-EXEC: btest-diff output
 #
 # @TEST-DOC: Each file in Inputs/unsupported holds one construct that PIR does not lower yet. Compiling it

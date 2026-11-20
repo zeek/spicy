@@ -3,14 +3,14 @@ value, 42
 success: ok offset=1
 value, 42
 resume: ok offset=1
-frozen-empty: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/execute.spicy:29:12-29:16)
-gap: error hilti::rt::MissingData: data is missing (<...>/execute.spicy:29:12-29:16)
+frozen-empty: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/execute.spicy:17:12-17:16)
+gap: error hilti::rt::MissingData: data is missing (<...>/execute.spicy:17:12-17:16)
 pair, 65, 66
 pair, 67, 68
 prefix, 80
 window-4: ok offset=13
 pair, 65, 66
-window-3: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/execute.spicy:34:13-34:17)
+window-3: error spicy::rt::ParseError: expecting 1 bytes for unpacking value (0 bytes available) (<...>/execute.spicy:22:13-22:17)
 outer, 0, END
 zero: ok offset=11
 outer, 0, END
@@ -27,18 +27,18 @@ inner, 65
 inner, 65
 outer, 4, END
 four-chunked: ok offset=15
-header-eod: error spicy::rt::ParseError: expecting 8 bytes for unpacking value (3 bytes available) (<...>/execute.spicy:54:13-54:18)
-header-eod-chunked: error spicy::rt::ParseError: expecting 8 bytes for unpacking value (3 bytes available) (<...>/execute.spicy:54:13-54:18)
+header-eod: error spicy::rt::ParseError: expecting 8 bytes for unpacking value (3 bytes available) (<...>/execute.spicy:42:13-42:18)
+header-eod-chunked: error spicy::rt::ParseError: expecting 8 bytes for unpacking value (3 bytes available) (<...>/execute.spicy:42:13-42:18)
 inner, 65
 inner, 65
-vector-eod: error spicy::rt::ParseError: &size amount not consumed: expected 4 bytes, but got 2 bytes (<...>/execute.spicy:55:24-55:40)
+vector-eod: error spicy::rt::ParseError: &size amount not consumed: expected 4 bytes, but got 2 bytes (<...>/execute.spicy:43:24-43:40)
 inner, 65
 inner, 65
-vector-eod-chunked: error spicy::rt::ParseError: &size amount not consumed: expected 4 bytes, but got 2 bytes (<...>/execute.spicy:55:24-55:40)
-trailing-eod: error spicy::rt::ParseError: expected 3 bytes (2 available) (<...>/execute.spicy:56:5-56:24)
-trailing-eod-chunked: error spicy::rt::ParseError: expected 3 bytes (2 available) (<...>/execute.spicy:56:5-56:24)
-overflow: error hilti::rt::Overflow: integer overflow (<...>/execute.spicy:55:5-55:41)
-overflow-chunked: error hilti::rt::Overflow: integer overflow (<...>/execute.spicy:55:5-55:41)
+vector-eod-chunked: error spicy::rt::ParseError: &size amount not consumed: expected 4 bytes, but got 2 bytes (<...>/execute.spicy:43:24-43:40)
+trailing-eod: error spicy::rt::ParseError: expected 3 bytes (2 available) (<...>/execute.spicy:44:5-44:24)
+trailing-eod-chunked: error spicy::rt::ParseError: expected 3 bytes (2 available) (<...>/execute.spicy:44:5-44:24)
+overflow: error hilti::rt::Overflow: integer overflow (<...>/execute.spicy:43:5-43:41)
+overflow-chunked: error hilti::rt::Overflow: integer overflow (<...>/execute.spicy:43:5-43:41)
 inner, 65
 inner, 65
 inner, 65
@@ -54,9 +54,9 @@ suspend-1: ok offset=15
 inner, 65
 outer, 1, END
 suspend-2: ok offset=12
-header-gap: error hilti::rt::MissingData: data is missing (<...>/execute.spicy:54:13-54:18)
-header-gap-chunked: error hilti::rt::MissingData: data is missing (<...>/execute.spicy:54:13-54:18)
-vector-gap: error hilti::rt::MissingData: data is missing (<...>/execute.spicy:48:8-48:12)
-vector-gap-chunked: error hilti::rt::MissingData: data is missing (<...>/execute.spicy:48:8-48:12)
-trailing-gap: error hilti::rt::MissingData: data is missing (<...>/execute.spicy:56:11-56:15)
-trailing-gap-chunked: error hilti::rt::MissingData: data is missing (<...>/execute.spicy:56:11-56:15)
+header-gap: error hilti::rt::MissingData: data is missing (<...>/execute.spicy:42:13-42:18)
+header-gap-chunked: error hilti::rt::MissingData: data is missing (<...>/execute.spicy:42:13-42:18)
+vector-gap: error hilti::rt::MissingData: data is missing (<...>/execute.spicy:36:8-36:12)
+vector-gap-chunked: error hilti::rt::MissingData: data is missing (<...>/execute.spicy:36:8-36:12)
+trailing-gap: error hilti::rt::MissingData: data is missing (<...>/execute.spicy:44:11-44:15)
+trailing-gap-chunked: error hilti::rt::MissingData: data is missing (<...>/execute.spicy:44:11-44:15)
