@@ -247,7 +247,7 @@ TEST_CASE("parser.finish rejects a normal function") {
     builder.addParserFinish(block, state, unit_val);
 
     auto diags = verify(package);
-    CHECK(std::ranges::any_of(diags, [](auto& d) { return d.tag == "finish-in-normal-function"; }));
+    CHECK(std::ranges::any_of(diags, [](auto& d) { return d.tag == "parser-only-in-normal-function"; }));
 }
 
 TEST_CASE("parser.finish rejects a unit from a different declaration than the function's parser unit") {
@@ -708,7 +708,7 @@ TEST_CASE("parser.fail ends a parser function with its message, and only a parse
     b.addFail(block, b.addArgument(fn, block, 0), b.addStringConstant(block, "no"));
     (void)unit;
     auto diags = verify(package);
-    CHECK(std::ranges::any_of(diags, [](auto& d) { return d.tag == "fail-in-normal-function"; }));
+    CHECK(std::ranges::any_of(diags, [](auto& d) { return d.tag == "parser-only-in-normal-function"; }));
 
     // The message must be a string.
     auto q = makeOneBytePipeline();

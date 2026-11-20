@@ -408,9 +408,24 @@ constexpr bool payloadMatchesKind(const InstPayload& payload, PayloadKind kind) 
     return false;
 }
 
+/** How an opcode's result carries the parser state. */
+enum class StateFlow { None, Fresh, Keeps, FirstOfTuple };
+
 namespace detail {
 
-enum class Flag { Terminator, Pure, Variadic };
+enum class Flag {
+    Terminator,
+    Pure,
+    Variadic,
+    /** Only a parser function may contain it. */
+    ParserOnly,
+    /** Its result is a new parser state. */
+    FreshState,
+    /** Its result is its operand's parser state, with the same position and bound. */
+    KeepsState,
+    /** Its result is a tuple whose first element is the updated parser state. */
+    StateInTuple,
+};
 
 enum class Effect {
     ReadsInput,
@@ -436,11 +451,24 @@ struct Flags {
     bool terminator = false;
     bool pure = false;
     bool variadic = false;
+    bool parser_only = false;
+    StateFlow state_flow = StateFlow::None;
 };
 
 constexpr Flags flags(auto... set) {
     Flags f;
-    ((f.terminator |= set == Flag::Terminator, f.pure |= set == Flag::Pure, f.variadic |= set == Flag::Variadic), ...);
+    auto apply = [&](Flag x) {
+        switch ( x ) {
+            case Flag::Terminator: f.terminator = true; break;
+            case Flag::Pure: f.pure = true; break;
+            case Flag::Variadic: f.variadic = true; break;
+            case Flag::ParserOnly: f.parser_only = true; break;
+            case Flag::FreshState: f.state_flow = StateFlow::Fresh; break;
+            case Flag::KeepsState: f.state_flow = StateFlow::Keeps; break;
+            case Flag::StateInTuple: f.state_flow = StateFlow::FirstOfTuple; break;
+        }
+    };
+    (apply(set), ...);
     return f;
 }
 
@@ -586,7 +614,7 @@ inline constexpr ParserOperationContract KSubunitContract{
      * Fails at the end of input or its bound with `expecting N bytes for unpacking value (A byte(s) available)`.
      */ \
     X(ReadInteger, "parser.read_integer", operands(consume(fixedType(TypeKind::ParserState))), anyType(), \
-      ReadInteger, flags(), KReadIntegerContract, fx(ReadsInput, ChangesParserState, MaySuspend, MayFail)) \
+      ReadInteger, flags(StateInTuple), KReadIntegerContract, fx(ReadsInput, ChangesParserState, MaySuspend, MayFail)) \
     /**
      * Finishes parsing for the unit and returns the parsed value. This is an alternative
      * to a simple function return, but for parse functions.
@@ -594,7 +622,7 @@ inline constexpr ParserOperationContract KSubunitContract{
      * Operand 1 is the unit value, which must match the owning parser function's result type, like `core.return`'s operand.
      */ \
     X(Finish, "parser.finish", operands(consume(fixedType(TypeKind::ParserState)), consume(sameAsFunctionResult())), fixedType(TypeKind::Void), \
-      None, flags(Terminator), std::nullopt, fx()) \
+      None, flags(Terminator, ParserOnly), std::nullopt, fx()) \
     /**
      * Initializes a unit for parsing.
      */ \
@@ -638,7 +666,7 @@ inline constexpr ParserOperationContract KSubunitContract{
      * Fails with `&size value N exceeds the remaining stream offset range` if the bound is past the largest offset.
      */ \
     X(EnterBound, "parser.enter_bound", operands(consume(fixedType(TypeKind::ParserState)), borrow(anyType())), fixedType(TypeKind::ParserState), \
-      None, flags(), std::nullopt, fx(ChangesParserState, MayFail)) \
+      None, flags(FreshState), std::nullopt, fx(ChangesParserState, MayFail)) \
     /**
      * Leaves a bounded region, which was entered via EnterBound. Must consume the full
      * bounded parser state.
@@ -646,7 +674,7 @@ inline constexpr ParserOperationContract KSubunitContract{
      * Fails with `&size amount not consumed: expected N bytes, but got M bytes` otherwise.
      */ \
     X(LeaveBound, "parser.leave_bound", operands(consume(fixedType(TypeKind::ParserState))), fixedType(TypeKind::ParserState), \
-      None, flags(), std::nullopt, fx(ChangesParserState, MayFail)) \
+      None, flags(FreshState), std::nullopt, fx(ChangesParserState, MayFail)) \
     /**
      * Repeats until a bound is reached. Returns a tuple containing the parser state and
      * the carried value.
@@ -654,13 +682,13 @@ inline constexpr ParserOperationContract KSubunitContract{
      * Fails with `loop body did not change input position, possible infinite loop` if an iteration consumes nothing.
      */ \
     X(RepeatToBound, "parser.repeat_to_bound", operands(consume(anyType())), fixedType(TypeKind::Tuple), \
-      None, flags(Variadic), KSubunitContract, fx(ReadsInput, ChangesParserState, Allocates, MaySuspend, MayFail)) \
+      None, flags(Variadic, StateInTuple), KSubunitContract, fx(ReadsInput, ChangesParserState, Allocates, MaySuspend, MayFail)) \
     /**
      * Parses a unit from within some other unit. Returns a tuple with the updated parser
      * state and the parsed value.
      */ \
     X(ParseSubunit, "parser.parse_subunit", operands(consume(fixedType(TypeKind::ParserState))), fixedType(TypeKind::Tuple), \
-      Function, flags(), KSubunitContract, fx(ReadsInput, ChangesParserState, MaySuspend, MayFail)) \
+      Function, flags(StateInTuple), KSubunitContract, fx(ReadsInput, ChangesParserState, MaySuspend, MayFail)) \
     /**
      * Parses as many bytes as its `uint64` length operand says. Returns a tuple with the updated parser state and the
      * parsed value.
@@ -670,7 +698,7 @@ inline constexpr ParserOperationContract KSubunitContract{
      * The length is a `uint64`, which the verifier checks.
      */ \
     X(ReadBytes, "parser.read_bytes", operands(consume(fixedType(TypeKind::ParserState)), borrow(fixedType(TypeKind::Integer))), fixedType(TypeKind::Tuple), \
-      None, flags(), KReadBytesContract, fx(ReadsInput, ChangesParserState, MaySuspend, MayFail)) \
+      None, flags(StateInTuple), KReadBytesContract, fx(ReadsInput, ChangesParserState, MaySuspend, MayFail)) \
     /**
      * Invokes a foreign function (via its payload). Operands are call arguments. Result
      * type matches the declared result.
@@ -792,7 +820,7 @@ inline constexpr ParserOperationContract KSubunitContract{
      * new parser state.
      */ \
     X(ReleaseInput, "parser.release_input", operands(consume(fixedType(TypeKind::ParserState))), fixedType(TypeKind::ParserState), \
-      None, flags(), std::nullopt, fx(ReleasesInput, ChangesParserState)) \
+      None, flags(KeepsState), std::nullopt, fx(ReleasesInput, ChangesParserState)) \
     /**
      * Converts its operand to the result type by the rule its payload names. Each rule is one primitive step; the
      * frontend has already chosen it, so PIR never selects or ranks conversions.
@@ -829,12 +857,12 @@ inline constexpr ParserOperationContract KSubunitContract{
      * `expected bytes literal "L" but input starts with "I"` on other input.
      */ \
     X(ExpectBytes, "parser.expect_bytes", operands(consume(fixedType(TypeKind::ParserState))), fixedType(TypeKind::Tuple), \
-      BytesLiteral, flags(), KExpectBytesContract, fx(ReadsInput, ChangesParserState, MaySuspend, MayFail)) \
+      BytesLiteral, flags(StateInTuple), KExpectBytesContract, fx(ReadsInput, ChangesParserState, MaySuspend, MayFail)) \
     /**
      * Ends the parser function with a parse error whose description is its string operand.
      */ \
     X(Fail, "parser.fail", operands(consume(fixedType(TypeKind::ParserState)), borrow(fixedType(TypeKind::String))), fixedType(TypeKind::Void), \
-      None, flags(Terminator), std::nullopt, fx(MayFail)) \
+      None, flags(Terminator, ParserOnly), std::nullopt, fx(MayFail)) \
     /**
      * Matches the regular expression of its payload at the start of the input. Returns a tuple with the updated
      * parser state and the matched bytes, which end at the cursor.
@@ -846,7 +874,7 @@ inline constexpr ParserOperationContract KSubunitContract{
      * The runtime's matcher is allocated for each match.
      */ \
     X(MatchRegExp, "parser.match_regexp", operands(consume(fixedType(TypeKind::ParserState))), fixedType(TypeKind::Tuple), \
-      RegExp, flags(), KMatchRegExpContract, fx(ReadsInput, ChangesParserState, Allocates, MaySuspend, MayFail)) \
+      RegExp, flags(StateInTuple), KMatchRegExpContract, fx(ReadsInput, ChangesParserState, Allocates, MaySuspend, MayFail)) \
     /**
      * Consumes the longest run of bytes that are in the set of its payload, and returns a tuple with the updated parser
      * state and the run. The run ends at the first byte outside the set, at the end of input, or at the bound. An empty
@@ -857,7 +885,7 @@ inline constexpr ParserOperationContract KSubunitContract{
      * A scan reads input as a match does, but has no matcher to allocate.
      */ \
     X(ScanBytes, "parser.scan_bytes", operands(consume(fixedType(TypeKind::ParserState))), fixedType(TypeKind::Tuple), \
-      ScanBytes, flags(), KMatchRegExpContract, fx(ReadsInput, ChangesParserState, MaySuspend, MayFail)) \
+      ScanBytes, flags(StateInTuple), KMatchRegExpContract, fx(ReadsInput, ChangesParserState, MaySuspend, MayFail)) \
     /**
      * Looks at the input without consuming it, and returns an `int64` that tells which literal of its payload the input
      * starts with: `k` in 1..n is the index of the longest literal that matches, `0` is no match, and `-1` is the end
@@ -880,7 +908,7 @@ inline constexpr ParserOperationContract KSubunitContract{
      * The offset is a `uint64`, which the verifier checks.
      */ \
     X(RequireProgress, "parser.require_progress", operands(consume(fixedType(TypeKind::ParserState)), borrow(fixedType(TypeKind::Integer))), fixedType(TypeKind::ParserState), \
-      None, flags(), std::nullopt, fx(ChangesParserState, MayFail))
+      None, flags(KeepsState), std::nullopt, fx(ChangesParserState, MayFail))
 // clang-format on
 
 /**
@@ -903,6 +931,8 @@ struct OpcodeSchema {
     bool is_terminator;
     bool is_pure;
     bool variadic = false;
+    bool parser_only = false;
+    StateFlow state_flow = StateFlow::None;
     /** Absent means the opcode has no parser-input outcome contract at all. */
     std::optional<ParserOperationContract> parser_contract;
     OperationEffects effects;
@@ -933,6 +963,8 @@ inline constexpr std::array<OpcodeSchema, KOpcodeCount> KSchemas{{
                  .is_terminator = flags_.terminator,                                                                   \
                  .is_pure = flags_.pure,                                                                               \
                  .variadic = flags_.variadic,                                                                          \
+                 .parser_only = flags_.parser_only,                                                                    \
+                 .state_flow = flags_.state_flow,                                                                      \
                  .parser_contract = contract,                                                                          \
                  .effects = effects_},
     PIR_OPCODES(PIR_OPCODE_SCHEMA)

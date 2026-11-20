@@ -468,20 +468,21 @@ private:
             defined.insert(inst_id.index);
 
             const auto& inst = _package.inst(inst_id);
+            const auto* schema = schemaFor(inst.opcode);
+            const auto flow = schema ? schema->state_flow : StateFlow::None;
+            const bool state_in = ! inst.args.empty() && bounded_states.contains(inst.args[0].index);
+
             if ( inst.opcode == Opcode::RegionArgument && owner.isSet() &&
                  std::get_if<ArgumentPayload>(&inst.payload) && std::get<ArgumentPayload>(inst.payload).index == 0 )
                 bounded_states.insert(inst_id.index);
             else if ( inst.opcode == Opcode::EnterBound )
                 bounded_states.insert(inst_id.index);
-            else if ( inst.opcode == Opcode::ReleaseInput || inst.opcode == Opcode::RequireProgress ) {
-                // These keep the position and bounds of the state they receive.
-                if ( ! inst.args.empty() && bounded_states.contains(inst.args[0].index) )
+            else if ( flow == StateFlow::Keeps ) {
+                if ( state_in )
                     bounded_states.insert(inst_id.index);
             }
-            else if ( inst.opcode == Opcode::ReadInteger || inst.opcode == Opcode::ReadBytes ||
-                      inst.opcode == Opcode::ExpectBytes || inst.opcode == Opcode::MatchRegExp ||
-                      inst.opcode == Opcode::ScanBytes || inst.opcode == Opcode::ParseSubunit ) {
-                if ( ! inst.args.empty() && bounded_states.contains(inst.args[0].index) )
+            else if ( flow == StateFlow::FirstOfTuple ) {
+                if ( state_in )
                     bounded_tuples.insert(inst_id.index);
             }
             else if ( inst.opcode == Opcode::TupleGet && ! inst.args.empty() &&
@@ -489,6 +490,7 @@ private:
                       std::get<TupleGetPayload>(inst.payload).index == 0 &&
                       bounded_tuples.contains(inst.args[0].index) )
                 bounded_states.insert(inst_id.index);
+
             if ( inst.opcode == Opcode::LeaveBound &&
                  (inst.args.empty() || ! bounded_states.contains(inst.args[0].index)) )
                 _emitter.emit("invalid-parser-operation",
@@ -831,6 +833,13 @@ private:
             _verifyOperand(function_id, inst_id, block_id, constraint, a, inst.args[a], defined, function_result_type);
         }
 
+        if ( schema->parser_only && _package.isValid(function_id) &&
+             _package.function(function_id).kind != FunctionKind::Parser )
+            _emitter.emit("parser-only-in-normal-function",
+                          "%s may only be used in a parser function",
+                          inst_id,
+                          schema->spelling.data());
+
         _verifyResultType(inst_id, inst, *schema);
         _verifyOpcodeSpecific(function_id, inst_id, inst);
         _verifyBorrows(function_id, inst_id, inst);
@@ -978,22 +987,6 @@ private:
     // the operand's actual structural type, which a static `TypeConstraint` cannot express.
     void _verifyOpcodeSpecific(FunctionId function_id, InstId inst_id, const Inst& inst) {
         switch ( inst.opcode ) {
-            case Opcode::Finish: {
-                if ( _package.isValid(function_id) && _package.function(function_id).kind != FunctionKind::Parser )
-                    _emitter.emit("finish-in-normal-function",
-                                  "parser.finish may only terminate a parser function",
-                                  inst_id);
-                return;
-            }
-
-            case Opcode::Fail: {
-                if ( _package.isValid(function_id) && _package.function(function_id).kind != FunctionKind::Parser )
-                    _emitter.emit("fail-in-normal-function",
-                                  "parser.fail may only terminate a parser function",
-                                  inst_id);
-                return;
-            }
-
             case Opcode::MatchRegExp: {
                 const auto* payload = std::get_if<RegExpPayload>(&inst.payload);
                 if ( payload && ! _package.isValid(payload->regexp) )

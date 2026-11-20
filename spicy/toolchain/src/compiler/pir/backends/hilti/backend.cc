@@ -501,6 +501,10 @@ protected:
         const auto& inst = package_.inst(id);
         const Storage self{.name = fmt("v_%u", id.index), .owner = id, .type = inst.result_type};
         const Storage cursor{.name = "cursor"};
+        if ( const auto flow = ir::schemaFor(inst.opcode)->state_flow;
+             flow == ir::StateFlow::Fresh || flow == ir::StateFlow::Keeps )
+            return cursor;
+
         switch ( inst.opcode ) {
             case ir::Opcode::Argument: {
                 return _argumentStorage(std::get<ir::ArgumentPayload>(inst.payload).index);
@@ -508,26 +512,21 @@ protected:
             case ir::Opcode::TupleGet: {
                 auto tuple = inst.args[0];
                 auto index = std::get<ir::TupleGetPayload>(inst.payload).index;
-                switch ( package_.inst(tuple).opcode ) {
-                    case ir::Opcode::ReadInteger:
-                    case ir::Opcode::ReadBytes:
-                    case ir::Opcode::ExpectBytes:
-                    case ir::Opcode::MatchRegExp:
-                    case ir::Opcode::ScanBytes:
-                        return index == 0 ?
-                                   cursor :
-                                   Storage{.name = fmt("v_%u", tuple.index), .owner = tuple, .type = inst.result_type};
+                const auto& producer = package_.inst(tuple);
+                if ( ir::schemaFor(producer.opcode)->state_flow != ir::StateFlow::FirstOfTuple )
+                    return self;
+
+                if ( index == 0 )
+                    return cursor;
+
+                switch ( producer.opcode ) {
                     case ir::Opcode::ParseSubunit:
-                        return index == 0 ? cursor :
-                                            Storage{.name = fmt("v_%u_unit", tuple.index),
-                                                    .owner = tuple,
-                                                    .type = inst.result_type};
+                        return Storage{.name = fmt("v_%u_unit", tuple.index), .owner = tuple, .type = inst.result_type};
                     case ir::Opcode::RepeatToBound:
-                        return index == 0 ? cursor :
-                                            Storage{.name = fmt("carry_%u_%u", tuple.index, index),
-                                                    .owner = tuple,
-                                                    .type = inst.result_type};
-                    default: return self;
+                        return Storage{.name = fmt("carry_%u_%u", tuple.index, index),
+                                       .owner = tuple,
+                                       .type = inst.result_type};
+                    default: return Storage{.name = fmt("v_%u", tuple.index), .owner = tuple, .type = inst.result_type};
                 }
             }
             // These extend or address the storage of their first operand.
@@ -535,10 +534,6 @@ protected:
             case ir::Opcode::VectorAppend:
             case ir::Opcode::SetInsert:
             case ir::Opcode::FieldPlace: return _storage(inst.args[0]);
-            case ir::Opcode::EnterBound:
-            case ir::Opcode::LeaveBound:
-            case ir::Opcode::RequireProgress:
-            case ir::Opcode::ReleaseInput: return cursor;
             case ir::Opcode::GlobalPlace:
                 return Storage{.name = names_.globals.at(std::get<ir::GlobalPayload>(inst.payload).global.index)};
             case ir::Opcode::ForeignConstant: return Storage{.name = std::get<ir::StringLiteral>(inst.payload).value};
