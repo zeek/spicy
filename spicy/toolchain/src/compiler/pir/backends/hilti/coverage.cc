@@ -71,10 +71,9 @@ void checkRegion(const ir::Package& package,
     for ( auto block_id : package.region(region).blocks ) {
         for ( auto id : package.block(block_id).insts ) {
             const auto& inst = package.inst(id);
-            const auto* schema = ir::schemaFor(inst.opcode);
             auto unsupported = [&](std::string reason) {
                 report(out,
-                       schema ? std::string(schema->spelling) : "instruction",
+                       std::string(ir::schemaFor(inst.opcode).spelling),
                        std::move(reason),
                        toLocation(package, inst.span));
             };
@@ -180,10 +179,9 @@ void checkProcedureRegion(const ir::Package& package, ir::RegionId region, std::
     for ( auto block_id : package.region(region).blocks ) {
         for ( auto id : package.block(block_id).insts ) {
             const auto& inst = package.inst(id);
-            const auto* schema = ir::schemaFor(inst.opcode);
             auto unsupported = [&](std::string reason) {
                 report(out,
-                       schema ? std::string(schema->spelling) : "instruction",
+                       std::string(ir::schemaFor(inst.opcode).spelling),
                        std::move(reason),
                        toLocation(package, inst.span));
             };

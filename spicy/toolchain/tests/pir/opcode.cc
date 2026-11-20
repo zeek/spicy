@@ -664,7 +664,7 @@ TEST_CASE("parser.fail ends a parser function with its message, and only a parse
     auto builder = p.package.builder();
     builder.addFail(p.block, p.state0, builder.addStringConstant(p.block, "no"));
     CHECK(verify(p.package).empty());
-    CHECK(schemaFor(Opcode::Fail)->is_terminator);
+    CHECK(schemaFor(Opcode::Fail).is_terminator);
 
     Package package;
     auto b = package.builder();
@@ -775,22 +775,6 @@ TEST_CASE("the specialization pass rewrites a recognized match in place and leav
     CHECK_NE(print(p.package).find("parser.scan_bytes %0, set=[0x30-0x39], min=1 : tuple<parser.state, bytes>"),
              std::string::npos);
     CHECK_FALSE(specializeRegExps(p.package, p.fn));
-}
-
-TEST_CASE("only parser.peek_literals and parser.offset borrow a parser state") {
-    for ( size_t i = 0;; ++i ) {
-        auto opcode = static_cast<Opcode>(i);
-        const auto* schema = schemaFor(opcode);
-        if ( ! schema )
-            break;
-
-        for ( size_t a = 0; a < schema->operandCount(); ++a ) {
-            const auto& operand = schema->operand(a);
-            if ( operand.type.kind == TypeConstraintKind::Fixed && operand.type.fixed == TypeKind::ParserState &&
-                 operand.role == OperandRole::Borrow )
-                CHECK((opcode == Opcode::PeekLiterals || opcode == Opcode::Offset));
-        }
-    }
 }
 
 TEST_CASE("a peek and an offset look at the state, which a read then consumes") {

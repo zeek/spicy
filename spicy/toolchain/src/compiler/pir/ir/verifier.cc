@@ -484,8 +484,7 @@ private:
             defined.insert(inst_id.index);
 
             const auto& inst = _package.inst(inst_id);
-            const auto* schema = schemaFor(inst.opcode);
-            const auto flow = schema ? schema->state_flow : StateFlow::None;
+            const auto flow = schemaFor(inst.opcode).state_flow;
             const bool state_in = ! inst.args.empty() && bounded_states.contains(inst.args[0].index);
 
             if ( inst.opcode == Opcode::RegionArgument && owner.isSet() &&
@@ -696,9 +695,6 @@ private:
                 continue;
             }
 
-            if ( ! schemaFor(inst.opcode) )
-                continue;
-
             // The operands are checked against the consumptions that came before them, so a value that this
             // instruction consumes is not reported against itself.
             for ( size_t a = 0; a < inst.args.size(); ++a ) {
@@ -807,36 +803,31 @@ private:
                           inst.parent.index,
                           block_id.index);
 
-        const auto* schema = schemaFor(inst.opcode);
-        if ( ! schema ) {
-            _emitter.emit("unrecognized-opcode", "unrecognized opcode", inst_id);
-            return;
-        }
-
-        if ( schema->is_terminator && ! is_last_in_block )
+        const auto& schema = schemaFor(inst.opcode);
+        if ( schema.is_terminator && ! is_last_in_block )
             _emitter.emit("terminator-not-last", "terminator is not the last instruction in its block", inst_id);
 
-        if ( ! schema->is_terminator && is_last_in_block )
+        if ( ! schema.is_terminator && is_last_in_block )
             _emitter.emit("missing-terminator", "block does not end in a terminator", block_id);
 
         // A void return has no operand; a value-returning one has exactly one, checked against its function below.
         bool void_return = inst.opcode == Opcode::Return && inst.args.empty();
-        if ( ! void_return && (schema->variadic ? inst.args.size() < schema->operandCount() :
-                                                  inst.args.size() != schema->operandCount()) )
+        if ( ! void_return &&
+             (schema.variadic ? inst.args.size() < schema.operandCount() : inst.args.size() != schema.operandCount()) )
             _emitter.emit("operand-count-mismatch",
                           "expected %zu operand(s), got %zu",
                           inst_id,
-                          schema->operandCount(),
+                          schema.operandCount(),
                           inst.args.size());
         if ( void_return && function_result_type != _package.voidType() )
             _emitter.emit("operand-count-mismatch",
                           "expected %zu operand(s), got %zu",
                           inst_id,
-                          schema->operandCount(),
+                          schema.operandCount(),
                           0);
 
-        if ( ! payloadMatchesKind(inst.payload, schema->payload_kind) ) {
-            if ( schema->payload_kind == PayloadKind::None )
+        if ( inst.payload.index() != schema.payload_index ) {
+            if ( schema.payload_index == 0 )
                 _emitter.emit("unexpected-payload", "unexpected integer payload", inst_id);
             else
                 _emitter.emit("missing-payload", "missing required integer payload", inst_id);
@@ -845,18 +836,18 @@ private:
         // Opcodes without operand type constraints (such as calls) still need their operands checked for validity,
         // block membership, and definition order.
         for ( size_t a = 0; a < inst.args.size(); ++a ) {
-            const TypeConstraint* constraint = schema->operandCount() == 0 ? nullptr : &schema->operand(a).type;
+            const TypeConstraint* constraint = schema.operandCount() == 0 ? nullptr : &schema.operand(a).type;
             _verifyOperand(function_id, inst_id, block_id, constraint, a, inst.args[a], defined, function_result_type);
         }
 
-        if ( schema->parser_only && _package.isValid(function_id) &&
+        if ( schema.parser_only && _package.isValid(function_id) &&
              _package.function(function_id).kind != FunctionKind::Parser )
             _emitter.emit("parser-only-in-normal-function",
                           "%s may only be used in a parser function",
                           inst_id,
-                          schema->spelling.data());
+                          schema.spelling.data());
 
-        _verifyResultType(inst_id, inst, *schema);
+        _verifyResultType(inst_id, inst, schema);
         _verifyOpcodeSpecific(function_id, inst_id, inst);
         _verifyBorrows(function_id, inst_id, inst);
     }
@@ -1799,7 +1790,7 @@ private:
                          typeDiscipline(_package, inst.result_type) == ValueDiscipline::Affine )
                         consume(slot_of(inst.args[0], payload->index), inst_id);
                 }
-                else if ( schemaFor(inst.opcode) ) {
+                else {
                     // An instruction reads all of its operands before it consumes any, so operand order does not
                     // matter.
                     std::vector<uint64_t> consumes;

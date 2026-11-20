@@ -502,7 +502,7 @@ protected:
         const auto& inst = package_.inst(id);
         const Storage self{.name = fmt("v_%u", id.index), .owner = id, .type = inst.result_type};
         const Storage cursor{.name = "cursor"};
-        if ( const auto flow = ir::schemaFor(inst.opcode)->state_flow;
+        if ( const auto flow = ir::schemaFor(inst.opcode).state_flow;
              flow == ir::StateFlow::Fresh || flow == ir::StateFlow::Keeps )
             return cursor;
 
@@ -514,7 +514,7 @@ protected:
                 auto tuple = inst.args[0];
                 auto index = std::get<ir::TupleGetPayload>(inst.payload).index;
                 const auto& producer = package_.inst(tuple);
-                if ( ir::schemaFor(producer.opcode)->state_flow != ir::StateFlow::FirstOfTuple )
+                if ( ir::schemaFor(producer.opcode).state_flow != ir::StateFlow::FirstOfTuple )
                     return self;
 
                 if ( index == 0 )

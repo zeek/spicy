@@ -276,12 +276,11 @@ InstId Builder::addInst(BlockId block,
                         TypeId result_type,
                         InstPayload payload,
                         SourceSpanId span) {
-    [[maybe_unused]] const auto* schema = schemaFor(opcode);
-    assert(schema && "addInst() requires a recognized opcode; use addInstForTesting() for deliberately malformed IR");
+    [[maybe_unused]] const auto& schema = schemaFor(opcode);
     // A void return is the only opcode whose operand count may be zero beyond its variadic form.
-    assert(schema->variadic ? args.size() >= schema->operandCount() :
-                              args.size() == schema->operandCount() || (opcode == Opcode::Return && args.empty()));
-    assert(payloadMatchesKind(payload, schema->payload_kind));
+    assert(schema.variadic ? args.size() >= schema.operandCount() :
+                             args.size() == schema.operandCount() || (opcode == Opcode::Return && args.empty()));
+    assert(payload.index() == schema.payload_index);
 
     return addInstForTesting(block, opcode, std::move(args), result_type, payload, span);
 }

@@ -109,11 +109,11 @@ OperandRole operandRole(const Package& package, const Inst& inst, size_t index) 
         return OperandRole::Borrow;
     }
 
-    const auto* schema = schemaFor(inst.opcode);
-    if ( ! schema || schema->operandCount() == 0 )
+    const auto& schema = schemaFor(inst.opcode);
+    if ( schema.operandCount() == 0 )
         return OperandRole::Borrow;
 
-    return schema->operand(index).role;
+    return schema.operand(index).role;
 }
 
 } // namespace spicy::detail::pir::ir

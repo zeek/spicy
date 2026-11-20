@@ -66,8 +66,7 @@ std::optional<uint64_t> checkedAdd(Constant a, Constant b) {
 
 bool foldInst(Package& package, InstId id) {
     const auto& inst = package.inst(id);
-    const auto* schema = schemaFor(inst.opcode);
-    if ( ! schema || inst.args.size() != schema->operandCount() )
+    if ( inst.args.size() != schemaFor(inst.opcode).operandCount() )
         return false;
 
     switch ( inst.opcode ) {

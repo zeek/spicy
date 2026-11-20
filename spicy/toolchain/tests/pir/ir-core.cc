@@ -207,19 +207,6 @@ TEST_CASE("verifier rejects an ordinary function whose region has no block") {
     CHECK(hasInternalError(diags, "region-block-count-mismatch"));
 }
 
-TEST_CASE("verifier rejects an unrecognized opcode") {
-    Package package;
-    auto builder = package.builder();
-    auto fn = builder.createFunction("bad", builder.int64Type());
-    auto block = builder.createBlock(package.function(fn).root_region);
-    auto bogus_op = static_cast<Opcode>(99);
-    auto c = builder.addInstForTesting(block, bogus_op, {}, builder.int64Type());
-    builder.addReturn(block, c);
-
-    auto diags = verify(package);
-    CHECK(hasInternalError(diags, "unrecognized-opcode"));
-}
-
 TEST_CASE("verifier rejects an instruction after the block terminator") {
     Package package;
     auto builder = package.builder();

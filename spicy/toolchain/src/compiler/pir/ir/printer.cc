@@ -28,12 +28,7 @@ std::string parameterName(const Package& package, const Parameter& parameter) {
     return typeName(package, parameter.type);
 }
 
-std::string_view opcodeName(Opcode opcode) {
-    if ( const auto* schema = schemaFor(opcode) )
-        return schema->spelling;
-
-    return "<unknown-opcode>";
-}
+std::string_view opcodeName(Opcode opcode) { return schemaFor(opcode).spelling; }
 
 std::string printOperand(InstId id) { return fmt("%%%u", id.index); }
 
