@@ -662,7 +662,7 @@ TEST_CASE("parser.read_bytes takes a uint64 length and knows its consumption onl
 
     auto narrow = makeBytesRead([](Builder& b, BlockId block) { return b.addIntConstant(block, b.uint8Type(), 3); });
     auto errors = verify(narrow.package);
-    CHECK(std::ranges::any_of(errors, [](auto& e) { return e.tag == "read-bytes-length-type-mismatch"; }));
+    CHECK(std::ranges::any_of(errors, [](auto& e) { return e.tag == "operand-type-mismatch"; }));
 
     auto flag = makeBytesRead([](Builder& b, BlockId block) { return b.addBoolConstant(block, true); });
     errors = verify(flag.package);
@@ -903,5 +903,5 @@ TEST_CASE("verifier rejects a progress check against an offset that is not a uin
                                              builder.addIntConstant(p.block, builder.int64Type(), 0));
     auto unit1 = builder.addPublishField(p.block, p.unit0, builder.addTupleGet(p.block, read, 1), p.field);
     builder.addParserFinish(p.block, state1, unit1);
-    CHECK(std::ranges::any_of(verify(p.package), [](auto& d) { return d.tag == "invalid-parser-operation"; }));
+    CHECK(std::ranges::any_of(verify(p.package), [](auto& d) { return d.tag == "operand-type-mismatch"; }));
 }

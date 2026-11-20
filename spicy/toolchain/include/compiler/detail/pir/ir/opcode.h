@@ -29,17 +29,32 @@ enum class TypeConstraintKind {
     Fixed,
     SameAsOperand,
     SameAsFunctionResult,
+    /** An integer of exactly `width` bits and `signedness`. */
+    ExactInteger,
+    /** An unsigned integer of any width. */
+    UnsignedInteger,
+    /** `tuple<parser.state, bytes>`, which is what a read of bytes returns. */
+    StateAndBytes,
 };
+
+enum class Signedness { Signed, Unsigned };
 
 struct TypeConstraint {
     TypeConstraintKind kind = TypeConstraintKind::Any;
     TypeKind fixed = TypeKind::Void;
+    uint8_t width = 0;
+    Signedness signedness = Signedness::Unsigned;
 };
 
 constexpr TypeConstraint anyType() { return TypeConstraint{.kind = TypeConstraintKind::Any}; }
 constexpr TypeConstraint fixedType(TypeKind type) {
     return TypeConstraint{.kind = TypeConstraintKind::Fixed, .fixed = type};
 }
+constexpr TypeConstraint exactInteger(uint8_t width, Signedness signedness) {
+    return TypeConstraint{.kind = TypeConstraintKind::ExactInteger, .width = width, .signedness = signedness};
+}
+constexpr TypeConstraint unsignedInteger() { return TypeConstraint{.kind = TypeConstraintKind::UnsignedInteger}; }
+constexpr TypeConstraint stateAndBytes() { return TypeConstraint{.kind = TypeConstraintKind::StateAndBytes}; }
 constexpr TypeConstraint sameAsOperand() { return TypeConstraint{.kind = TypeConstraintKind::SameAsOperand}; }
 constexpr TypeConstraint sameAsFunctionResult() {
     return TypeConstraint{.kind = TypeConstraintKind::SameAsFunctionResult};
@@ -123,8 +138,6 @@ struct TupleGetPayload {
 
     friend constexpr bool operator==(TupleGetPayload, TupleGetPayload) = default;
 };
-
-enum class Signedness { Signed, Unsigned };
 
 // PIR's own byte order so that it doesn't depend on hilti
 enum class ByteOrder { Little, Big, Network, Host };
@@ -665,7 +678,7 @@ inline constexpr ParserOperationContract KSubunitContract{
      *
      * Fails with `&size value N exceeds the remaining stream offset range` if the bound is past the largest offset.
      */ \
-    X(EnterBound, "parser.enter_bound", operands(consume(fixedType(TypeKind::ParserState)), borrow(anyType())), fixedType(TypeKind::ParserState), \
+    X(EnterBound, "parser.enter_bound", operands(consume(fixedType(TypeKind::ParserState)), borrow(unsignedInteger())), fixedType(TypeKind::ParserState), \
       None, flags(FreshState), std::nullopt, fx(ChangesParserState, MayFail)) \
     /**
      * Leaves a bounded region, which was entered via EnterBound. Must consume the full
@@ -697,7 +710,7 @@ inline constexpr ParserOperationContract KSubunitContract{
      *
      * The length is a `uint64`, which the verifier checks.
      */ \
-    X(ReadBytes, "parser.read_bytes", operands(consume(fixedType(TypeKind::ParserState)), borrow(fixedType(TypeKind::Integer))), fixedType(TypeKind::Tuple), \
+    X(ReadBytes, "parser.read_bytes", operands(consume(fixedType(TypeKind::ParserState)), borrow(exactInteger(64, Signedness::Unsigned))), stateAndBytes(), \
       None, flags(StateInTuple), KReadBytesContract, fx(ReadsInput, ChangesParserState, MaySuspend, MayFail)) \
     /**
      * Invokes a foreign function (via its payload). Operands are call arguments. Result
@@ -856,7 +869,7 @@ inline constexpr ParserOperationContract KSubunitContract{
      * Fails at the end of input or its bound with `expected N bytes for bytes literal "L" (A available)`, and with
      * `expected bytes literal "L" but input starts with "I"` on other input.
      */ \
-    X(ExpectBytes, "parser.expect_bytes", operands(consume(fixedType(TypeKind::ParserState))), fixedType(TypeKind::Tuple), \
+    X(ExpectBytes, "parser.expect_bytes", operands(consume(fixedType(TypeKind::ParserState))), stateAndBytes(), \
       BytesLiteral, flags(StateInTuple), KExpectBytesContract, fx(ReadsInput, ChangesParserState, MaySuspend, MayFail)) \
     /**
      * Ends the parser function with a parse error whose description is its string operand.
@@ -873,7 +886,7 @@ inline constexpr ParserOperationContract KSubunitContract{
      *
      * The runtime's matcher is allocated for each match.
      */ \
-    X(MatchRegExp, "parser.match_regexp", operands(consume(fixedType(TypeKind::ParserState))), fixedType(TypeKind::Tuple), \
+    X(MatchRegExp, "parser.match_regexp", operands(consume(fixedType(TypeKind::ParserState))), stateAndBytes(), \
       RegExp, flags(StateInTuple), KMatchRegExpContract, fx(ReadsInput, ChangesParserState, Allocates, MaySuspend, MayFail)) \
     /**
      * Consumes the longest run of bytes that are in the set of its payload, and returns a tuple with the updated parser
@@ -884,7 +897,7 @@ inline constexpr ParserOperationContract KSubunitContract{
      *
      * A scan reads input as a match does, but has no matcher to allocate.
      */ \
-    X(ScanBytes, "parser.scan_bytes", operands(consume(fixedType(TypeKind::ParserState))), fixedType(TypeKind::Tuple), \
+    X(ScanBytes, "parser.scan_bytes", operands(consume(fixedType(TypeKind::ParserState))), stateAndBytes(), \
       ScanBytes, flags(StateInTuple), KMatchRegExpContract, fx(ReadsInput, ChangesParserState, MaySuspend, MayFail)) \
     /**
      * Looks at the input without consuming it, and returns an `int64` that tells which literal of its payload the input
@@ -894,12 +907,12 @@ inline constexpr ParserOperationContract KSubunitContract{
      *
      * A peek reads input and waits for it like a read, but consumes nothing.
      */ \
-    X(PeekLiterals, "parser.peek_literals", operands(borrow(fixedType(TypeKind::ParserState))), fixedType(TypeKind::Integer), \
+    X(PeekLiterals, "parser.peek_literals", operands(borrow(fixedType(TypeKind::ParserState))), exactInteger(64, Signedness::Signed), \
       LiteralSet, flags(), KPeekLiteralsContract, fx(ReadsInput, MaySuspend, MayFail)) \
     /**
      * The offset of the cursor of its parser state, as a `uint64`. Borrows the parser state.
      */ \
-    X(Offset, "parser.offset", operands(borrow(fixedType(TypeKind::ParserState))), fixedType(TypeKind::Integer), \
+    X(Offset, "parser.offset", operands(borrow(fixedType(TypeKind::ParserState))), exactInteger(64, Signedness::Unsigned), \
       None, flags(), std::nullopt, fx()) \
     /**
      * Passes its parser state through, unless the state's offset equals its second operand, a `uint64` offset that was
@@ -907,7 +920,7 @@ inline constexpr ParserOperationContract KSubunitContract{
      *
      * The offset is a `uint64`, which the verifier checks.
      */ \
-    X(RequireProgress, "parser.require_progress", operands(consume(fixedType(TypeKind::ParserState)), borrow(fixedType(TypeKind::Integer))), fixedType(TypeKind::ParserState), \
+    X(RequireProgress, "parser.require_progress", operands(consume(fixedType(TypeKind::ParserState)), borrow(exactInteger(64, Signedness::Unsigned))), fixedType(TypeKind::ParserState), \
       None, flags(KeepsState), std::nullopt, fx(ChangesParserState, MayFail))
 // clang-format on
 

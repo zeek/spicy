@@ -418,6 +418,22 @@ private:
                 return _package.isValid(type_id) && _package.type(type_id).kind == constraint.fixed;
             case TypeConstraintKind::SameAsOperand: return false;
             case TypeConstraintKind::SameAsFunctionResult: return type_id == function_result_type;
+            case TypeConstraintKind::ExactInteger:
+                return _package.isValid(type_id) && _package.type(type_id).kind == TypeKind::Integer &&
+                       _package.type(type_id).integer ==
+                           IntegerType{.width = constraint.width, .signedness = constraint.signedness};
+            case TypeConstraintKind::UnsignedInteger:
+                return _package.isValid(type_id) && _package.type(type_id).kind == TypeKind::Integer &&
+                       _package.type(type_id).integer.signedness == Signedness::Unsigned;
+            case TypeConstraintKind::StateAndBytes: {
+                if ( ! _package.isValid(type_id) || _package.type(type_id).kind != TypeKind::Tuple )
+                    return false;
+
+                const auto& elements = _package.type(type_id).type_arguments;
+                return elements.size() == 2 && _package.isValid(elements[0]) && _package.isValid(elements[1]) &&
+                       _package.type(elements[0]).kind == TypeKind::ParserState &&
+                       _package.type(elements[1]).kind == TypeKind::Bytes;
+            }
         }
 
         return false;
@@ -993,18 +1009,8 @@ private:
                     _emitter.emit("regexp-invalid-id",
                                   "parser.match_regexp does not reference a valid regular expression",
                                   inst_id);
-            }
-                [[fallthrough]];
-            case Opcode::ScanBytes:
-            case Opcode::ExpectBytes:
-                if ( ! _package.isValid(inst.result_type) || _package.type(inst.result_type).kind != TypeKind::Tuple ||
-                     _package.type(inst.result_type).type_arguments.size() != 2 ||
-                     _package.type(inst.result_type).type_arguments[0] != _typeOfKind(TypeKind::ParserState) ||
-                     _package.type(inst.result_type).type_arguments[1] != _typeOfKind(TypeKind::Bytes) )
-                    _emitter.emit("invalid-parser-operation",
-                                  "parser operation has inconsistent types, payload, or region signature",
-                                  inst_id);
                 return;
+            }
 
             case Opcode::PeekLiterals: {
                 const auto* payload = std::get_if<LiteralSetPayload>(&inst.payload);
@@ -1018,27 +1024,8 @@ private:
                                       "parser.peek_literals needs distinct, non-empty literals",
                                       inst_id);
                 }
-                if ( inst.result_type != _integer(64, Signedness::Signed) )
-                    _emitter.emit("invalid-parser-operation",
-                                  "parser operation has inconsistent types, payload, or region signature",
-                                  inst_id);
                 return;
             }
-
-            case Opcode::Offset:
-                if ( inst.result_type != _uint64() )
-                    _emitter.emit("invalid-parser-operation",
-                                  "parser operation has inconsistent types, payload, or region signature",
-                                  inst_id);
-                return;
-
-            case Opcode::RequireProgress:
-                if ( inst.args.size() == 2 && _package.isValid(inst.args[1]) &&
-                     _package.inst(inst.args[1]).result_type != _uint64() )
-                    _emitter.emit("invalid-parser-operation",
-                                  "parser operation has inconsistent types, payload, or region signature",
-                                  inst_id);
-                return;
 
             case Opcode::Argument: {
                 const auto* payload = std::get_if<ArgumentPayload>(&inst.payload);
@@ -1543,17 +1530,6 @@ private:
                 }
                 return;
 
-            case Opcode::EnterBound:
-                if ( inst.args.size() == 2 && _package.isValid(inst.args[1]) ) {
-                    auto length_type = _package.inst(inst.args[1]).result_type;
-                    if ( ! _package.isValid(length_type) || _package.type(length_type).kind != TypeKind::Integer ||
-                         _package.type(length_type).integer.signedness != Signedness::Unsigned )
-                        _emitter.emit("invalid-parser-operation",
-                                      "parser operation has inconsistent types, payload, or region signature",
-                                      inst_id);
-                }
-                return;
-
             case Opcode::RepeatToBound: {
                 if ( inst.args.empty() || ! _package.isValid(inst.args[0]) ||
                      ! _package.isValid(_package.inst(inst.args[0]).result_type) ||
@@ -1594,23 +1570,6 @@ private:
                                   inst_id);
                 return;
             }
-
-            case Opcode::ReadBytes:
-                if ( inst.args.size() == 2 && _package.isValid(inst.args[1]) &&
-                     _package.inst(inst.args[1]).result_type != _uint64() )
-                    _emitter.emit("read-bytes-length-type-mismatch",
-                                  "parser.read_bytes's length must be a uint64",
-                                  inst_id);
-                if ( ! _package.isValid(inst.result_type) || _package.type(inst.result_type).kind != TypeKind::Tuple ||
-                     _package.type(inst.result_type).type_arguments.size() != 2 ||
-                     ! _package.isValid(_package.type(inst.result_type).type_arguments[0]) ||
-                     ! _package.isValid(_package.type(inst.result_type).type_arguments[1]) ||
-                     _package.type(_package.type(inst.result_type).type_arguments[0]).kind != TypeKind::ParserState ||
-                     _package.type(_package.type(inst.result_type).type_arguments[1]).kind != TypeKind::Bytes )
-                    _emitter.emit("invalid-parser-operation",
-                                  "parser operation has inconsistent types, payload, or region signature",
-                                  inst_id);
-                return;
 
             default: return;
         }
@@ -1742,30 +1701,6 @@ private:
             transfer(cfg.blocks[pos], state, true);
         }
     }
-
-    // The interned type of `kind`, for a kind that has only one type, if the package has it.
-    TypeId _typeOfKind(TypeKind kind) const {
-        for ( size_t i = 0; i < _package.types().size(); ++i ) {
-            TypeId id{static_cast<uint32_t>(i)};
-            if ( _package.type(id).kind == kind )
-                return id;
-        }
-        return {};
-    }
-
-    // The integer type of this width, if the package has one. The verifier does not add types.
-    TypeId _integer(uint8_t width, Signedness signedness) const {
-        for ( size_t i = 0; i < _package.types().size(); ++i ) {
-            TypeId id{static_cast<uint32_t>(i)};
-            const auto& type = _package.type(id);
-            if ( type.kind == TypeKind::Integer &&
-                 type.integer == IntegerType{.width = width, .signedness = signedness} )
-                return id;
-        }
-        return {};
-    }
-
-    TypeId _uint64() const { return _integer(64, Signedness::Unsigned); }
 
     // The types that `core.equal` compares.
     static bool _isComparable(TypeKind kind) {
@@ -1988,6 +1923,9 @@ private:
             case TypeConstraintKind::Any: return;
 
             case TypeConstraintKind::Fixed:
+            case TypeConstraintKind::ExactInteger:
+            case TypeConstraintKind::UnsignedInteger:
+            case TypeConstraintKind::StateAndBytes:
                 if ( ! _satisfies(schema.result_type, inst.result_type, TypeId{}) )
                     _emitter.emit("result-type-mismatch",
                                   "instruction's result type does not satisfy its required type",
