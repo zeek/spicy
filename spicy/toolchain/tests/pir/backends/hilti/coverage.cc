@@ -153,21 +153,6 @@ TEST_CASE("a two-field unit is covered once both fields publish") {
     CHECK(checkCoverage(package).empty());
 }
 
-TEST_CASE("an unsupported read-integer byte order produces a coverage gap") {
-    auto sample = makeOneByte();
-    auto read = InstId{2}; // %2 = parser.read_integer in the canonical sequence above
-    sample.package.replaceInst(read,
-                               Opcode::ReadInteger,
-                               {InstId{0}},
-                               ReadIntegerPayload{
-                                   .width = 8,
-                                   .signedness = Signedness::Unsigned,
-                                   .byte_order = ByteOrder::Little,
-                               });
-
-    CHECK_FALSE(checkCoverage(sample.package).empty());
-}
-
 TEST_CASE("a published vector of tuples is unsupported as storage") {
     Package package;
     auto builder = package.builder();

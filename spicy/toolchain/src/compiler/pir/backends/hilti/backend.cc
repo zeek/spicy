@@ -22,6 +22,7 @@
 
 #include <spicy/compiler/detail/pir/analyses/field-use.h>
 #include <spicy/compiler/detail/pir/backends/hilti/backend.h>
+#include <spicy/compiler/detail/pir/backends/hilti/coverage.h>
 #include <spicy/compiler/detail/pir/ir/cfg.h>
 
 using ::hilti::util::fmt;
@@ -1837,6 +1838,109 @@ private:
 };
 
 } // namespace
+
+// Where the backend lowers each opcode. A new opcode gets a case here and one in `_lowerInstBody()`.
+namespace {
+
+enum class LoweredIn { Parser, Procedure, Both };
+
+LoweredIn loweredIn(ir::Opcode opcode) {
+    switch ( opcode ) {
+        case ir::Opcode::RegionArgument:
+        case ir::Opcode::UnitCreate:
+        case ir::Opcode::PublishField:
+        case ir::Opcode::Finish:
+        case ir::Opcode::Yield:
+        case ir::Opcode::EnterBound:
+        case ir::Opcode::LeaveBound:
+        case ir::Opcode::RepeatToBound:
+        case ir::Opcode::ParseSubunit:
+        case ir::Opcode::ReadInteger:
+        case ir::Opcode::ReadBytes:
+        case ir::Opcode::ReleaseInput:
+        case ir::Opcode::ExpectBytes:
+        case ir::Opcode::Fail:
+        case ir::Opcode::MatchRegExp:
+        case ir::Opcode::ScanBytes:
+        case ir::Opcode::PeekLiterals:
+        case ir::Opcode::Offset:
+        case ir::Opcode::RequireProgress: return LoweredIn::Parser;
+
+        case ir::Opcode::Return:
+        case ir::Opcode::GlobalPlace:
+        case ir::Opcode::SetEmpty:
+        case ir::Opcode::SetInsert:
+        case ir::Opcode::ForeignConstant:
+        case ir::Opcode::PortConstant:
+        case ir::Opcode::LocalPlace:
+        case ir::Opcode::Store:
+        case ir::Opcode::BytesConstant: return LoweredIn::Procedure;
+
+        // Byte bounds may compute their length from calls, constants, and fields. A unit's switch needs control flow
+        // and merges, and the message of a failure is formatted from the strings.
+        case ir::Opcode::Argument:
+        case ir::Opcode::IntConstant:
+        case ir::Opcode::Convert:
+        case ir::Opcode::Phi:
+        case ir::Opcode::Upsilon:
+        case ir::Opcode::Add:
+        case ir::Opcode::Call:
+        case ir::Opcode::OpaqueOp:
+        case ir::Opcode::FieldPlace:
+        case ir::Opcode::VectorEmpty:
+        case ir::Opcode::VectorAppend:
+        case ir::Opcode::Load:
+        case ir::Opcode::Tuple:
+        case ir::Opcode::TupleGet:
+        case ir::Opcode::BoolConstant:
+        case ir::Opcode::StringConstant:
+        case ir::Opcode::Branch:
+        case ir::Opcode::Jump:
+        case ir::Opcode::Switch:
+        case ir::Opcode::Equal: return LoweredIn::Both;
+    }
+
+    ::hilti::logger().internalError(fmt("invalid PIR opcode %d", static_cast<int>(opcode)));
+}
+
+} // namespace
+
+std::optional<std::string> unsupportedInParser(const ir::Package& package, const ir::Inst& inst) {
+    if ( loweredIn(inst.opcode) == LoweredIn::Procedure )
+        return "procedural lowering is not supported";
+
+    // Values that a unit or a loop carries are stored by the backend.
+    switch ( inst.opcode ) {
+        case ir::Opcode::Argument:
+        case ir::Opcode::RegionArgument:
+        case ir::Opcode::TupleGet:
+        case ir::Opcode::UnitCreate:
+        case ir::Opcode::PublishField:
+        case ir::Opcode::Finish:
+        case ir::Opcode::Yield:
+        case ir::Opcode::VectorEmpty:
+        case ir::Opcode::VectorAppend:
+        case ir::Opcode::EnterBound:
+        case ir::Opcode::LeaveBound:
+        case ir::Opcode::ReleaseInput:
+        case ir::Opcode::RepeatToBound:
+            for ( size_t i = 1; i < inst.args.size(); ++i ) {
+                if ( ! isStorageType(package, package.inst(inst.args[i]).result_type) )
+                    return "carried values must be storage types the HILTI backend can represent";
+            }
+
+            return {};
+
+        default: return {};
+    }
+}
+
+std::optional<std::string> unsupportedInProcedure(const ir::Inst& inst) {
+    if ( loweredIn(inst.opcode) == LoweredIn::Parser )
+        return "not a procedural operation the HILTI backend can lower";
+
+    return {};
+}
 
 // The runtime entry of one parser root: a `parse1` adapter with the runtime's endpoint signature, the
 // `spicy_rt::Parser` record that describes the parser, and the initialization that registers that record. The record

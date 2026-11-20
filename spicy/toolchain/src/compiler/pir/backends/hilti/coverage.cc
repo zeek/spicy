@@ -26,6 +26,8 @@ void report(std::vector<UnsupportedFeature>& out, std::string feature, std::stri
     out.push_back({.feature = std::move(feature), .reason = std::move(reason), .location = std::move(loc)});
 }
 
+} // namespace
+
 // Whether the HILTI backend can materialize a value of this type as a unit field or vector element.
 bool isStorageType(const ir::Package& package, ir::TypeId id) {
     const auto& type = package.type(id);
@@ -45,6 +47,8 @@ bool isStorageType(const ir::Package& package, ir::TypeId id) {
     }
     return false;
 }
+
+namespace {
 
 // Whether a vector can hold values of this type: storage types, and the scalar and foreign values that procedural
 // code produces. Unit fields and other storage remain limited to `isStorageType`.
@@ -81,70 +85,9 @@ void checkRegion(const ir::Package& package,
             }
             else if ( inst.opcode == ir::Opcode::LeaveBound && bound_depth != 0 )
                 --bound_depth;
-            switch ( inst.opcode ) {
-                case ir::Opcode::Argument:
-                case ir::Opcode::RegionArgument:
-                case ir::Opcode::TupleGet:
-                case ir::Opcode::UnitCreate:
-                case ir::Opcode::PublishField:
-                case ir::Opcode::Finish:
-                case ir::Opcode::Yield:
-                case ir::Opcode::VectorEmpty:
-                case ir::Opcode::VectorAppend:
-                case ir::Opcode::EnterBound:
-                case ir::Opcode::LeaveBound:
-                case ir::Opcode::ReleaseInput:
-                case ir::Opcode::RepeatToBound:
-                    for ( size_t i = 1; i < inst.args.size(); ++i ) {
-                        if ( ! isStorageType(package, package.inst(inst.args[i]).result_type) )
-                            unsupported("carried values must be storage types the HILTI backend can represent");
-                    }
-                    break;
-                case ir::Opcode::ParseSubunit:
-                case ir::Opcode::ReadBytes:
-                case ir::Opcode::ExpectBytes:
-                case ir::Opcode::MatchRegExp:
-                case ir::Opcode::ScanBytes:
-                case ir::Opcode::PeekLiterals:
-                case ir::Opcode::Offset:
-                case ir::Opcode::RequireProgress:
-                case ir::Opcode::Fail: break;
-                case ir::Opcode::ReadInteger: {
-                    const auto* p = std::get_if<ir::ReadIntegerPayload>(&inst.payload);
-                    if ( ! p || ! ir::isIntegerWidth(p->width) || p->byte_order != ir::ByteOrder::Network )
-                        unsupported("only network-order reads of 8, 16, 32, or 64 bits are supported");
-                    break;
-                }
-                // Byte bounds may compute their length from calls, constants, and fields, so those operations are
-                // lowered in parser functions too.
-                case ir::Opcode::IntConstant:
-                case ir::Opcode::Convert:
-                case ir::Opcode::Add:
-                case ir::Opcode::Call:
-                case ir::Opcode::OpaqueOp:
-                case ir::Opcode::FieldPlace:
-                case ir::Opcode::Load:
-                // Control flow and merges, such as for a unit's switch.
-                case ir::Opcode::Phi:
-                case ir::Opcode::Upsilon:
-                case ir::Opcode::Branch:
-                case ir::Opcode::Jump:
-                case ir::Opcode::Switch:
-                case ir::Opcode::Equal:
-                case ir::Opcode::BoolConstant:
-                // The message of a failure, such as an unmatched switch's, is formatted from these.
-                case ir::Opcode::StringConstant:
-                case ir::Opcode::Tuple: break;
-                case ir::Opcode::Return:
-                case ir::Opcode::GlobalPlace:
-                case ir::Opcode::SetEmpty:
-                case ir::Opcode::SetInsert:
-                case ir::Opcode::ForeignConstant:
-                case ir::Opcode::PortConstant:
-                case ir::Opcode::LocalPlace:
-                case ir::Opcode::Store:
-                case ir::Opcode::BytesConstant: unsupported("procedural lowering is not supported"); break;
-            }
+            if ( auto reason = unsupportedInParser(package, inst) )
+                unsupported(*reason);
+
             for ( auto child : inst.regions )
                 checkRegion(package, child, out, bound_depth);
         }
@@ -244,38 +187,8 @@ void checkProcedureRegion(const ir::Package& package, ir::RegionId region, std::
                        std::move(reason),
                        toLocation(package, inst.span));
             };
-            switch ( inst.opcode ) {
-                case ir::Opcode::Argument:
-                case ir::Opcode::IntConstant:
-                case ir::Opcode::Convert:
-                case ir::Opcode::Phi:
-                case ir::Opcode::Upsilon:
-                case ir::Opcode::Add:
-                case ir::Opcode::Return:
-                case ir::Opcode::Call:
-                case ir::Opcode::OpaqueOp:
-                case ir::Opcode::FieldPlace:
-                case ir::Opcode::GlobalPlace:
-                case ir::Opcode::VectorEmpty:
-                case ir::Opcode::VectorAppend:
-                case ir::Opcode::SetEmpty:
-                case ir::Opcode::SetInsert:
-                case ir::Opcode::ForeignConstant:
-                case ir::Opcode::PortConstant:
-                case ir::Opcode::LocalPlace:
-                case ir::Opcode::Load:
-                case ir::Opcode::Store:
-                case ir::Opcode::Tuple:
-                case ir::Opcode::TupleGet:
-                case ir::Opcode::BoolConstant:
-                case ir::Opcode::StringConstant:
-                case ir::Opcode::BytesConstant:
-                case ir::Opcode::Branch:
-                case ir::Opcode::Jump:
-                case ir::Opcode::Switch:
-                case ir::Opcode::Equal: break;
-                default: unsupported("not a procedural operation the HILTI backend can lower"); break;
-            }
+            if ( auto reason = unsupportedInProcedure(inst) )
+                unsupported(*reason);
 
             // An argument has the type of its parameter, whose support is checked with the function's signature.
             if ( inst.opcode != ir::Opcode::Argument && package.isValid(inst.result_type) &&

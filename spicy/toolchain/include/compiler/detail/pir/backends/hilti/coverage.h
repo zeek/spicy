@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <optional>
+#include <string>
 #include <vector>
 
 #include <spicy/compiler/detail/pir/ir/package.h>
@@ -30,5 +32,17 @@ namespace spicy::detail::pir::backend::hilti {
  */
 std::vector<UnsupportedFeature> checkCoverage(const ir::Package& package,
                                               const std::vector<TargetBinding>& bindings = {});
+
+/** Whether the backend can materialize a value of this type as a unit field or vector element. */
+bool isStorageType(const ir::Package& package, ir::TypeId id);
+
+/**
+ * Why the backend does not lower `inst` inside a parser function, if it does not. The switch is next to the lowering
+ * in `backend.cc`, so that a new opcode gets both.
+ */
+std::optional<std::string> unsupportedInParser(const ir::Package& package, const ir::Inst& inst);
+
+/** Why the backend does not lower `inst` inside an ordinary function, if it does not. */
+std::optional<std::string> unsupportedInProcedure(const ir::Inst& inst);
 
 } // namespace spicy::detail::pir::backend::hilti
