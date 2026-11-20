@@ -564,15 +564,6 @@ TEST_CASE("a call must pass the type and count of each parameter") {
     CHECK(hasInternalError(diags, "call-argument-count-mismatch"));
 }
 
-TEST_CASE("a call stays an ordered effect that reads and writes places") {
-    auto effects = effectsFor(Opcode::Call);
-    CHECK(effects.reads_places);
-    CHECK(effects.writes_places);
-    CHECK(effects.reads_world);
-    CHECK(effects.writes_world);
-    CHECK_EQ(schemaFor(Opcode::Call)->is_pure, false);
-}
-
 namespace {
 
 // A function that takes a unit and loops from `head` through `body`, and returns from `exit`.

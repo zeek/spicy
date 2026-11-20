@@ -17,21 +17,6 @@ using namespace spicy::detail::pir::passes;
 
 TEST_SUITE_BEGIN("PIR opcode schema");
 
-TEST_CASE("parser.read_integer's outcome contract exactly covers success, suspension, EOD, and gap") {
-    const auto* schema = schemaFor(Opcode::ReadInteger);
-    REQUIRE(schema);
-    REQUIRE(schema->parser_contract.has_value());
-    const auto& contract = *schema->parser_contract;
-
-    CHECK_EQ(contract.success_consumption_bytes, -1);
-    CHECK_EQ(contract.insufficient_input, SuspendBehavior::SuspendAndRetry);
-    CHECK_EQ(contract.eod, FailureOutcome::UnexpectedEod);
-    CHECK_EQ(contract.gap, FailureOutcome::Gap);
-
-    // Distinct outcomes must not collapse into one shared value.
-    CHECK_NE(contract.eod, contract.gap);
-}
-
 TEST_CASE("core.tuple_get projects the correct element from a two-element tuple") {
     Package package;
     auto builder = package.builder();
@@ -646,19 +631,14 @@ BytesRead makeBytesRead(MakeLength make_length) {
 
 } // namespace
 
-TEST_CASE("parser.read_bytes takes a uint64 length and knows its consumption only for a constant") {
+TEST_CASE("parser.read_bytes takes a uint64 length") {
     auto constant = makeBytesRead([](Builder& b, BlockId block) { return b.addIntConstant(block, b.uint64Type(), 3); });
     REQUIRE(verify(constant.package).empty());
-    auto contract = parserContractFor(constant.package, constant.package.inst(constant.read));
-    REQUIRE(contract);
-    CHECK_EQ(contract->success_consumption_bytes, 3);
-    CHECK_EQ(contract->bound, FailureOutcome::BoundExceeded);
 
     auto computed = makeBytesRead([](Builder& b, BlockId block) {
         return b.addAdd(block, b.addIntConstant(block, b.uint64Type(), 1), b.addIntConstant(block, b.uint64Type(), 2));
     });
     REQUIRE(verify(computed.package).empty());
-    CHECK_EQ(parserContractFor(computed.package, computed.package.inst(computed.read))->success_consumption_bytes, -1);
 
     auto narrow = makeBytesRead([](Builder& b, BlockId block) { return b.addIntConstant(block, b.uint8Type(), 3); });
     auto errors = verify(narrow.package);
@@ -669,14 +649,7 @@ TEST_CASE("parser.read_bytes takes a uint64 length and knows its consumption onl
     CHECK(std::ranges::any_of(errors, [](auto& e) { return e.tag == "operand-type-mismatch"; }));
 }
 
-TEST_CASE("parser.read_integer's consumption is its width") {
-    auto p = makeOneBytePipeline();
-    auto read = p.package.builder().addReadInteger(p.block, p.state0, ReadIntegerPayload{.width = 32});
-    CHECK_EQ(parserContractFor(p.package, p.package.inst(read))->success_consumption_bytes, 4);
-    CHECK_FALSE(parserContractFor(p.package, p.package.inst(p.state0)));
-}
-
-TEST_CASE("parser.expect_bytes yields its literal and knows its consumption and mismatch outcome") {
+TEST_CASE("parser.expect_bytes yields its literal") {
     auto p = makeOneBytePipeline();
     auto builder = p.package.builder();
     auto expect = builder.addExpectBytes(p.block, p.state0, "END");
@@ -684,13 +657,6 @@ TEST_CASE("parser.expect_bytes yields its literal and knows its consumption and 
     CHECK_EQ(p.package.inst(builder.addTupleGet(p.block, expect, 1)).result_type, builder.bytesType());
     builder.addParserFinish(p.block, state, p.unit0);
     CHECK(verify(p.package).empty());
-
-    auto contract = parserContractFor(p.package, p.package.inst(expect));
-    REQUIRE(contract);
-    CHECK_EQ(contract->success_consumption_bytes, 3);
-    CHECK_EQ(contract->mismatch, FailureOutcome::Mismatch);
-    CHECK_FALSE(parserContractFor(p.package, p.package.inst(state)));
-    CHECK(effectsFor(Opcode::ExpectBytes).may_fail);
 }
 
 TEST_CASE("parser.fail ends a parser function with its message, and only a parser function") {
@@ -728,21 +694,6 @@ TEST_CASE("parser.match_regexp yields the matched bytes and continues a suspende
     builder.addParserFinish(p.block, state, p.unit0);
     CHECK(verify(p.package).empty());
     CHECK_NE(print(p.package).find("parser.match_regexp %0, @re%0 : tuple<parser.state, bytes>"), std::string::npos);
-
-    auto contract = parserContractFor(p.package, p.package.inst(match));
-    REQUIRE(contract);
-    CHECK_EQ(contract->success_consumption_bytes, -1);
-    CHECK_EQ(contract->insufficient_input, SuspendBehavior::SuspendAndContinue);
-    CHECK_EQ(contract->eod, FailureOutcome::Mismatch);
-    CHECK_EQ(contract->bound, FailureOutcome::Mismatch);
-    CHECK_EQ(contract->mismatch, FailureOutcome::Mismatch);
-    CHECK_EQ(contract->gap, FailureOutcome::Gap);
-
-    auto effects = effectsFor(Opcode::MatchRegExp);
-    CHECK(effects.reads_input);
-    CHECK(effects.may_suspend);
-    CHECK(effects.may_fail);
-    CHECK(effects.allocates);
 }
 
 TEST_CASE("parser.match_regexp needs a valid regular expression") {
@@ -824,7 +775,6 @@ TEST_CASE("the specialization pass rewrites a recognized match in place and leav
     CHECK_NE(print(p.package).find("parser.scan_bytes %0, set=[0x30-0x39], min=1 : tuple<parser.state, bytes>"),
              std::string::npos);
     CHECK_FALSE(specializeRegExps(p.package, p.fn));
-    CHECK_FALSE(effectsFor(Opcode::ScanBytes).allocates);
 }
 
 TEST_CASE("only parser.peek_literals and parser.offset borrow a parser state") {
@@ -859,17 +809,6 @@ TEST_CASE("a peek and an offset look at the state, which a read then consumes") 
     CHECK_EQ(p.package.inst(offset).result_type, builder.uint64Type());
     CHECK_NE(print(p.package).find("parser.peek_literals %"), std::string::npos);
     CHECK_NE(print(p.package).find("[b\"A\", b\"END\"]"), std::string::npos);
-
-    auto contract = parserContractFor(p.package, p.package.inst(peek));
-    REQUIRE(contract);
-    CHECK_EQ(contract->success_consumption_bytes, 0);
-    CHECK_EQ(contract->insufficient_input, SuspendBehavior::SuspendAndRetry);
-    CHECK_EQ(contract->gap, FailureOutcome::Gap);
-    CHECK_EQ(contract->eod, FailureOutcome::Result);
-    CHECK_FALSE(effectsFor(Opcode::PeekLiterals).changes_parser_state);
-    CHECK(effectsFor(Opcode::PeekLiterals).may_suspend);
-    CHECK_FALSE(effectsFor(Opcode::Offset).may_fail);
-    CHECK(effectsFor(Opcode::RequireProgress).may_fail);
 }
 
 TEST_CASE("verifier rejects a peek of a state that a read already consumed") {

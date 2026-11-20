@@ -513,14 +513,6 @@ TEST_CASE("a foreign call without arguments verifies") {
     CHECK(verify(package).empty());
 }
 
-TEST_CASE("foreign calls are conservative for every analysis") {
-    const auto effects = effectsFor(Opcode::OpaqueOp);
-    CHECK(effects.reads_world);
-    CHECK(effects.writes_world);
-    CHECK(effects.may_fail);
-    CHECK_FALSE(schemaFor(Opcode::OpaqueOp)->is_pure);
-}
-
 TEST_CASE("verifier rejects an opaque argument of a distinct opaque type") {
     Package package;
     auto builder = package.builder();
@@ -1626,14 +1618,6 @@ TEST_CASE("an affine value written by an Upsilon on each arm is consumed once pe
     tb.addLocalPlace(twice.join, twice_phi);
     tb.addReturn(twice.join, tb.addIntConstant(twice.join, tb.int64Type(), 0));
     CHECK(hasInternalError(verify(twice.package), "parser-state-reused"));
-}
-
-TEST_CASE("Phi and Upsilon have shadow effects") {
-    CHECK(effectsFor(Opcode::Phi).reads_shadow);
-    CHECK_FALSE(effectsFor(Opcode::Phi).writes_shadow);
-    CHECK(effectsFor(Opcode::Upsilon).writes_shadow);
-    CHECK_FALSE(schemaFor(Opcode::Phi)->is_pure);
-    CHECK_FALSE(schemaFor(Opcode::Upsilon)->is_pure);
 }
 
 namespace {
