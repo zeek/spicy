@@ -134,9 +134,10 @@ OperandRole operandRole(const Package& package, const Inst& inst, size_t index) 
     }
 
     const auto* schema = schemaFor(inst.opcode);
-    if ( ! schema || schema->operand_roles.empty() )
+    if ( ! schema || schema->operandCount() == 0 )
         return OperandRole::Borrow;
-    return schema->operand_roles[std::min(index, schema->operand_roles.size() - 1)];
+
+    return schema->operand(index).role;
 }
 
 } // namespace spicy::detail::pir::ir

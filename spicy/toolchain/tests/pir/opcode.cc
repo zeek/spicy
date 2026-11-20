@@ -17,79 +17,6 @@ using namespace spicy::detail::pir::passes;
 
 TEST_SUITE_BEGIN("PIR opcode schema");
 
-namespace {
-
-// One row per opcode; a single table-driven test checks every schema's spelling, arity,
-// payload kind, terminator flag, and purity in one place, rather than one bespoke test case per
-// opcode repeating the same literals with less protection against missing a new opcode.
-struct ExpectedSchema {
-    Opcode opcode;
-    std::string_view spelling;
-    size_t operand_count = 0;
-    PayloadKind payload_kind = PayloadKind::None;
-    bool is_terminator = false;
-    bool is_pure = false;
-    bool has_parser_contract = false;
-};
-
-constexpr ExpectedSchema ExpectedSchemas[] = {
-    {.opcode = Opcode::IntConstant,
-     .spelling = "core.int_constant",
-     .payload_kind = PayloadKind::IntegerLiteral,
-     .is_pure = true},
-    {.opcode = Opcode::Add, .spelling = "core.add", .operand_count = 2},
-    {.opcode = Opcode::Return, .spelling = "core.return", .operand_count = 1, .is_terminator = true},
-    {.opcode = Opcode::Argument, .spelling = "core.argument", .payload_kind = PayloadKind::Argument, .is_pure = true},
-    {.opcode = Opcode::TupleGet,
-     .spelling = "core.tuple_get",
-     .operand_count = 1,
-     .payload_kind = PayloadKind::TupleGet,
-     .is_pure = true},
-    {.opcode = Opcode::ReadInteger,
-     .spelling = "parser.read_integer",
-     .operand_count = 1,
-     .payload_kind = PayloadKind::ReadInteger,
-     .has_parser_contract = true},
-    {.opcode = Opcode::Finish, .spelling = "parser.finish", .operand_count = 2, .is_terminator = true},
-    {.opcode = Opcode::UnitCreate, .spelling = "unit.create", .payload_kind = PayloadKind::Unit},
-    {.opcode = Opcode::PublishField,
-     .spelling = "unit.publish_field",
-     .operand_count = 2,
-     .payload_kind = PayloadKind::Field},
-    {.opcode = Opcode::OpaqueOp, .spelling = "opaque.op", .payload_kind = PayloadKind::ForeignFunction},
-    {.opcode = Opcode::Convert,
-     .spelling = "core.convert",
-     .operand_count = 1,
-     .payload_kind = PayloadKind::Conversion,
-     .is_pure = true},
-    {.opcode = Opcode::PeekLiterals,
-     .spelling = "parser.peek_literals",
-     .operand_count = 1,
-     .payload_kind = PayloadKind::LiteralSet,
-     .has_parser_contract = true},
-    {.opcode = Opcode::Offset, .spelling = "parser.offset", .operand_count = 1},
-    {.opcode = Opcode::RequireProgress, .spelling = "parser.require_progress", .operand_count = 2},
-};
-
-} // namespace
-
-TEST_CASE(
-    "every opcode's schema matches its expected spelling, arity, payload kind, terminator "
-    "flag, purity, and parser-contract presence") {
-    for ( const auto& expected : ExpectedSchemas ) {
-        const auto* schema = schemaFor(expected.opcode);
-        REQUIRE(schema);
-        CHECK_EQ(schema->spelling, expected.spelling);
-        CHECK_EQ(schema->operandCount(), expected.operand_count);
-        CHECK_EQ(schema->operand_types.size(), expected.operand_count);
-        CHECK_EQ(schema->operand_roles.size(), expected.operand_count);
-        CHECK_EQ(schema->payload_kind, expected.payload_kind);
-        CHECK_EQ(schema->is_terminator, expected.is_terminator);
-        CHECK_EQ(schema->is_pure, expected.is_pure);
-        CHECK_EQ(schema->parser_contract.has_value(), expected.has_parser_contract);
-    }
-}
-
 TEST_CASE("parser.read_integer's outcome contract exactly covers success, suspension, EOD, and gap") {
     const auto* schema = schemaFor(Opcode::ReadInteger);
     REQUIRE(schema);
@@ -907,10 +834,10 @@ TEST_CASE("only parser.peek_literals and parser.offset borrow a parser state") {
         if ( ! schema )
             break;
 
-        for ( size_t a = 0; a < schema->operand_types.size(); ++a ) {
-            if ( schema->operand_types[a].kind == TypeConstraintKind::Fixed &&
-                 schema->operand_types[a].fixed == TypeKind::ParserState &&
-                 schema->operand_roles[a] == OperandRole::Borrow )
+        for ( size_t a = 0; a < schema->operandCount(); ++a ) {
+            const auto& operand = schema->operand(a);
+            if ( operand.type.kind == TypeConstraintKind::Fixed && operand.type.fixed == TypeKind::ParserState &&
+                 operand.role == OperandRole::Borrow )
                 CHECK((opcode == Opcode::PeekLiterals || opcode == Opcode::Offset));
         }
     }

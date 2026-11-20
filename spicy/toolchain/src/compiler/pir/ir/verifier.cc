@@ -827,9 +827,7 @@ private:
         // Opcodes without operand type constraints (such as calls) still need their operands checked for validity,
         // block membership, and definition order.
         for ( size_t a = 0; a < inst.args.size(); ++a ) {
-            const TypeConstraint* constraint =
-                schema->operand_types.empty() ? nullptr :
-                                                &schema->operand_types[std::min(a, schema->operand_types.size() - 1)];
+            const TypeConstraint* constraint = schema->operandCount() == 0 ? nullptr : &schema->operand(a).type;
             _verifyOperand(function_id, inst_id, block_id, constraint, a, inst.args[a], defined, function_result_type);
         }
 
