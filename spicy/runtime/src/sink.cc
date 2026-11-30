@@ -262,8 +262,31 @@ void Sink::_trim(uint64_t rseq) {
         if ( c->rseq >= rseq )
             break;
 
-        if ( c->data && _cur_rseq < c->rseq )
-            _reportUndelivered(c->rseq, *c->data);
+        assert(rseq >= c->rseq);
+        bool partial = c->rupper > rseq;
+        uint64_t offset = rseq - c->rseq;
+
+        // A chunk's declared length may exceed its actual data size,
+        // so clamp data operations to the bytes we have.
+        auto data_offset = c->data ? std::min(offset, static_cast<uint64_t>(c->data->size())) : offset;
+
+        if ( c->data && _cur_rseq < c->rseq ) {
+            if ( partial )
+                _reportUndelivered(c->rseq, c->data->sub(0, data_offset));
+            else
+                _reportUndelivered(c->rseq, *c->data);
+        }
+
+        // If the chunk reaches beyond the trim point, keep the rest.
+        if ( partial ) {
+            // We can only adjust data for chunks holding data (not gaps).
+            if ( c->data )
+                c->data = c->data->sub(c->data->begin() + data_offset, c->data->end());
+
+            // For both gap and data chunks we can adjust the offset.
+            c->rseq = rseq;
+            break;
+        }
     }
 
     _trim_rseq = rseq;
