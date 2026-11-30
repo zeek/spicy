@@ -17,6 +17,7 @@
 [spicy-verbose]       - consuming look-ahead token
 [spicy-verbose]       - trimming input
 [spicy-verbose]     - got container item
+[spicy-verbose]     - trimming input
 [spicy-verbose]     suspending to wait for more input for stream 0xXXXXXXXX, currently have 0
 [spicy-verbose]     resuming after insufficient input, now have 2 for stream 0xXXXXXXXX
 [spicy-verbose]     - state: type=sync::X2 input="AB" stream=0xXXXXXXXX offsets=1027/0/1027/1029/1029 chunks=1 frozen=no mode=default trim=yes lah=2 lah_token="AB" recovering=no
@@ -25,6 +26,7 @@
 [spicy-verbose]       - consuming look-ahead token
 [spicy-verbose]       - trimming input
 [spicy-verbose]     - got container item
+[spicy-verbose]     - trimming input
 [spicy-verbose]     suspending to wait for more input for stream 0xXXXXXXXX, currently have 0
 [spicy-verbose]     resuming after insufficient input, now have 0 for stream 0xXXXXXXXX
 [spicy-verbose]   - setting field 'xs' to '[b"AB", b"AB"]'

@@ -715,6 +715,7 @@ struct ProductionVisitor : public production::Visitor {
             popDestination();
             stop =
                 pb->newContainerItem(field, meta.container(), destination(), elem, ! meta.container()->isTransient());
+            pb->trimInput();
         }
 
         else if ( ! meta.isFieldProduction() )
