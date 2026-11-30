@@ -304,8 +304,9 @@ private:
     // Skip up to sequence number.
     void _skip(uint64_t rseq);
 
-    // Trim up to sequence number.
-    void _trim(uint64_t rseq);
+    // Trim up to sequence number. If `erase` is true, consumed chunks
+    // are removed and `_trim_rseq` is updated.
+    void _trim(uint64_t rseq, bool erase = true);
 
     // Deliver as much as possible starting at given buffer position.
     void _tryDeliver(ChunkList::iterator c);
@@ -315,7 +316,6 @@ private:
     void _reportOverlap(uint64_t rseq, const hilti::rt::Bytes& old, const hilti::rt::Bytes& new_) const;
     void _reportSkipped(uint64_t rseq) const;
     void _reportUndelivered(uint64_t rseq, const hilti::rt::Bytes& data) const;
-    void _reportUndeliveredUpTo(uint64_t rupper) const;
 
     // Output reassembler state for debugging.
     void _debugReassembler(std::string_view msg,

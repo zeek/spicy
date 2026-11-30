@@ -17,6 +17,25 @@ Undelivered data at position 4: a
 Skipped to position 5
 bcde
  
+Undelivered data at position 4: 45
+Skipped to position 6
+6789
+ 
+Undelivered data at position 4: 45
+Skipped to position 6
+Overlap at 4: 45 vs XY
+6789
+ 
+Undelivered data at position 4: 45
+Skipped to position 6
+Overlap at 4: 45 vs XY
+Overlap at 6: 6789 vs ZABC
+6789
+ 
+Undelivered data at position 4: 45
+Skipped to position 6
+016789AB
+ 
 Undelivered data at position 4: ab
 Skipped to position 8
 
