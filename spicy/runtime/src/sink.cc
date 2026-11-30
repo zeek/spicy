@@ -238,10 +238,7 @@ exit:
 void Sink::_skip(uint64_t rseq) {
     SPICY_RT_DEBUG_VERBOSE(fmt("skipping sink %p to rseq %" PRIu64, this, rseq));
 
-    if ( _auto_trim )
-        _trim(rseq); // will report undelivered
-    else
-        _reportUndeliveredUpTo(rseq);
+    _trim(rseq, _auto_trim); // will report undelivered
 
     _cur_rseq = rseq;
     _last_reassem_rseq = rseq;
@@ -250,7 +247,7 @@ void Sink::_skip(uint64_t rseq) {
     _tryDeliver(_chunks.begin());
 }
 
-void Sink::_trim(uint64_t rseq) {
+void Sink::_trim(uint64_t rseq, bool erase) {
     if ( rseq != UINT64_MAX ) {
         SPICY_RT_DEBUG_VERBOSE(fmt("trimming sink %p to rseq %" PRIu64, this, rseq));
     }
@@ -258,7 +255,7 @@ void Sink::_trim(uint64_t rseq) {
         SPICY_RT_DEBUG_VERBOSE(fmt("trimming sink %p to EOD", this));
     }
 
-    for ( auto c = _chunks.begin(); c != _chunks.end(); c = _chunks.erase(c) ) {
+    for ( auto c = _chunks.begin(); c != _chunks.end(); ) {
         if ( c->rseq >= rseq )
             break;
 
@@ -270,7 +267,7 @@ void Sink::_trim(uint64_t rseq) {
         // so clamp data operations to the bytes we have.
         auto data_offset = c->data ? std::min(offset, static_cast<uint64_t>(c->data->size())) : offset;
 
-        if ( c->data && _cur_rseq < c->rseq ) {
+        if ( c->data && (! erase || _cur_rseq < c->rseq) ) {
             if ( partial )
                 _reportUndelivered(c->rseq, c->data->sub(0, data_offset));
             else
@@ -279,6 +276,10 @@ void Sink::_trim(uint64_t rseq) {
 
         // If the chunk reaches beyond the trim point, keep the rest.
         if ( partial ) {
+            // Without erasing, keep the trimmed head for overlap detection.
+            if ( ! erase )
+                _chunks.insert(c, Chunk(c->data, c->rseq, rseq));
+
             // We can only adjust data for chunks holding data (not gaps).
             if ( c->data )
                 c->data = c->data->sub(c->data->begin() + data_offset, c->data->end());
@@ -287,9 +288,15 @@ void Sink::_trim(uint64_t rseq) {
             c->rseq = rseq;
             break;
         }
+
+        if ( erase )
+            c = _chunks.erase(c);
+        else
+            ++c;
     }
 
-    _trim_rseq = rseq;
+    if ( erase )
+        _trim_rseq = rseq;
 }
 
 void Sink::_tryDeliver(ChunkList::iterator c) {
@@ -350,26 +357,6 @@ void Sink::_reportUndelivered(uint64_t rseq, const hilti::rt::Bytes& data) const
     for ( size_t i = 0; i < _states.size(); i++ )
         if ( auto h = (*_states[i]->parser->__hook_undelivered) )
             h(_units[i], _aseq(rseq), data);
-}
-
-void Sink::_reportUndeliveredUpTo(uint64_t rupper) const {
-    for ( const auto& c : _chunks ) {
-        if ( c.rseq >= rupper )
-            break;
-
-        if ( ! c.data )
-            continue;
-
-        hilti::rt::Bytes b;
-
-        if ( c.rupper <= rupper )
-            b = *c.data;
-
-        else
-            b = c.data->sub(c.rupper - rupper);
-
-        _reportUndelivered(c.rseq, b);
-    }
 }
 
 void Sink::_debugReassembler(std::string_view msg,

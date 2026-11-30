@@ -53,6 +53,35 @@ public type Main = unit {
 
         print " ";
 
+        # Skip into middle of buffered chunk (no auto-trim).
+        self.data.connect(new Sub);
+        self.data.set_auto_trim(False);
+        self.data.write(b"456789", 4);
+        self.data.skip(6);
+        self.data.close();
+
+        print " ";
+
+        # Overlap detection in skipped region (no auto-trim).
+        self.data.connect(new Sub);
+        self.data.set_auto_trim(False);
+        self.data.write(b"456789", 4);
+        self.data.skip(6);
+        self.data.write(b"XY", 4);
+        self.data.close();
+
+        print " ";
+
+        # Overlap extending beyond skipped region (no auto-trim).
+        self.data.connect(new Sub);
+        self.data.set_auto_trim(False);
+        self.data.write(b"456789", 4);
+        self.data.skip(6);
+        self.data.write(b"XYZABC", 4);
+        self.data.close();
+
+        print " ";
+
         # Custom length exceeding actual data size.
         self.data.connect(new Sub);
         self.data.write(b"ab", 4, 10);
@@ -78,5 +107,9 @@ public type Sub = unit {
 
     on %undelivered(seq: uint64, data: bytes) {
         print "Undelivered data at position %u: %s" % (seq, data);
+        }
+
+    on %overlap(seq: uint64, old: bytes, new_: bytes) {
+        print "Overlap at %u: %s vs %s" % (seq, old, new_);
         }
 };
