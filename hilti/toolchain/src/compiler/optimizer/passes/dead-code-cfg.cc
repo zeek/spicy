@@ -167,12 +167,12 @@ struct Mutator : public optimizer::visitor::Mutator {
         }
 
         else if ( data->isA<Expression>() ) {
-            if ( auto* p = data->parent<Statement>(); p && p->hasParent() )
-                node = p;
-
-            // Assignments should keep the RHS as the result.
-            if ( const auto* assign = data->tryAs<expression::Assign>() )
+            if ( const auto* assign = data->tryAs<expression::Assign>() ) {
+                node = data;
                 replace_with = assign->source();
+            }
+            else if ( auto* p = data->parent<Statement>(); p && p->hasParent() )
+                node = p;
         }
 
         else if ( data->isA<Declaration>() ) {

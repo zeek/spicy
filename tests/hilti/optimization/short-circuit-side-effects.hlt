@@ -95,6 +95,19 @@ function void test_assign_before_or() {
     assert(r[1] == True);
 }
 
+# Dead assign as if-condition must not remove the whole if.
+function void test_dead_assign_if_condition() {
+    local x = False;
+    local count = 0;
+    if (x = True)
+        count = count + 1;
+    assert(count == 1);
+
+    if (x = False)
+        count = count + 1;
+    assert(count == 1);
+}
+
 test_or();
 test_and();
 test_if_or();
@@ -103,5 +116,6 @@ test_while_or();
 test_nested();
 test_call_or();
 test_assign_before_or();
+test_dead_assign_if_condition();
 
 }

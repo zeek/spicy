@@ -119,7 +119,8 @@ digraph {
 [debug/optimizer]       - deleting function state: fn
 [debug/optimizer] pass: dead-code-cfg (round 2, pass iteration 1)
 [debug/optimizer]     * function changed: fn
-[debug/optimizer]   [unused-init.hlt:11:5-11:17] statement::Expression "x = True;" -> expression::Ctor "True" (statement result unused)
+[debug/optimizer]   [unused-init.hlt:11:5-11:17] expression::Assign "x = True" -> expression::Ctor "True" (statement result unused)
+[debug/optimizer]   [unused-init.hlt:11:5-11:17] statement::Expression "True;" -> null (statement result unused)
 [debug/optimizer]     -> modified
 [debug/optimizer]   re-resolving AST assuming guarantees <constants-folded>
 [debug/optimizer]   re-processing AST, round 1
