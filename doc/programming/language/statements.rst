@@ -117,11 +117,14 @@ causes the remaining portion of the enclosing loop body to be skipped.
 ::
 
     export TYPE_ID;
+    export MODULE_ID::*;
 
 Prohibits the Spicy optimizer from applying certain aggressive
-optimizations to the given type that might change its externally
-visible properties, such as which fields are actually stored in the
-type's values. See :ref:`optimization` for more.
+optimizations to the given type, and to the types reachable through its
+fields, that might change its externally visible properties, such as
+which fields are actually stored in the type's values. The second form
+applies to all public types of a module. See :ref:`optimization` for
+more.
 
 .. _statement_for:
 
