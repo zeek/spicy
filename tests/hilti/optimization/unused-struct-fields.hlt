@@ -1,10 +1,12 @@
-# @TEST-EXEC: hiltic -d --no-strict-public-api -D optimizer-passes -p %INPUT  >output.hlt 2>debug.log
-# @TEST-EXEC: hiltic -d --no-strict-public-api -j %INPUT  >output
+# @TEST-EXEC: hiltic -D optimizer-passes -p %INPUT  >output.hlt 2>debug.log
+# @TEST-EXEC: hiltic -j %INPUT  >output
 # @TEST-EXEC: echo "----" >>output
 # @TEST-EXEC: cat debug.log | awk '/Struct variables/{p=1; next} p==1 && !/     /{ exit; } p==1{print}' >>output
 # @TEST-EXEC: echo "----" >>output
 # @TEST-EXEC: cat output.hlt >>output
 # @TEST-EXEC: btest-diff output
+# @TEST-EXEC: hiltic -d -p %INPUT >debug.hlt
+# @TEST-EXEC: ! grep -E '(not_accessed_at_all|only_reads|only_writes).*&no-emit' debug.hlt
 #
 # @TEST-DOC: Ensure unused struct fields are properly removed by the optimizer.
 
