@@ -4,6 +4,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <variant>
 
 #include <hilti/ast/ast-context.h>
@@ -553,10 +554,10 @@ private:
         if ( ! var.is_place ) {
             // A native value that cannot be copied moves out of its variable, which may be read once. A second read
             // would need a copy.
-            if ( _isNonCopyableOpaque(_package.inst(var.value).result_type) ) {
-                if ( ! _moved.insert(name->resolvedDeclaration()).second )
-                    return _unsupported("reading a mutable foreign value by copy", name->meta().location());
-            }
+            if ( _isNonCopyableOpaque(_package.inst(var.value).result_type) &&
+                 ! _moved.insert(name->resolvedDeclaration()).second )
+                return _unsupported("reading a mutable foreign value by copy", name->meta().location());
+
             return var.value;
         }
         return _load(var.value, name->meta().location());
@@ -645,6 +646,7 @@ private:
             return _unsupported("the value must have the type of the context element", loc);
 
         std::vector<ir::InstId> elements;
+        elements.reserve(type.type_arguments.size());
         for ( uint32_t i = 0; i < type.type_arguments.size(); ++i )
             elements.push_back(i == target.index ? value : _builder.addTupleGet(_block, tuple, i, span));
         _builder.addStore(_block, target.place, _builder.addTuple(_block, std::move(elements), span), span);
@@ -1694,10 +1696,8 @@ public:
     std::optional<UnsupportedFeature> define() {
         for ( auto& spec : _units )
             spec.function = _builder.createParserFunction(spec.declaration,
-                                                          _builder.parserStateType(),
-                                                          _builder.unitType(spec.declaration),
                                                           internSpan(_package, spec.source->meta().location()),
-                                                          spec.context);
+                                                          spec.context.value_or(ir::TypeId{}));
 
         for ( auto& spec : _units ) {
             if ( auto error = _addHooks(spec) )
@@ -1772,7 +1772,7 @@ private:
                 auto element_type = _procedures.valueType(element->type()->type());
                 if ( ! element->id() || ! element_type || _package.type(*element_type).kind != ir::TypeKind::Integer )
                     return reject("only a tuple of named integers can be a context", decl->meta().location());
-                spec.context_names.push_back(std::string(element->id()));
+                spec.context_names.emplace_back(element->id());
             }
 
             spec.context_type_name = std::string(tuple->typeID());
@@ -1904,7 +1904,7 @@ private:
             // Only `&nosub` is understood, and a conversion changes the type that hooks see.
             if ( (attrs && attrs->attributes().size() > (attrs->find(attribute::kind::Nosub) ? 1U : 0U)) ||
                  field->repeatCount() || field->isContainer() || field->item() ||
-                 ! (field->originalType()->type()->isA<hilti::type::RegExp>()) ||
+                 ! field->originalType()->type()->isA<hilti::type::RegExp>() ||
                  ! (parse_type && parse_type->isA<hilti::type::Bytes>()) ||
                  ! (item_type && item_type->isA<hilti::type::Bytes>()) )
                 return reject("regexp fields with attributes or conversions are not supported yet", field_loc);
@@ -2060,7 +2060,7 @@ private:
                     return reject("hook priorities must be integer literals", decl->meta().location());
             }
 
-            points.push_back({decl, priority});
+            points.push_back({.decl = decl, .priority = priority});
             return std::nullopt;
         };
 
@@ -2670,15 +2670,14 @@ private:
         const auto max =
             ir::truncateBits(UINT64_MAX, type.signedness == ir::Signedness::Signed ? type.width - 1 : type.width);
         if ( auto* literal = ctor->tryAs<hilti::ctor::UnsignedInteger>() ) {
-            if ( literal->value() > max )
+            if ( std::cmp_greater(literal->value(), max) )
                 return std::nullopt;
             return literal->value();
         }
         if ( auto* literal = ctor->tryAs<hilti::ctor::SignedInteger>() ) {
             auto v = literal->value();
-            if ( type.signedness == ir::Signedness::Unsigned ?
-                     v < 0 || static_cast<uint64_t>(v) > max :
-                     v > static_cast<int64_t>(max) || v < -static_cast<int64_t>(max) - 1 )
+            if ( std::cmp_greater(v, max) ||
+                 (type.signedness == ir::Signedness::Unsigned ? v < 0 : v < -static_cast<int64_t>(max) - 1) )
                 return std::nullopt;
             return ir::truncateBits(static_cast<uint64_t>(v), type.width);
         }

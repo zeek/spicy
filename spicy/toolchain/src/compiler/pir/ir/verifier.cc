@@ -187,17 +187,15 @@ public:
                           "a place may only be a parameter or an operand, not a function result, field, or element",
                           id);
 
-        if ( fn.kind == FunctionKind::Normal ) {
-            for ( size_t p = 0; p < fn.parameters.size(); ++p )
-                if ( ! _isValidParameter(fn.parameters[p]) )
+        if ( ! fn.parser() ) {
+            for ( size_t p = 0; p < fn.parameters().size(); ++p )
+                if ( ! _isValidParameter(fn.parameters()[p]) )
                     _emitter.emit("normal-function-invalid-parameter",
                                   "parameter %zu of an ordinary function must have a valid type for its mode: a taken "
                                   "value is not a place, and a borrow is a place or an affine value",
                                   id,
                                   p);
         }
-
-        _verifyFunctionKind(id, fn);
 
         if ( ! _package.isValid(fn.root_region) ) {
             _emitter.emit("invalid-root-region", "function's root region is not a valid region ID", id);
@@ -214,7 +212,7 @@ public:
             _verifyBodyAffinity();
         _endBody();
 
-        if ( fn.kind == FunctionKind::Parser )
+        if ( fn.parser() )
             _verifyPublications(id);
     }
 
@@ -333,84 +331,28 @@ public:
         }
 
         const auto& fn = _package.function(root.function);
-        if ( fn.kind != FunctionKind::Parser ) {
+        if ( ! fn.parser() ) {
             _emitter.emit("parser-root-function-kind-mismatch",
                           "parser root's function is not a parser function",
                           root.function);
             return;
         }
 
-        if ( fn.parser_unit != root.unit )
+        if ( fn.parser()->unit() != root.unit )
             _emitter.emit("parser-root-unit-mismatch",
                           "parser root's unit does not match its function's parser unit",
                           root.function);
 
-        if ( root.context.has_value() != (fn.parameters.size() == 2) )
+        auto context = fn.parser()->context();
+        if ( root.context.has_value() != context.isSet() ||
+             (root.context && _package.type(context).type_arguments.size() != root.context->elements.size()) )
             _emitter.emit("parser-root-context-mismatch",
                           "a parser root describes a context exactly when its function takes one, with a name for each "
                           "tuple element",
                           root.function);
-        else if ( root.context && _package.isValid(fn.parameters[1].type) &&
-                  _package.type(fn.parameters[1].type).kind == TypeKind::Place &&
-                  _package.type(fn.parameters[1].type).type_arguments.size() == 1 ) {
-            // Every element of the context's tuple has a name, and nothing else does.
-            const auto& tuple = _package.type(_package.type(fn.parameters[1].type).type_arguments[0]);
-            if ( tuple.kind == TypeKind::Tuple && tuple.type_arguments.size() != root.context->elements.size() )
-                _emitter.emit("parser-root-context-mismatch",
-                              "a parser root describes a context exactly when its function takes one, with a name for "
-                              "each tuple element",
-                              root.function);
-        }
     }
 
 private:
-    // Function kind/signature/parser-unit consistency.
-    void _verifyFunctionKind(FunctionId id, const Function& fn) {
-        if ( fn.kind != FunctionKind::Parser ) {
-            if ( fn.parser_unit.isSet() )
-                _emitter.emit("normal-function-with-parser-unit",
-                              "an ordinary function must not reference a parser unit",
-                              id);
-            return;
-        }
-
-        if ( ! _package.isValid(fn.parser_unit) ) {
-            _emitter.emit("parser-function-missing-parser-unit",
-                          "a parser function must reference a valid parser unit",
-                          id);
-            return;
-        }
-
-        if ( fn.parameters.empty() || fn.parameters.size() > 2 )
-            _emitter
-                .emit("parser-function-parameter-count-mismatch",
-                      "a parser function must have a parser state and at most a context borrow as parameters, has %zu",
-                      id,
-                      fn.parameters.size());
-        else if ( ! _package.isValid(fn.parameters[0].type) ||
-                  _package.type(fn.parameters[0].type).kind != TypeKind::ParserState ||
-                  fn.parameters[0].mode != ParameterMode::Take )
-            _emitter.emit("parser-function-parameter-type-mismatch",
-                          "a parser function's parameter must be parser.state",
-                          id);
-        else if ( fn.parameters.size() == 2 &&
-                  (fn.parameters[1].mode != ParameterMode::BorrowMut || ! _package.isValid(fn.parameters[1].type) ||
-                   _package.type(fn.parameters[1].type).kind != TypeKind::Place ||
-                   _package.type(fn.parameters[1].type).type_arguments.size() != 1 ||
-                   _package.type(_package.type(fn.parameters[1].type).type_arguments[0]).kind != TypeKind::Tuple) )
-            _emitter
-                .emit("parser-function-context-parameter-mismatch",
-                      "a parser function's second parameter must be a writable borrow of a place that holds a tuple",
-                      id);
-
-        if ( _package.isValid(fn.result_type) ) {
-            const auto& result = _package.type(fn.result_type);
-            if ( result.kind != TypeKind::Unit || result.declaration != fn.parser_unit )
-                _emitter.emit("parser-function-result-type-mismatch",
-                              "a parser function's result type must be its parser unit's nominal type",
-                              id);
-        }
-    }
     bool _satisfies(const TypeConstraint& constraint, TypeId type_id, TypeId function_result_type) const {
         switch ( constraint.kind ) {
             case TypeConstraintKind::Any: return true;
@@ -621,12 +563,12 @@ private:
             if ( ! payload )
                 continue; // reported generically as a payload-shape mismatch already
 
-            if ( payload->index >= fn.parameters.size() ) {
+            if ( payload->index >= fn.parameters().size() ) {
                 _emitter.emit("argument-index-out-of-range",
                               "core.argument index %u is out of range for %zu parameter(s)",
                               inst_id,
                               payload->index,
-                              fn.parameters.size());
+                              fn.parameters().size());
                 continue;
             }
 
@@ -637,7 +579,7 @@ private:
                               payload->index);
         }
 
-        for ( size_t i = 0; i < fn.parameters.size(); ++i )
+        for ( size_t i = 0; i < fn.parameters().size(); ++i )
             if ( ! seen_indices.contains(static_cast<uint32_t>(i)) )
                 _emitter.emit("argument-index-missing",
                               "function parameter %zu has no core.argument binding it",
@@ -796,7 +738,7 @@ private:
         }
 
         if ( schema.parser_only && _package.isValid(function_id) &&
-             _package.function(function_id).kind != FunctionKind::Parser )
+             ! _package.function(function_id).parser() )
             _emitter.emit("parser-only-in-normal-function",
                           "%s may only be used in a parser function",
                           inst_id,
@@ -835,7 +777,7 @@ private:
         switch ( inst.opcode ) {
             case Opcode::Argument: {
                 const auto* payload = std::get_if<ArgumentPayload>(&inst.payload);
-                const auto& parameters = _package.function(function).parameters;
+                const auto& parameters = _package.function(function).parameters();
                 if ( ! payload || payload->index >= parameters.size() )
                     return {};
 
@@ -912,8 +854,8 @@ private:
                     return;
 
                 const auto& callee = _package.function(payload->function);
-                for ( size_t a = 0; a < inst.args.size() && a < callee.parameters.size(); ++a )
-                    if ( callee.parameters[a].mode == ParameterMode::BorrowMut && denies_write(a) )
+                for ( size_t a = 0; a < inst.args.size() && a < callee.parameters().size(); ++a )
+                    if ( callee.parameters()[a].mode == ParameterMode::BorrowMut && denies_write(a) )
                         _emitter.emit("borrow-write-denied",
                                       "operand %zu requires write access, but it derives from a read-only borrow",
                                       inst_id,
@@ -978,7 +920,7 @@ private:
                     return;
 
                 const auto& fn = _package.function(function_id);
-                if ( payload->index < fn.parameters.size() && inst.result_type != fn.parameters[payload->index].type )
+                if ( payload->index < fn.parameters().size() && inst.result_type != fn.parameters()[payload->index].type )
                     _emitter.emit("argument-result-type-mismatch",
                                   "core.argument's result type does not match its function's parameter type",
                                   inst_id);
@@ -1027,19 +969,19 @@ private:
                 }
 
                 const auto& callee = _package.function(payload->function);
-                if ( callee.kind != FunctionKind::Normal )
+                if ( callee.parser() )
                     _emitter.emit("call-target-not-normal", "core.call must target an ordinary function", inst_id);
 
-                if ( inst.args.size() != callee.parameters.size() )
+                if ( inst.args.size() != callee.parameters().size() )
                     _emitter.emit("call-argument-count-mismatch",
                                   "core.call passes %zu argument(s) to a function with %zu parameter(s)",
                                   inst_id,
-                                  callee.parameters.size(),
+                                  callee.parameters().size(),
                                   inst.args.size());
                 else {
                     for ( size_t a = 0; a < inst.args.size(); ++a ) {
                         if ( _package.isValid(inst.args[a]) &&
-                             _package.inst(inst.args[a]).result_type != callee.parameters[a].type )
+                             _package.inst(inst.args[a]).result_type != callee.parameters()[a].type )
                             _emitter.emit("call-argument-type-mismatch",
                                           "core.call argument %zu does not have its parameter's type",
                                           inst_id,
@@ -1394,7 +1336,7 @@ private:
 
             case Opcode::ParseSubunit: {
                 auto child = std::get<FunctionPayload>(inst.payload).function;
-                if ( ! _package.isValid(child) || _package.function(child).kind != FunctionKind::Parser )
+                if ( ! _package.isValid(child) || ! _package.function(child).parser() )
                     _emitter.emit("invalid-parser-operation",
                                   "parser operation has inconsistent types, payload, or region signature",
                                   inst_id);
@@ -1805,7 +1747,7 @@ std::vector<InternalError> verify(const Package& package) {
     for ( auto root : package.functionRoots() ) {
         if ( ! package.isValid(root) )
             emitter.emit("invalid-function-root", "function root does not reference a valid function", noSite());
-        else if ( package.function(root).kind != FunctionKind::Normal )
+        else if ( package.function(root).parser() )
             emitter.emit("function-root-not-normal", "function root must be an ordinary function", root);
     }
 

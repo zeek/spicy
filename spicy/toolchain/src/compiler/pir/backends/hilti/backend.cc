@@ -101,7 +101,7 @@ NameMap makeNames(const ir::Package& package, const std::vector<TargetBinding>& 
         auto id = static_cast<uint32_t>(i);
         if ( roots.contains(id) )
             continue;
-        if ( package.function(ir::FunctionId{id}).kind == ir::FunctionKind::Parser )
+        if ( package.function(ir::FunctionId{id}).parser() )
             names.emplace(id,
                           FunctionNames{
                               .function = fmt("parse_child_%zu", i),
@@ -171,11 +171,10 @@ NameMap makeNames(const ir::Package& package, const std::vector<TargetBinding>& 
         if ( ! root.context )
             continue;
 
-        auto key = root.context->name.empty() ?
-                       fmt("tuple:%s:%u",
-                           ::hilti::util::join(root.context->elements, ","),
-                           package.type(package.function(root.function).parameters[1].type).type_arguments[0].index) :
-                       "name:" + root.context->name;
+        auto key = root.context->name.empty() ? fmt("tuple:%s:%u",
+                                                    ::hilti::util::join(root.context->elements, ","),
+                                                    package.function(root.function).parser()->context().index) :
+                                                "name:" + root.context->name;
         auto [it, inserted] = context_keys.emplace(key, names.context_types.size());
         if ( inserted ) {
             names.context_types.push_back(unique(fmt("Context_%zu", names.context_types.size())));
@@ -274,9 +273,10 @@ NameMap makeNames(const ir::Package& package, const std::vector<TargetBinding>& 
                                       const ir::Package& package,
                                       ir::FunctionId id,
                                       const FunctionNames& names) {
-    auto* unit_type = names.root ? unitReferenceType(b, package.function(id).parser_unit) :
-                                   b.qualifiedType(b.typeName(::hilti::ID(unitName(package.function(id).parser_unit))),
-                                                   ::hilti::Constness::Mutable);
+    auto* unit_type = names.root ?
+                          unitReferenceType(b, package.function(id).parser()->unit()) :
+                          b.qualifiedType(b.typeName(::hilti::ID(unitName(package.function(id).parser()->unit()))),
+                                          ::hilti::Constness::Mutable);
     ::hilti::Declarations fields = {
         b.declarationField(::hilti::ID("kind"),
                            b.qualifiedType(b.typeName(::hilti::ID("OutcomeKind")), ::hilti::Constness::Mutable),
@@ -500,8 +500,8 @@ protected:
 
     Storage _storage(ir::InstId id) {
         const auto& inst = package_.inst(id);
-        const Storage self{.name = fmt("v_%u", id.index), .owner = id, .type = inst.result_type};
-        const Storage cursor{.name = "cursor"};
+        Storage self{.name = fmt("v_%u", id.index), .owner = id, .type = inst.result_type};
+        Storage cursor{.name = "cursor"};
         if ( const auto flow = ir::schemaFor(inst.opcode).state_flow;
              flow == ir::StateFlow::Fresh || flow == ir::StateFlow::Keeps )
             return cursor;
@@ -576,7 +576,7 @@ protected:
 
         std::optional<Storage> result;
         if ( any && same )
-            result = shared;
+            result = std::move(shared);
         coalesced_[phi.index] = result;
         return result;
     }
@@ -1032,7 +1032,7 @@ public:
 
         // A parser that shares a context receives it by reference, so every parser of the connection updates one
         // object.
-        if ( fn.parameters.size() == 2 )
+        if ( fn.parser()->context().isSet() )
             params.push_back(
                 _b.parameter(::hilti::ID("context"),
                              _b.typeName(::hilti::ID(names_.context_types[names_.root_context_type.at(_id.index)])),
@@ -1064,7 +1064,7 @@ public:
                     meta);
 
         arguments_.emplace(0, Storage{.name = "cursor"});
-        if ( fn.parameters.size() == 2 )
+        if ( fn.parser()->context().isSet() )
             arguments_.emplace(1, Storage{.name = "context"});
         _emitBody(fb, fn.root_region, [this](LocalBuilder& b, ir::InstId id) { _lowerInst(b, id); });
 
@@ -1097,7 +1097,7 @@ private:
     // A root holds the unit it creates through a reference.
     ::hilti::QualifiedType* _storageType(LocalBuilder& b, const Storage& storage) final {
         if ( names_.at(_id.index).root && package_.inst(storage.owner).opcode == ir::Opcode::UnitCreate )
-            return unitReferenceType(b, package_.function(_id).parser_unit);
+            return unitReferenceType(b, package_.function(_id).parser()->unit());
         return ProceduralOps::_storageType(b, storage);
     }
 
@@ -1131,7 +1131,9 @@ private:
     using Describe = std::function<::hilti::Expression*(LocalBuilder&, const ByteCount& available)>;
 
     // `format % (values...)`, the HILTI formatting that legacy parsing uses for its messages.
-    static ::hilti::Expression* _format(LocalBuilder& b, const std::string& format, ::hilti::Expressions values) {
+    static ::hilti::Expression* _format(LocalBuilder& b,
+                                        const std::string& format,
+                                        const ::hilti::Expressions& values) {
         return b.modulo(b.stringLiteral(format), b.tuple(values));
     }
 
@@ -1803,9 +1805,9 @@ public:
         const auto& names = names_.at(_id.index);
         auto meta = metaFor(package_, fn.span);
         ::hilti::declaration::Parameters params;
-        for ( size_t i = 0; i < fn.parameters.size(); ++i ) {
+        for ( size_t i = 0; i < fn.parameters().size(); ++i ) {
             auto name = fmt("arg_%zu", i);
-            params.push_back(parameterFor(_b, package_, name, fn.parameters[i], meta));
+            params.push_back(parameterFor(_b, package_, name, fn.parameters()[i], meta));
             arguments_.emplace(i, Storage{.name = std::move(name)});
         }
 
@@ -1821,9 +1823,8 @@ public:
                            params,
                            body,
                            ::hilti::type::function::Flavor::Function,
-                           _linkage   ? *_linkage :
-                           names.root ? ::hilti::declaration::Linkage::Public :
-                                        ::hilti::declaration::Linkage::Private,
+                           _linkage.value_or(names.root ? ::hilti::declaration::Linkage::Public :
+                                                          ::hilti::declaration::Linkage::Private),
                            names.root ? ::hilti::type::function::CallingConvention::Extern :
                                         ::hilti::type::function::CallingConvention::Standard,
                            {},
@@ -1944,12 +1945,12 @@ std::optional<std::string> unsupportedInProcedure(const ir::Inst& inst) {
 // The runtime entry of one parser root: a `parse1` adapter with the runtime's endpoint signature, the
 // `spicy_rt::Parser` record that describes the parser, and the initialization that registers that record. The record
 // must outlive the runtime's use of it, so it is a module-level variable rather than a local of the registration.
-void lowerParserEntry(::hilti::Builder& builder,
-                      const ir::Package& package,
-                      const NameMap& names,
-                      const ir::ParserRoot& root,
-                      size_t index,
-                      ::hilti::Declarations& decls) {
+static void lowerParserEntry(::hilti::Builder& builder,
+                             const ir::Package& package,
+                             const NameMap& names,
+                             const ir::ParserRoot& root,
+                             size_t index,
+                             ::hilti::Declarations& decls) {
     auto meta = metaFor(package, package.function(root.function).span);
     const auto& names_root = names.at(root.function.index);
     const auto& entry = names.parser_entries.at(index);
@@ -1962,7 +1963,7 @@ void lowerParserEntry(::hilti::Builder& builder,
     // finished. Resumption needs no adapter state: the root's own input waits suspend the call, and the runtime resumes
     // it with the same input.
     const auto& root_function = package.function(root.function);
-    const bool has_context = root_function.parameters.size() == 2;
+    const bool has_context = root_function.parser()->context().isSet();
     ::hilti::QualifiedType* context_value = nullptr;
     if ( has_context )
         context_value =
@@ -2152,7 +2153,7 @@ LoweringResult lower(::hilti::Builder& builder,
     // one the runtime compares. PIR computes with the structural tuple.
     for ( size_t i = 0; i < names.context_types.size(); ++i ) {
         const auto& root = package.parserRoots()[names.context_type_roots[i]];
-        auto tuple_type = package.type(package.function(root.function).parameters[1].type).type_arguments[0];
+        auto tuple_type = package.function(root.function).parser()->context();
         ::hilti::type::tuple::Elements elements;
         for ( size_t j = 0; j < root.context->elements.size(); ++j )
             elements.push_back(
@@ -2192,7 +2193,7 @@ LoweringResult lower(::hilti::Builder& builder,
         decls.push_back(lowerUnitType(builder, package, presence, ir::TypeDeclId{static_cast<uint32_t>(i)}));
     for ( size_t i = 0; i < package.functions().size(); ++i ) {
         auto id = ir::FunctionId{static_cast<uint32_t>(i)};
-        if ( package.function(id).kind == ir::FunctionKind::Parser )
+        if ( package.function(id).parser() )
             decls.push_back(lowerResultType(builder, package, id, names.at(id.index)));
     }
     // The location that a caught gap's exception carries, which the runtime's HILTI declaration only offers for other
@@ -2216,7 +2217,7 @@ LoweringResult lower(::hilti::Builder& builder,
             decls.push_back(lowerForeignFunction(builder, package, ir::ForeignFunctionId{static_cast<uint32_t>(i)}));
     for ( size_t i = 0; i < package.functions().size(); ++i ) {
         auto id = ir::FunctionId{static_cast<uint32_t>(i)};
-        if ( package.function(id).kind == ir::FunctionKind::Parser )
+        if ( package.function(id).parser() )
             decls.push_back(FunctionEmitter(builder, package, names, id).emit());
         else
             decls.push_back(ProcedureEmitter(builder, package, names, id, initializerLinkage(package, id)).emit());

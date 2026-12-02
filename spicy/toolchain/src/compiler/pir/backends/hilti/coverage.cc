@@ -288,12 +288,12 @@ std::vector<UnsupportedFeature> checkCoverage(const ir::Package& package, const 
             return;
         active.insert(id.index);
         const auto& function = package.function(id);
-        if ( function.kind == ir::FunctionKind::Parser ) {
+        if ( function.parser() ) {
             checkRegion(package, function.root_region, out, root_functions.contains(id.index) ? 0 : 1);
             checkCrossBlockValues(package, function.root_region, out);
         }
         else {
-            for ( const auto& parameter : function.parameters )
+            for ( const auto& parameter : function.parameters() )
                 if ( ! isProcedureParameter(package, parameter) )
                     report(out,
                            "function parameter",
@@ -322,7 +322,7 @@ std::vector<UnsupportedFeature> checkCoverage(const ir::Package& package, const 
         walk(walk, root.function);
     for ( auto root : package.functionRoots() ) {
         // A public function is called from native code, which holds no unit that the generated code could borrow.
-        for ( const auto& parameter : package.function(root).parameters )
+        for ( const auto& parameter : package.function(root).parameters() )
             if ( package.type(parameter.type).kind == ir::TypeKind::Unit )
                 report(out,
                        "function parameter",

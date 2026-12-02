@@ -20,9 +20,7 @@ TEST_SUITE_BEGIN("PIR opcode schema");
 TEST_CASE("core.tuple_get projects the correct element from a two-element tuple") {
     Package package;
     auto builder = package.builder();
-    auto fn = builder.createParserFunction(builder.createUnitDecl("U"),
-                                           builder.parserStateType(),
-                                           builder.unitType(builder.createUnitDecl("U2")));
+    auto fn = builder.createParserFunction(builder.createUnitDecl("U"));
     auto block = builder.createBlock(package.function(fn).root_region);
     auto state = builder.addArgument(fn, block, 0);
     auto read = builder.addReadInteger(block, state, ReadIntegerPayload{.width = 8});
@@ -70,7 +68,7 @@ TEST_CASE("a fully constructed one-byte parser pipeline verifies with no diagnos
     auto builder = package.builder();
     auto unit_decl = builder.createUnitDecl("OneByte");
     auto field = builder.createFieldDecl(unit_decl, "value", builder.uint8Type());
-    auto fn = builder.createParserFunction(unit_decl, builder.parserStateType(), builder.unitType(unit_decl));
+    auto fn = builder.createParserFunction(unit_decl);
     auto block = builder.createBlock(package.function(fn).root_region);
 
     auto state0 = builder.addArgument(fn, block, 0);
@@ -94,7 +92,7 @@ TEST_CASE("constant folding ignores parser and unit operations and remains idemp
     auto builder = package.builder();
     auto unit_decl = builder.createUnitDecl("OneByte");
     builder.createFieldDecl(unit_decl, "value", builder.uint8Type());
-    auto fn = builder.createParserFunction(unit_decl, builder.parserStateType(), builder.unitType(unit_decl));
+    auto fn = builder.createParserFunction(unit_decl);
     auto block = builder.createBlock(package.function(fn).root_region);
 
     auto state0 = builder.addArgument(fn, block, 0);
@@ -129,7 +127,7 @@ OneBytePipeline makeOneBytePipeline() {
     auto builder = p.package.builder();
     p.unit_decl = builder.createUnitDecl("OneByte");
     p.field = builder.createFieldDecl(p.unit_decl, "value", builder.uint8Type());
-    p.fn = builder.createParserFunction(p.unit_decl, builder.parserStateType(), builder.unitType(p.unit_decl));
+    p.fn = builder.createParserFunction(p.unit_decl);
     p.block = builder.createBlock(p.package.function(p.fn).root_region);
     p.state0 = builder.addArgument(p.fn, p.block, 0);
     p.unit0 = builder.addUnitCreate(p.block, p.unit_decl);
@@ -369,8 +367,8 @@ TEST_CASE("a parser function may borrow a context place after its parser state")
     auto builder = package.builder();
     auto unit = builder.createUnitDecl("U");
     auto context = builder.tupleType({builder.uint64Type(), builder.uint8Type()});
-    auto fn = builder.createParserFunction(unit, builder.parserStateType(), builder.unitType(unit), {}, context);
-    const auto& parameters = package.function(fn).parameters;
+    auto fn = builder.createParserFunction(unit, {}, context);
+    const auto& parameters = package.function(fn).parameters();
 
     REQUIRE(parameters.size() == 2);
     CHECK(parameters[1].mode == ParameterMode::BorrowMut);
@@ -380,44 +378,9 @@ TEST_CASE("a parser function may borrow a context place after its parser state")
     builder.addArgument(fn, block, 0);
     builder.addArgument(fn, block, 1);
 
-    auto diags = verify(package);
-    CHECK(std::ranges::none_of(diags, [](auto& d) {
-        return d.tag == "parser-function-parameter-count-mismatch" ||
-               d.tag == "parser-function-parameter-type-mismatch" ||
-               d.tag == "parser-function-context-parameter-mismatch";
-    }));
-}
-
-TEST_CASE("a parser function's context borrow must be a place that holds a tuple") {
-    // Each case builds its own package, since type identities belong to one package.
-    auto verified = [](auto make_second) {
-        Package package;
-        auto builder = package.builder();
-        auto unit = builder.createUnitDecl("U");
-        auto fn =
-            builder.createParserFunctionForTesting(unit,
-                                                   {Parameter(builder.parserStateType()), make_second(builder, unit)},
-                                                   builder.unitType(unit));
-        auto block = builder.createBlock(package.function(fn).root_region);
-        builder.addArgument(fn, block, 0);
-        builder.addArgument(fn, block, 1);
-        return verify(package);
-    };
-    auto rejected = [](const auto& diags) {
-        return std::ranges::any_of(diags,
-                                   [](auto& d) { return d.tag == "parser-function-context-parameter-mismatch"; });
-    };
-
-    // A borrowed unit is an acceptable borrow for an ordinary function, but not for a context.
-    CHECK(rejected(verified([](auto& b, auto unit) { return Parameter(b.unitType(unit), ParameterMode::BorrowMut); })));
-    // So is a place of something that is not a tuple, or a borrow that cannot write.
-    CHECK(rejected(
-        verified([](auto& b, auto) { return Parameter(b.placeType(b.uint64Type()), ParameterMode::BorrowMut); })));
-    CHECK(rejected(verified(
-        [](auto& b, auto) { return Parameter(b.placeType(b.tupleType({b.uint64Type()})), ParameterMode::Borrow); })));
-    CHECK(! rejected(verified([](auto& b, auto) {
-        return Parameter(b.placeType(b.tupleType({b.uint64Type()})), ParameterMode::BorrowMut);
-    })));
+    auto block_state = package.block(block).insts[0];
+    builder.addParserFinish(block, block_state, builder.addUnitCreate(block, unit));
+    CHECK(verify(package).empty());
 }
 
 TEST_CASE("a parser root names exactly the elements of its context tuple") {
@@ -425,11 +388,7 @@ TEST_CASE("a parser root names exactly the elements of its context tuple") {
         Package package;
         auto builder = package.builder();
         auto unit = builder.createUnitDecl("U");
-        auto fn = builder.createParserFunction(unit,
-                                               builder.parserStateType(),
-                                               builder.unitType(unit),
-                                               {},
-                                               builder.tupleType({builder.uint64Type()}));
+        auto fn = builder.createParserFunction(unit, {}, builder.tupleType({builder.uint64Type()}));
         auto block = builder.createBlock(package.function(fn).root_region);
         builder.addArgument(fn, block, 0);
         builder.addArgument(fn, block, 1);
@@ -481,7 +440,7 @@ TEST_CASE("parser.read_integer produces a value of its width and signedness") {
         Package package;
         auto builder = package.builder();
         auto unit = builder.createUnitDecl("U");
-        auto fn = builder.createParserFunction(unit, builder.parserStateType(), builder.unitType(unit));
+        auto fn = builder.createParserFunction(unit);
         auto block = builder.createBlock(package.function(fn).root_region);
         auto state = builder.addArgument(fn, block, 0);
         auto read =
@@ -586,7 +545,7 @@ BytesRead makeBytesRead(MakeLength make_length) {
     BytesRead r;
     auto builder = r.package.builder();
     auto unit = builder.createUnitDecl("U");
-    auto fn = builder.createParserFunction(unit, builder.parserStateType(), builder.unitType(unit));
+    auto fn = builder.createParserFunction(unit);
     auto block = builder.createBlock(r.package.function(fn).root_region);
     auto state = builder.addArgument(fn, block, 0);
     auto self = builder.addUnitCreate(block, unit);

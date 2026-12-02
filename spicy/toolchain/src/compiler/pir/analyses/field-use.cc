@@ -20,7 +20,7 @@ analyses::FieldPresence analyses::fieldPresence(const Package& package) {
     for ( size_t i = 0; i < package.functions().size(); ++i ) {
         FunctionId id{static_cast<uint32_t>(i)};
         const auto& function = package.function(id);
-        if ( function.kind != FunctionKind::Parser || ! package.isValid(function.parser_unit) )
+        if ( ! function.parser() || ! package.isValid(function.parser()->unit()) )
             continue;
 
         // A parser that cannot finish publishes nothing on every path to a finish.
@@ -28,7 +28,7 @@ analyses::FieldPresence analyses::fieldPresence(const Package& package) {
         if ( finished.empty() )
             finished.emplace_back(ir::InstId{}, std::set<uint32_t>{});
         for ( const auto& [finish, published] : finished )
-            for ( auto field : package.typeDecl(function.parser_unit).fields )
+            for ( auto field : package.typeDecl(function.parser()->unit()).fields )
                 if ( ! published.contains(field.index) )
                     presence.conditional.insert(field.index);
     }
@@ -218,7 +218,7 @@ private:
                     for ( size_t a = 0; a < inst.args.size(); ++a ) {
                         auto arg = inst.args[a];
                         if ( selves.contains(arg.index) ) {
-                            if ( inst.opcode == Opcode::Call && function.kind == FunctionKind::Parser )
+                            if ( inst.opcode == Opcode::Call && function.parser() )
                                 set = _hook(std::get<FunctionPayload>(inst.payload).function, a, set, report);
                             else
                                 set = _allFields(arg);
@@ -303,7 +303,7 @@ std::vector<Diagnostic> analyses::checkFieldReads(const Package& package) {
     ReadChecker checker(package, diags);
     for ( size_t i = 0; i < package.functions().size(); ++i ) {
         FunctionId id{static_cast<uint32_t>(i)};
-        if ( package.function(id).kind == FunctionKind::Parser )
+        if ( package.function(id).parser() )
             checker.checkParser(id);
     }
 

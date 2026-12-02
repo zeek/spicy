@@ -356,21 +356,18 @@ std::string print(const Package& package) {
         // Only print a parameter list when there's one to show, so their exact
         // canonical dump is unaffected.
         std::string parameters;
-        for ( size_t p = 0; p < fn.parameters.size(); ++p )
-            parameters += (p == 0 ? "" : ", ") + parameterName(package, fn.parameters[p]);
+        for ( size_t p = 0; p < fn.parameters().size(); ++p )
+            parameters += (p == 0 ? "" : ", ") + parameterName(package, fn.parameters()[p]);
 
         // Only append the kind/parser-unit suffix for a `Parser` function, so
         // their exact canonical dump is unaffected.
         std::string suffix;
-        if ( fn.kind == FunctionKind::Parser ) {
-            suffix = " [parser, unit=";
-            suffix += package.isValid(fn.parser_unit) ?
-                          fmt("@%%%u \"%s\"", fn.parser_unit.index, package.typeDecl(fn.parser_unit).name) :
-                          std::string("@<invalid-unit>");
-            suffix += "]";
+        if ( const auto* parser = fn.parser() ) {
+            auto unit = parser->unit();
+            suffix = fmt(" [parser, unit=@%%%u \"%s\"]", unit.index, package.typeDecl(unit).name);
         }
 
-        if ( fn.parameters.empty() )
+        if ( fn.parameters().empty() )
             out += fmt("function %%%u \"%s\" -> %s%s:\n",
                        function_id.index,
                        fn.name,

@@ -42,9 +42,7 @@ OneBytePackage makeOneByte(const std::string& name = "OneByte") {
     s.unit = builder.createUnitDecl(name, unit_span);
     s.field = builder.createFieldDecl(s.unit, "value", builder.uint8Type(), field_span);
 
-    auto state_type = builder.parserStateType();
-    auto unit_type = builder.unitType(s.unit);
-    s.function = builder.createParserFunction(s.unit, state_type, unit_type, unit_span);
+    s.function = builder.createParserFunction(s.unit, unit_span);
     auto block = builder.createBlock(s.package.function(s.function).root_region);
 
     auto state0 = builder.addArgument(s.function, block, 0, unit_span);
@@ -163,7 +161,7 @@ TEST_CASE("a borrowed unit keeps its access in the helper's parameter") {
             builder.addLoad(helper_block, place);
         builder.addReturnVoid(helper_block);
 
-        auto parser = builder.createParserFunction(unit, builder.parserStateType(), unit_type);
+        auto parser = builder.createParserFunction(unit);
         auto block = builder.createBlock(package.function(parser).root_region);
         auto state0 = builder.addArgument(parser, block, 0);
         auto read = builder.addReadInteger(block,
@@ -299,7 +297,7 @@ TEST_CASE("a peek lowers to waits and prefix tests, longest literal first, and a
     Package package;
     auto builder = package.builder();
     auto unit = builder.createUnitDecl("Peeked");
-    auto fn = builder.createParserFunction(unit, builder.parserStateType(), builder.unitType(unit));
+    auto fn = builder.createParserFunction(unit);
     auto region = package.function(fn).root_region;
     auto entry = builder.createBlock(region);
     auto head = builder.createBlock(region);
@@ -411,7 +409,7 @@ Package makeSwitchingParser(bool unreachable) {
     auto unit = builder.createUnitDecl("U");
     auto tag_field = builder.createFieldDecl(unit, "tag", builder.uint8Type());
     auto value_field = builder.createFieldDecl(unit, "value", builder.uint8Type());
-    auto fn = builder.createParserFunction(unit, builder.parserStateType(), builder.unitType(unit));
+    auto fn = builder.createParserFunction(unit);
     auto region = package.function(fn).root_region;
     auto entry = builder.createBlock(region);
     auto one = builder.createBlock(region);
@@ -468,7 +466,7 @@ TEST_CASE("parser read results crossing blocks hoist only their physical value s
         auto builder = package.builder();
         auto unit = builder.createUnitDecl("CrossBlock");
         auto field = builder.createFieldDecl(unit, "value", bytes ? builder.bytesType() : builder.uint8Type());
-        auto fn = builder.createParserFunction(unit, builder.parserStateType(), builder.unitType(unit));
+        auto fn = builder.createParserFunction(unit);
         auto region = package.function(fn).root_region;
         auto entry = builder.createBlock(region);
         auto read_block = builder.createBlock(region);

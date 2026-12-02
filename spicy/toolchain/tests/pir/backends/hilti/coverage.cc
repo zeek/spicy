@@ -26,9 +26,7 @@ OneBytePackage makeOneByte(const std::string& name = "OneByte") {
     s.unit = builder.createUnitDecl(name);
     s.field = builder.createFieldDecl(s.unit, "value", builder.uint8Type());
 
-    auto state_type = builder.parserStateType();
-    auto unit_type = builder.unitType(s.unit);
-    s.function = builder.createParserFunction(s.unit, state_type, unit_type);
+    s.function = builder.createParserFunction(s.unit);
     auto block = builder.createBlock(s.package.function(s.function).root_region);
 
     auto state0 = builder.addArgument(s.function, block, 0);
@@ -67,11 +65,9 @@ TEST_CASE("two same-named units in different roots are each supported") {
     auto unit_b = builder.createUnitDecl("Same");
     auto field_b = builder.createFieldDecl(unit_b, "value", builder.uint8Type());
 
-    auto state_type = builder.parserStateType();
 
     auto build_root = [&](TypeDeclId unit, DeclId field) {
-        auto unit_type = builder.unitType(unit);
-        auto fn = builder.createParserFunction(unit, state_type, unit_type);
+        auto fn = builder.createParserFunction(unit);
         auto block = builder.createBlock(package.function(fn).root_region);
         auto state0 = builder.addArgument(fn, block, 0);
         auto unit0 = builder.addUnitCreate(block, unit);
@@ -120,9 +116,7 @@ TEST_CASE("a two-field unit is covered once both fields publish") {
     auto field_a = builder.createFieldDecl(unit, "a", builder.uint8Type());
     auto field_b = builder.createFieldDecl(unit, "b", builder.uint8Type());
 
-    auto state_type = builder.parserStateType();
-    auto unit_type = builder.unitType(unit);
-    auto fn = builder.createParserFunction(unit, state_type, unit_type);
+    auto fn = builder.createParserFunction(unit);
     auto block = builder.createBlock(package.function(fn).root_region);
     auto state0 = builder.addArgument(fn, block, 0);
     auto unit0 = builder.addUnitCreate(block, unit);
@@ -159,7 +153,7 @@ TEST_CASE("a published vector of tuples is unsupported as storage") {
     auto unit = builder.createUnitDecl("Tuples");
     auto element = builder.tupleType({builder.uint8Type(), builder.uint8Type()});
     auto field = builder.createFieldDecl(unit, "items", builder.vectorType(element));
-    auto fn = builder.createParserFunction(unit, builder.parserStateType(), builder.unitType(unit));
+    auto fn = builder.createParserFunction(unit);
     auto block = builder.createBlock(package.function(fn).root_region);
     auto state = builder.addArgument(fn, block, 0);
     auto root = builder.addUnitCreate(block, unit);
@@ -286,7 +280,7 @@ LentUnit makeLentUnit(ParameterMode mode, bool writes) {
         builder.addLoad(helper_block, place);
     builder.addReturnVoid(helper_block);
 
-    auto parser = builder.createParserFunction(unit, builder.parserStateType(), unit_type);
+    auto parser = builder.createParserFunction(unit);
     auto block = builder.createBlock(s.package.function(parser).root_region);
     auto state0 = builder.addArgument(parser, block, 0);
     auto unit0 = builder.addUnitCreate(block, unit);

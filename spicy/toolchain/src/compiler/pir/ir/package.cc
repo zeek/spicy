@@ -199,10 +199,10 @@ OperandRole operandRole(const Package& package, const Inst& inst, size_t index) 
             return OperandRole::Borrow;
 
         const auto& callee = package.function(payload->function);
-        if ( index >= callee.parameters.size() )
+        if ( index >= callee.parameters().size() )
             return OperandRole::Borrow;
 
-        const auto& parameter = callee.parameters[index];
+        const auto& parameter = callee.parameters()[index];
         if ( parameter.mode == ParameterMode::Take &&
              typeDiscipline(package, parameter.type) == ValueDiscipline::Affine )
             return OperandRole::Consume;

@@ -464,9 +464,8 @@ TEST_CASE("a borrowing call does not reset or bypass a unit's publication chain"
     Cells s;
     auto builder = s.package.builder();
     auto read = s.read();
-    auto state_type = builder.parserStateType();
 
-    auto parser = builder.createParserFunction(s.unit, state_type, s.unit_type);
+    auto parser = builder.createParserFunction(s.unit);
     auto block = builder.createBlock(s.package.function(parser).root_region);
     auto state = builder.addArgument(parser, block, 0);
     auto cell = builder.addUnitCreate(block, s.unit);
@@ -494,9 +493,7 @@ TEST_CASE("a borrowing call does not reset or bypass a unit's publication chain"
     Cells incomplete;
     auto incomplete_builder = incomplete.package.builder();
     auto incomplete_read = incomplete.read();
-    auto incomplete_parser = incomplete_builder.createParserFunction(incomplete.unit,
-                                                                     incomplete_builder.parserStateType(),
-                                                                     incomplete.unit_type);
+    auto incomplete_parser = incomplete_builder.createParserFunction(incomplete.unit);
     auto incomplete_block = incomplete_builder.createBlock(incomplete.package.function(incomplete_parser).root_region);
     auto incomplete_state = incomplete_builder.addArgument(incomplete_parser, incomplete_block, 0);
     auto incomplete_cell = incomplete_builder.addUnitCreate(incomplete_block, incomplete.unit);

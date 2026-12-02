@@ -2,11 +2,14 @@
 
 #pragma once
 
+#include <array>
 #include <optional>
 #include <ranges>
+#include <span>
 #include <string>
 #include <type_traits>
 #include <unordered_set>
+#include <variant>
 #include <vector>
 
 #include <spicy/compiler/detail/pir/ir/arena.h>
@@ -73,11 +76,6 @@ struct Region {
     std::vector<BlockId> blocks;
 };
 
-/**
- * `Normal` functions are ordinary procedures. `Parser` functions are parser states that consume input.
- */
-enum class FunctionKind { Normal, Parser };
-
 /** How a procedure receives an argument. */
 enum class ParameterMode {
     /**
@@ -109,15 +107,44 @@ struct Parameter {
     friend constexpr bool operator==(const Parameter&, const Parameter&) = default;
 };
 
+struct ProcedureSignature {
+    std::vector<Parameter> parameters;
+};
+
+class ParserSignature {
+public:
+    TypeDeclId unit() const { return _unit; }
+    TypeId context() const { return _context; }
+    std::span<const Parameter> parameters() const {
+        return std::span(_parameters).first(_context.isSet() ? 2 : 1);
+    }
+
+private:
+    friend class Builder;
+
+    ParserSignature(TypeDeclId unit, TypeId state, TypeId context, TypeId context_place)
+        : _unit(unit), _context(context), _parameters{Parameter(state), Parameter(context_place, ParameterMode::BorrowMut)} {}
+
+    TypeDeclId _unit;
+    TypeId _context;
+    std::array<Parameter, 2> _parameters;
+};
+
 struct Function {
     std::string name;
     TypeId result_type;
     RegionId root_region;
-    FunctionKind kind = FunctionKind::Normal;
-    std::vector<Parameter> parameters;
-    TypeDeclId parser_unit; /**< set only for `FunctionKind::Parser` */
+    std::variant<ProcedureSignature, ParserSignature> signature;
     /** Invalid means absent. */
     SourceSpanId span;
+
+    const ParserSignature* parser() const { return std::get_if<ParserSignature>(&signature); }
+    std::span<const Parameter> parameters() const {
+        if ( const auto* p = parser() )
+            return p->parameters();
+
+        return std::get<ProcedureSignature>(signature).parameters;
+    }
 };
 
 /**

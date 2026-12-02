@@ -226,41 +226,27 @@ FunctionId Builder::createFunction(std::string name,
         .name = std::move(name),
         .result_type = result_type,
         .root_region = root_region,
-        .parameters = std::move(parameters),
+        .signature = ProcedureSignature{std::move(parameters)},
         .span = span,
     });
 }
 
-FunctionId Builder::createParserFunction(TypeDeclId unit,
-                                         TypeId state_type,
-                                         TypeId unit_type,
-                                         SourceSpanId span,
-                                         std::optional<TypeId> context) {
-    std::vector<Parameter> parameters = {Parameter(state_type)};
-    if ( context )
-        parameters.emplace_back(placeType(*context), ParameterMode::BorrowMut);
+FunctionId Builder::createParserFunction(TypeDeclId unit, SourceSpanId span, TypeId context) {
+    if ( ! _package.isValid(unit) || _package.typeDecl(unit).kind != TypeDeclKind::Unit )
+        hilti::logger().internalError("a PIR parser requires a unit declaration");
 
+    if ( context.isSet() && (! _package.isValid(context) || _package.type(context).kind != TypeKind::Tuple) )
+        hilti::logger().internalError("a PIR parser context must be a tuple");
+
+    auto state = parserStateType();
+    auto result = unitType(unit);
+    auto context_place = context.isSet() ? placeType(context) : TypeId{};
     auto root_region = createRegion();
     return _package._functions.add(Function{
-        .result_type = unit_type,
+        .result_type = result,
         .root_region = root_region,
-        .kind = FunctionKind::Parser,
-        .parameters = std::move(parameters),
-        .parser_unit = unit,
+        .signature = ParserSignature(unit, state, context, context_place),
         .span = span,
-    });
-}
-
-FunctionId Builder::createParserFunctionForTesting(TypeDeclId unit,
-                                                   std::vector<Parameter> parameters,
-                                                   TypeId unit_type) {
-    auto root_region = createRegion();
-    return _package._functions.add(Function{
-        .result_type = unit_type,
-        .root_region = root_region,
-        .kind = FunctionKind::Parser,
-        .parameters = std::move(parameters),
-        .parser_unit = unit,
     });
 }
 
@@ -382,8 +368,8 @@ InstId Builder::addArgument(FunctionId function, BlockId block, uint32_t index, 
     TypeId result_type;
     if ( _package.isValid(function) ) {
         const auto& fn = _package._functions.get(function);
-        if ( index < fn.parameters.size() )
-            result_type = fn.parameters[index].type;
+        if ( index < fn.parameters().size() )
+            result_type = fn.parameters()[index].type;
     }
 
     return addInst(block, Opcode::Argument, {}, InstPayload(ArgumentPayload{index}), span, result_type);

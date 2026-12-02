@@ -178,7 +178,7 @@ TEST_CASE("verifier rejects a parser function whose body has no block") {
     Package package;
     auto builder = package.builder();
     auto unit = builder.createUnitDecl("Unit");
-    builder.createParserFunction(unit, builder.parserStateType(), builder.unitType(unit));
+    builder.createParserFunction(unit);
 
     auto diags = verify(package);
     CHECK(hasInternalError(diags, "region-block-count-mismatch"));
@@ -198,7 +198,7 @@ TEST_CASE("parser repetition requires a byte-bounded state") {
     auto builder = package.builder();
     auto unit = builder.createUnitDecl("Root");
     auto field = builder.createFieldDecl(unit, "items", builder.vectorType(builder.uint8Type()));
-    auto fn = builder.createParserFunction(unit, builder.parserStateType(), builder.unitType(unit));
+    auto fn = builder.createParserFunction(unit);
     auto block = builder.createBlock(package.function(fn).root_region);
     auto state = builder.addArgument(fn, block, 0);
     auto root = builder.addUnitCreate(block, unit);
@@ -226,7 +226,7 @@ TEST_CASE("parser repetition rejects a body that yields a state after leaving it
     auto builder = package.builder();
     auto unit = builder.createUnitDecl("Root");
     auto field = builder.createFieldDecl(unit, "items", builder.vectorType(builder.uint8Type()));
-    auto fn = builder.createParserFunction(unit, builder.parserStateType(), builder.unitType(unit));
+    auto fn = builder.createParserFunction(unit);
     auto block = builder.createBlock(package.function(fn).root_region);
     auto state = builder.addArgument(fn, block, 0);
     auto root = builder.addUnitCreate(block, unit);
@@ -268,7 +268,7 @@ TEST_CASE("parser repetition rejects region arguments beyond its carried values"
     auto builder = package.builder();
     auto unit = builder.createUnitDecl("Root");
     auto field = builder.createFieldDecl(unit, "items", builder.vectorType(builder.uint8Type()));
-    auto fn = builder.createParserFunction(unit, builder.parserStateType(), builder.unitType(unit));
+    auto fn = builder.createParserFunction(unit);
     auto block = builder.createBlock(package.function(fn).root_region);
     auto state = builder.addArgument(fn, block, 0);
     auto root = builder.addUnitCreate(block, unit);
@@ -615,7 +615,7 @@ TEST_CASE("verifier rejects a call to a parser function") {
     Package package;
     auto builder = package.builder();
     auto unit = builder.createUnitDecl("Unit");
-    auto parser = builder.createParserFunction(unit, builder.parserStateType(), builder.unitType(unit));
+    auto parser = builder.createParserFunction(unit);
 
     auto fn = builder.createFunction("caller", builder.int64Type());
     auto block = builder.createBlock(package.function(fn).root_region);
@@ -670,7 +670,7 @@ TEST_CASE("verifier rejects a function root that is not an ordinary function") {
     Package package;
     auto builder = package.builder();
     auto unit = builder.createUnitDecl("Unit");
-    builder.addFunctionRoot(builder.createParserFunction(unit, builder.parserStateType(), builder.unitType(unit)));
+    builder.addFunctionRoot(builder.createParserFunction(unit));
 
     CHECK(hasInternalError(verify(package), "function-root-not-normal"));
 }
@@ -1036,7 +1036,7 @@ TEST_CASE("verifier rejects a jump inside a structured region") {
     Package package;
     auto builder = package.builder();
     auto unit = builder.createUnitDecl("Unit");
-    auto fn = builder.createParserFunction(unit, builder.parserStateType(), builder.unitType(unit));
+    auto fn = builder.createParserFunction(unit);
     auto block = builder.createBlock(package.function(fn).root_region);
     auto state = builder.addArgument(fn, block, 0);
     auto self = builder.addUnitCreate(block, unit);
@@ -1145,7 +1145,7 @@ ReleaseSample makeReleaseSample() {
     auto builder = s.package.builder();
     s.unit = builder.createUnitDecl("Root");
     s.field = builder.createFieldDecl(s.unit, "value", builder.uint8Type());
-    s.fn = builder.createParserFunction(s.unit, builder.parserStateType(), builder.unitType(s.unit));
+    s.fn = builder.createParserFunction(s.unit);
     s.block = builder.createBlock(s.package.function(s.fn).root_region);
     s.state = builder.addArgument(s.fn, s.block, 0);
     auto read = builder.addReadInteger(s.block,
@@ -1203,7 +1203,7 @@ TEST_CASE("releasing input keeps the state's byte bound") {
     auto builder = package.builder();
     auto unit = builder.createUnitDecl("Root");
     auto field = builder.createFieldDecl(unit, "value", builder.uint8Type());
-    auto fn = builder.createParserFunction(unit, builder.parserStateType(), builder.unitType(unit));
+    auto fn = builder.createParserFunction(unit);
     auto block = builder.createBlock(package.function(fn).root_region);
     auto state = builder.addArgument(fn, block, 0);
     auto length = builder.addReadInteger(block,
@@ -1567,7 +1567,7 @@ Switched makeSwitched(bool constant_control = false, bool finish = true) {
     s.unit = builder.createUnitDecl("U");
     s.tag = builder.createFieldDecl(s.unit, "tag", builder.uint8Type());
     s.value = builder.createFieldDecl(s.unit, "value", builder.uint8Type());
-    s.function = builder.createParserFunction(s.unit, builder.parserStateType(), builder.unitType(s.unit));
+    s.function = builder.createParserFunction(s.unit);
     auto region = s.package.function(s.function).root_region;
     s.entry = builder.createBlock(region);
     s.one = builder.createBlock(region);
@@ -1691,7 +1691,7 @@ TEST_CASE("verifier rejects a Phi or Upsilon in a structured region, and a switc
     Package package;
     auto builder = package.builder();
     auto unit = builder.createUnitDecl("Unit");
-    auto fn = builder.createParserFunction(unit, builder.parserStateType(), builder.unitType(unit));
+    auto fn = builder.createParserFunction(unit);
     auto block = builder.createBlock(package.function(fn).root_region);
     auto state = builder.addArgument(fn, block, 0);
     auto self = builder.addUnitCreate(block, unit);
@@ -1731,7 +1731,7 @@ TEST_CASE("verifier rejects a structured region with two blocks") {
     Package package;
     auto builder = package.builder();
     auto unit = builder.createUnitDecl("Unit");
-    auto fn = builder.createParserFunction(unit, builder.parserStateType(), builder.unitType(unit));
+    auto fn = builder.createParserFunction(unit);
     auto block = builder.createBlock(package.function(fn).root_region);
     auto state = builder.addArgument(fn, block, 0);
     auto self = builder.addUnitCreate(block, unit);
