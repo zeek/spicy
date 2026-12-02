@@ -294,7 +294,7 @@ std::string print(const Package& package) {
                 out += indent + "    <invalid block>\n";
                 continue;
             }
-            for ( auto inst_id : package.block(block_id).insts ) {
+            for ( auto inst_id : package.block(block_id).instructions() ) {
                 if ( ! package.isValid(inst_id) ) {
                     out += indent + "    <invalid instruction>\n";
                     continue;

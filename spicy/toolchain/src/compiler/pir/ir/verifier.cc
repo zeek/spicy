@@ -454,23 +454,15 @@ private:
 
     void _verifyBlock(FunctionId function_id, BlockId block_id, const Function& fn, InstId owner) {
         const auto& block = _package.block(block_id);
-        if ( block.insts.empty() ) {
-            _emitter.emit("empty-block", "block has no instructions and therefore no terminator", block_id);
-            return;
-        }
+        if ( ! block.terminator.isSet() )
+            _emitter.emit("missing-terminator", "block does not end in a terminator", block_id);
 
         std::unordered_set<uint32_t> defined;
         std::unordered_set<uint32_t> bounded_states;
         std::unordered_set<uint32_t> bounded_tuples;
 
-        for ( size_t i = 0; i < block.insts.size(); ++i ) {
-            auto inst_id = block.insts[i];
-            if ( ! _package.isValid(inst_id) ) {
-                _emitter.emit("invalid-instruction-id", "instruction at position %zu has an invalid ID", block_id, i);
-                continue;
-            }
-
-            _verifyInst(function_id, inst_id, block_id, i == block.insts.size() - 1, defined, fn.result_type);
+        for ( auto inst_id : block.instructions() ) {
+            _verifyInst(function_id, inst_id, block_id, defined, fn.result_type);
             defined.insert(inst_id.index);
 
             const auto& inst = _package.inst(inst_id);
@@ -528,7 +520,7 @@ private:
             bool entry = block_id == _package.region(fn.root_region).blocks.front();
             if ( entry )
                 _verifyArgumentPrefix(function_id, block_id, fn);
-            for ( auto inst_id : block.insts ) {
+            for ( auto inst_id : block.instructions() ) {
                 if ( ! _package.isValid(inst_id) )
                     continue;
                 const auto& inst = _package.inst(inst_id);
@@ -552,7 +544,7 @@ private:
     void _verifyRegionSignature(BlockId block_id, InstId owner_id, const std::unordered_set<uint32_t>& bounded_states) {
         const auto& owner = _package.inst(owner_id);
         const auto& block = _package.block(block_id);
-        if ( block.insts.size() < owner.args.size() + 1 ) {
+        if ( block.insts.size() < owner.args.size() ) {
             _emitter.emit("invalid-structured-region",
                           "structured parser operation must own exactly one valid body region",
                           owner_id);
@@ -580,7 +572,7 @@ private:
                               id);
         }
 
-        auto terminator = block.insts.back();
+        auto terminator = block.terminator;
         if ( ! _package.isValid(terminator) )
             return;
         const auto& yielded = _package.inst(terminator);
@@ -661,7 +653,7 @@ private:
         std::unordered_map<uint32_t, InstId> consumed_by;
         std::unordered_map<uint64_t, InstId> projected_by;
 
-        for ( auto inst_id : block.insts ) {
+        for ( auto inst_id : block.instructions() ) {
             if ( ! _package.isValid(inst_id) )
                 continue;
 
@@ -757,7 +749,7 @@ private:
 
         auto cfg = buildCfg(_package, _package.function(function_id).root_region);
         for ( auto block : cfg.blocks ) {
-            for ( auto id : _package.block(block).insts ) {
+            for ( auto id : _package.block(block).instructions() ) {
                 if ( ! _package.isValid(id) )
                     continue;
                 const auto& inst = _package.inst(id);
@@ -779,7 +771,6 @@ private:
     void _verifyInst(FunctionId function_id,
                      InstId inst_id,
                      BlockId block_id,
-                     bool is_last_in_block,
                      const std::unordered_set<uint32_t>& defined,
                      TypeId function_result_type) {
         const auto& inst = _package.inst(inst_id);
@@ -794,12 +785,6 @@ private:
                           block_id.index);
 
         const auto& schema = schemaFor(inst.opcode);
-        if ( schema.is_terminator && ! is_last_in_block )
-            _emitter.emit("terminator-not-last", "terminator is not the last instruction in its block", inst_id);
-
-        if ( ! schema.is_terminator && is_last_in_block )
-            _emitter.emit("missing-terminator", "block does not end in a terminator", block_id);
-
         if ( inst.opcode == Opcode::Return && inst.args.empty() && function_result_type != _package.voidType() )
             _emitter.emit("return-type-mismatch", "a return without a value requires a void function", inst_id);
 
@@ -1607,7 +1592,7 @@ private:
         // Slots of each tuple, so that the tuple's definition can clear them.
         std::unordered_map<uint32_t, std::vector<uint64_t>> slots;
         for ( auto block : _cfg.blocks )
-            for ( auto id : _package.block(block).insts ) {
+            for ( auto id : _package.block(block).instructions() ) {
                 if ( ! _package.isValid(id) )
                     continue;
                 const auto& inst = _package.inst(id);
@@ -1633,7 +1618,7 @@ private:
                                   operand);
             };
 
-            for ( auto inst_id : _package.block(block).insts ) {
+            for ( auto inst_id : _package.block(block).instructions() ) {
                 if ( ! _package.isValid(inst_id) )
                     continue;
 

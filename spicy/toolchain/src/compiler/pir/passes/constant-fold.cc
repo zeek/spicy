@@ -141,11 +141,10 @@ bool foldInst(Package& package, InstId id) {
 
 // A branch or switch on a constant becomes a jump to the target it always takes.
 bool foldTerminator(Package& package, BlockId block) {
-    const auto& insts = package.block(block).insts;
-    if ( insts.empty() )
+    auto id = package.block(block).terminator;
+    if ( ! id.isSet() )
         return false;
 
-    auto id = insts.back();
     const auto& inst = package.inst(id);
     std::optional<BlockId> target;
     if ( inst.opcode == Opcode::Branch && inst.args.size() == 1 ) {

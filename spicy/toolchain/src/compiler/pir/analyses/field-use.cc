@@ -273,8 +273,8 @@ private:
 
             auto set = *in[pos];
             _block(function, cfg.blocks[pos], selves, set, report);
-            const auto& insts = _package.block(cfg.blocks[pos]).insts;
-            if ( ! insts.empty() && _package.inst(insts.back()).opcode == Opcode::Return )
+            auto terminator = _package.block(cfg.blocks[pos]).terminator;
+            if ( terminator.isSet() && _package.inst(terminator).opcode == Opcode::Return )
                 exit = exit ? intersect(*exit, set) : set;
         }
 

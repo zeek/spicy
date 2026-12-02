@@ -111,6 +111,9 @@ TypeId Package::checkedResultType(Opcode opcode,
 
 void Package::replaceInst(InstId id, Opcode opcode, std::vector<InstId> args, InstPayload payload) {
     auto& inst = _instructions.get(id);
+    if ( schemaFor(opcode).is_terminator != schemaFor(inst.opcode).is_terminator )
+        hilti::logger().internalError("cannot change whether a PIR instruction is a terminator");
+
     if ( checkedResultType(opcode, args, payload, inst.result_type) != inst.result_type )
         hilti::logger().internalError("replacement changes the result type of a PIR instruction");
 
@@ -123,7 +126,7 @@ void Package::eraseBlock(RegionId region, BlockId block) {
     auto& blocks = _regions.get(region).blocks;
     std::erase(blocks, block);
     _erased_blocks.insert(block.index);
-    for ( auto id : _blocks.get(block).insts ) {
+    for ( auto id : _blocks.get(block).instructions() ) {
         _erased_insts.insert(id.index);
         for ( auto child : _instructions.get(id).regions ) {
             for ( auto child_block : std::vector<BlockId>(_regions.get(child).blocks) )
@@ -131,11 +134,14 @@ void Package::eraseBlock(RegionId region, BlockId block) {
             _erased_regions.insert(child.index);
         }
     }
-    _blocks.get(block).insts.clear();
+    _blocks.get(block) = Block{};
 }
 
 void Package::eraseInst(InstId id) {
     auto& inst = _instructions.get(id);
+    if ( schemaFor(inst.opcode).is_terminator || ! inst.regions.empty() )
+        hilti::logger().internalError("cannot erase a PIR terminator or an instruction that owns regions");
+
     std::erase(_blocks.get(inst.parent).insts, id);
     _erased_insts.insert(id.index);
 }

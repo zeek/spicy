@@ -53,7 +53,7 @@ Publications analyzePublications(const Package& package, FunctionId function) {
     // this iterates to a fixpoint.
     std::vector<InstId> body;
     for ( auto pos : postorder(cfg.successors, 0) )
-        for ( auto id : package.block(cfg.blocks[pos]).insts )
+        for ( auto id : package.block(cfg.blocks[pos]).instructions() )
             if ( package.isValid(id) )
                 body.push_back(id);
 
@@ -100,7 +100,7 @@ Publications analyzePublications(const Package& package, FunctionId function) {
     };
 
     auto transfer = [&](BlockId block, Published& state, bool report) {
-        for ( auto id : package.block(block).insts ) {
+        for ( auto id : package.block(block).instructions() ) {
             if ( ! package.isValid(id) )
                 continue;
             const auto& inst = package.inst(id);

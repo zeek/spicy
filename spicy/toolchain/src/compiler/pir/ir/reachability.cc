@@ -22,7 +22,7 @@ ReachableIds computeReachableIds(const Package& package) {
                 reach.duplicate_blocks.push_back(block_id);
                 continue;
             }
-            for ( auto inst_id : package.block(block_id).insts ) {
+            for ( auto inst_id : package.block(block_id).instructions() ) {
                 if ( ! package.isValid(inst_id) )
                     continue;
                 if ( ! reach.insts.insert(inst_id.index).second ) {

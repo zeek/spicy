@@ -7,17 +7,18 @@
 namespace spicy::detail::pir::ir {
 
 std::vector<BlockId> successorBlocks(const Package& package, BlockId block) {
-    const auto& insts = package.block(block).insts;
-    if ( insts.empty() || ! package.isValid(insts.back()) )
+    auto id = package.block(block).terminator;
+    if ( ! id.isSet() )
         return {};
 
-    const auto& terminator = package.inst(insts.back());
+    const auto& terminator = package.inst(id);
     if ( const auto* branch = std::get_if<BranchPayload>(&terminator.payload) )
         return {branch->then_block, branch->else_block};
     if ( const auto* jump = std::get_if<JumpPayload>(&terminator.payload) )
         return {jump->target};
     if ( const auto* cases = std::get_if<SwitchPayload>(&terminator.payload) ) {
         std::vector<BlockId> out;
+        out.reserve(cases->cases.size() + 1);
         for ( const auto& c : cases->cases )
             out.push_back(c.target);
         out.push_back(cases->default_target);

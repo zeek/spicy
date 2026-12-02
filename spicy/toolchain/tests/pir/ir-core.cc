@@ -193,19 +193,6 @@ TEST_CASE("verifier rejects an ordinary function whose region has no block") {
     CHECK(hasInternalError(diags, "region-block-count-mismatch"));
 }
 
-TEST_CASE("verifier rejects an instruction after the block terminator") {
-    Package package;
-    auto builder = package.builder();
-    auto fn = builder.createFunction("bad", builder.int64Type());
-    auto block = builder.createBlock(package.function(fn).root_region);
-    auto c = builder.addIntConstant(block, builder.int64Type(), 1);
-    builder.addReturn(block, c);
-    builder.addIntConstant(block, builder.int64Type(), 2);
-
-    auto diags = verify(package);
-    CHECK(hasInternalError(diags, "terminator-not-last"));
-}
-
 TEST_CASE("parser repetition requires a byte-bounded state") {
     Package package;
     auto builder = package.builder();
@@ -1733,10 +1720,10 @@ TEST_CASE("verifier rejects a switch whose target belongs to another function bo
     auto builder = s.package.builder();
     auto stray_region = builder.createRegion();
     auto stray = builder.createBlock(stray_region);
-    auto& switch_inst = s.package.inst(s.package.block(s.entry).insts.back());
+    auto& switch_inst = s.package.inst(s.package.block(s.entry).terminator);
     auto payload = std::get<SwitchPayload>(switch_inst.payload);
     payload.cases[0].target = stray;
-    s.package.replaceInst(s.package.block(s.entry).insts.back(), Opcode::Switch, switch_inst.args, payload);
+    s.package.replaceInst(s.package.block(s.entry).terminator, Opcode::Switch, switch_inst.args, payload);
     CHECK(hasInternalError(verify(s.package), "invalid-successor"));
 }
 
@@ -1789,7 +1776,7 @@ TEST_CASE("constant folding turns a switch on a constant into a jump and erases 
 
     CHECK(foldConstants(s.package, s.function));
     REQUIRE(verify(s.package).empty());
-    const auto& terminator = s.package.inst(s.package.block(s.entry).insts.back());
+    const auto& terminator = s.package.inst(s.package.block(s.entry).terminator);
     CHECK_EQ(terminator.opcode, Opcode::Jump);
     CHECK_EQ(std::get<JumpPayload>(terminator.payload).target, s.one);
     CHECK(s.package.isErased(s.other));

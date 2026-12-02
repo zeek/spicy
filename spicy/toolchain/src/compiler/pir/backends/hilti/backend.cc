@@ -609,13 +609,13 @@ protected:
                     hoist(Storage{.name = fmt("phi_%u", id.index), .owner = id, .type = package_.inst(id).result_type});
             for ( const auto& [name, storage] : hoisted )
                 fb.addLocal(::hilti::ID(name), _storageType(fb, storage));
-            for ( auto id : package_.block(cfg.blocks[0]).insts )
+            for ( auto id : package_.block(cfg.blocks[0]).instructions() )
                 lower(fb, id);
             return;
         }
 
         for ( auto pos : order ) {
-            for ( auto id : package_.block(cfg.blocks[pos]).insts ) {
+            for ( auto id : package_.block(cfg.blocks[pos]).instructions() ) {
                 const auto& inst = package_.inst(id);
                 auto use = [&](const Storage& storage) {
                     // The entry's locals are at function level already.
@@ -647,7 +647,7 @@ protected:
         auto position = [&](ir::BlockId block) { return cfg.position.at(block.index); };
         std::unordered_set<size_t> targets;
         for ( auto pos : order ) {
-            const auto& terminator = package_.inst(package_.block(cfg.blocks[pos]).insts.back());
+            const auto& terminator = package_.inst(package_.block(cfg.blocks[pos]).terminator);
             if ( terminator.opcode == ir::Opcode::Jump || terminator.opcode == ir::Opcode::Branch ) {
                 for ( auto successor : cfg.successors[pos] )
                     if ( successor != next[pos] )
@@ -660,8 +660,8 @@ protected:
         auto label = [&](size_t pos) { return ::hilti::ID(fmt("b%u", cfg.blocks[pos].index)); };
         for ( size_t k = 0; k < order.size(); ++k ) {
             auto pos = order[k];
-            const auto& insts = package_.block(cfg.blocks[pos]).insts;
-            const auto& terminator = package_.inst(insts.back());
+            const auto& block = package_.block(cfg.blocks[pos]);
+            const auto& terminator = package_.inst(block.terminator);
             auto meta = metaFor(package_, terminator.span);
             if ( k > 0 && targets.contains(pos) )
                 fb.addLabel(label(pos), meta);
@@ -671,8 +671,8 @@ protected:
                 nested = fb.addBlock(meta);
             auto& b = nested ? *nested : fb;
 
-            for ( size_t i = 0; i + 1 < insts.size(); ++i )
-                lower(b, insts[i]);
+            for ( auto id : block.insts )
+                lower(b, id);
 
             switch ( terminator.opcode ) {
                 case ir::Opcode::Jump: {
@@ -720,7 +720,7 @@ protected:
                     }
                     break;
                 }
-                default: lower(b, insts.back()); break;
+                default: lower(b, block.terminator); break;
             }
         }
     }
@@ -1734,11 +1734,10 @@ private:
                 const auto& body = package_.block(package_.region(inst.regions[0]).blocks[0]);
                 for ( size_t i = 0; i < inst.args.size(); ++i )
                     values_[body.insts[i].index] = carried[i];
-                for ( auto child_id : body.insts ) {
-                    if ( package_.inst(child_id).opcode != ir::Opcode::Yield )
-                        _lowerInst(*loop, child_id);
-                }
-                const auto& yielded = package_.inst(body.insts.back());
+                for ( auto child_id : body.insts )
+                    _lowerInst(*loop, child_id);
+
+                const auto& yielded = package_.inst(body.terminator);
                 // Evaluate all new values before assigning any of them: a yield may read a carried value that an
                 // earlier assignment would already have overwritten.
                 std::vector<std::pair<size_t, std::string>> updates;

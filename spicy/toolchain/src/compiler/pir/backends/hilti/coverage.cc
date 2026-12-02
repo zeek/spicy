@@ -69,7 +69,7 @@ void checkRegion(const ir::Package& package,
                  std::vector<UnsupportedFeature>& out,
                  unsigned bound_depth) {
     for ( auto block_id : package.region(region).blocks ) {
-        for ( auto id : package.block(block_id).insts ) {
+        for ( auto id : package.block(block_id).instructions() ) {
             const auto& inst = package.inst(id);
             auto unsupported = [&](std::string reason) {
                 report(out,
@@ -155,7 +155,7 @@ void checkCrossBlockValues(const ir::Package& package, ir::RegionId region, std:
     };
 
     for ( auto block_id : blocks ) {
-        for ( auto id : package.block(block_id).insts ) {
+        for ( auto id : package.block(block_id).instructions() ) {
             const auto& inst = package.inst(id);
             bool hoisted = inst.opcode == ir::Opcode::Phi && ! defaultable(inst.result_type);
             for ( auto arg : inst.args ) {
@@ -177,7 +177,7 @@ void checkCrossBlockValues(const ir::Package& package, ir::RegionId region, std:
 // Ordinary functions have no structured regions, so their body is a flat list of procedural operations.
 void checkProcedureRegion(const ir::Package& package, ir::RegionId region, std::vector<UnsupportedFeature>& out) {
     for ( auto block_id : package.region(region).blocks ) {
-        for ( auto id : package.block(block_id).insts ) {
+        for ( auto id : package.block(block_id).instructions() ) {
             const auto& inst = package.inst(id);
             auto unsupported = [&](std::string reason) {
                 report(out,
@@ -304,7 +304,7 @@ std::vector<UnsupportedFeature> checkCoverage(const ir::Package& package, const 
         }
         auto walk_calls = [&](auto&& region_walk, ir::RegionId region) -> void {
             for ( auto block : package.region(region).blocks )
-                for ( auto inst_id : package.block(block).insts ) {
+                for ( auto inst_id : package.block(block).instructions() ) {
                     const auto& inst = package.inst(inst_id);
                     if ( const auto* p = std::get_if<ir::FunctionPayload>(&inst.payload) ) {
                         if ( inst.opcode == ir::Opcode::ParseSubunit && root_functions.contains(p->function.index) )

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <optional>
+#include <ranges>
 #include <string>
 #include <type_traits>
 #include <unordered_set>
@@ -49,7 +50,7 @@ struct Inst {
     Opcode opcode;
     TypeId result_type;
     std::vector<InstId> args;
-    // Cached; Block::insts is canonical.
+    // Cached; the block owns the instruction.
     BlockId parent;
     InstPayload payload;
     std::vector<RegionId> regions; /**< regions owned by a structured operation */
@@ -59,6 +60,13 @@ struct Inst {
 
 struct Block {
     std::vector<InstId> insts;
+    InstId terminator;
+
+    /** The body in execution order, including the terminator if the builder has added it. */
+    auto instructions() const {
+        return std::views::iota(size_t{0}, insts.size() + terminator.isSet()) |
+               std::views::transform([this](size_t i) { return i < insts.size() ? insts[i] : terminator; });
+    }
 };
 
 struct Region {

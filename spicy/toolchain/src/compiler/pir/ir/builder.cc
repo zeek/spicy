@@ -4,6 +4,8 @@
 #include <cassert>
 #include <utility>
 
+#include <hilti/base/logger.h>
+
 #include <spicy/compiler/detail/pir/ir/builder.h>
 
 namespace spicy::detail::pir::ir {
@@ -300,9 +302,17 @@ InstId Builder::addInstForTesting(BlockId block,
 }
 
 InstId Builder::insertInst(Inst inst) {
-    auto block = inst.parent;
+    auto& block = _package._blocks.get(inst.parent);
+    if ( block.terminator.isSet() )
+        hilti::logger().internalError("cannot append an instruction to a terminated PIR block");
+
+    bool terminator = schemaFor(inst.opcode).is_terminator;
     auto id = _package._instructions.add(std::move(inst));
-    _package._blocks.get(block).insts.push_back(id);
+    if ( terminator )
+        block.terminator = id;
+    else
+        block.insts.push_back(id);
+
     return id;
 }
 
