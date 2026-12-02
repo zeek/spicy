@@ -350,6 +350,8 @@ struct GlobalsVisitor : hilti::visitor::PostOrder {
             }
 
             d.id = cxx::ID(*a->valueAsString(), cxx::ID::AlreadyNormalized()).makeAbsolute();
+            // The host implements this, so it needs the prototype.
+            d.expose_in_header = true;
             cg->unit()->add(d);
 
             return;
@@ -608,6 +610,7 @@ struct GlobalsVisitor : hilti::visitor::PostOrder {
                 util::replace(extern_d.id, cg->options().cxx_namespace_intern, cg->options().cxx_namespace_extern));
             extern_d.result = "::hilti::rt::Resumable";
             extern_d.ftype = cxx::declaration::Function::Free;
+            extern_d.expose_in_header = true;
 
             if ( include_implementation )
                 extern_d.body = std::move(body);
@@ -630,6 +633,7 @@ struct GlobalsVisitor : hilti::visitor::PostOrder {
             extern_d.id = cxx::ID(
                 util::replace(extern_d.id, cg->options().cxx_namespace_intern, cg->options().cxx_namespace_extern));
             extern_d.ftype = cxx::declaration::Function::Free;
+            extern_d.expose_in_header = true;
 
             if ( include_implementation )
                 extern_d.body = std::move(body);
