@@ -47,18 +47,28 @@ C++ application.
    :caption: my_http.spicy
    :language: spicy
 
-First, we'll use :ref:`spicyc` to generate a C++ parser from the Spicy
+Our host application will access the parsed fields directly, so we
+first export the unit through a separate module ``exports.spicy`` (see
+:ref:`optimization`):
+
+.. code-block:: spicy
+
+    module Exports;
+    import MyHTTP;
+    export MyHTTP::RequestLine;
+
+Then we'll use :ref:`spicyc` to generate a C++ parser from the Spicy
 source code::
 
-    # spicyc -x my_http my_http.spicy
+    # spicyc -x my_http my_http.spicy exports.spicy
 
 The option ``-x`` (aka ``--output-c++-files``) tells ``spicyc`` that
 we want it to generate C++ code for external compilation, rather than
 directly turning the Spicy module into executable code. This generates
-two C++ files that have their names prefixed with ``my_http_``::
+three C++ files that have their names prefixed with ``my_http_``::
 
     # ls my_http_*.cc
-    my_http___linker__.cc  my_http_MyHTTP.cc
+    my_http___linker__.cc  my_http_Exports.cc  my_http_MyHTTP.cc
 
 We don't need to worry further what's in these files.
 
@@ -67,7 +77,7 @@ set of parsing functions for feeding input into our parser, and (2) a
 ``struct`` type providing access to the parsed fields. That's done
 through option ``-P`` (aka ``--output-prototypes``)::
 
-    # spicyc -P my_http my_http.spicy -o my_http.h
+    # spicyc -P my_http my_http.spicy exports.spicy -o my_http.h
 
 That'll leave the prototypes in ``my_http.h``. The content of that
 generated header file tends to be a bit convoluted because it
@@ -122,7 +132,7 @@ We can now use the standard C++ compiler to build all this into an
 executable, leveraging ``spicy-config`` to add the necessary flags
 for finding includes and libraries::
 
-    # clang++ -o my_http my_http-host.cc my_http___linker__.cc my_http_MyHTTP.cc $(spicy-config --cxxflags --ldflags)
+    # clang++ -o my_http my_http-host.cc my_http___linker__.cc my_http_Exports.cc my_http_MyHTTP.cc $(spicy-config --cxxflags --ldflags)
     # ./my_http $'GET index.html HTTP/1.0\n'
     GET, /index.html, 1.0
 
@@ -142,7 +152,7 @@ expected.
     one through its ``--cxx`` option. You can even put that directly
     into the build command line::
 
-        # $(spicy-config --cxx) -o my_http my_http-host.cc my_http___linker__.cc my_http_MyHTTP.cc $(spicy-config --cxxflags --ldflags)
+        # $(spicy-config --cxx) -o my_http my_http-host.cc my_http___linker__.cc my_http_Exports.cc my_http_MyHTTP.cc $(spicy-config --cxxflags --ldflags)
 
 When using ``parse1()`` we don't get access to the parsed information.
 If we want that, we can use ``parse2()`` instead and provide it with a
@@ -156,12 +166,15 @@ If we want that, we can use ``parse2()`` instead and provide it with a
 
 ::
 
-    # clang++ -o my_http my_http-host.cc my_http___linker__.cc my_http_MyHTTP.cc $(spicy-config --cxxflags --ldflags)
+    # clang++ -o my_http my_http-host.cc my_http___linker__.cc my_http_Exports.cc my_http_MyHTTP.cc $(spicy-config --cxxflags --ldflags)
     # ./my_http $'GET index.html HTTP/1.0\n'
     GET, /index.html, 1.0
     method : GET
     uri    : /index.html
     version: 1.0
+
+The export keeps ``version.number`` available to C++ even if you omit it
+from the ``%done`` hook.
 
 Another approach to retrieving field values goes through Spicy hooks
 calling back into the host application. That's how Zeek's Spicy support
@@ -190,9 +203,9 @@ function:
 Finally, we compile it altogether like before, but now including our
 additional custom C++ file::
 
-    # spicyc -x my_http my_http.spicy
-    # spicyc -P my_http my_http.spicy -o my_http.h
-    # clang++ -o my_http my_http-callback.cc my_http-host.cc my_http___linker__.cc my_http_MyHTTP.cc $(spicy-config --cxxflags --ldflags)
+    # spicyc -x my_http my_http.spicy exports.spicy
+    # spicyc -P my_http my_http.spicy exports.spicy -o my_http.h
+    # clang++ -o my_http my_http-callback.cc my_http-host.cc my_http___linker__.cc my_http_Exports.cc my_http_MyHTTP.cc $(spicy-config --cxxflags --ldflags)
     # ./my_http $'GET index.html HTTP/1.0\n'
     In C++ land: GET, index.html, 1.0
     GET, index.html, 1.0
@@ -207,8 +220,8 @@ When interfacing with Spicy-generated parsers from custom C++ code,
 keep in mind that by default the Spicy optimizer may apply aggressive
 optimizations that modify externally visible types and functions based
 on their actual use inside the Spicy code. If you want to rely on a
-stable C++ API for the generated parser, you can disable these
-optimizations by passing ``--strict-public-api`` to the compiler.
+stable C++ API for the generated parser, export the types you access
+through ``export TYPE_ID;``.
 Alternatively (and preferably), you can leverage the generic runtime
 introspection facilities described in the next section, which will
 always reflect the parser's functionality after any optimizations. See

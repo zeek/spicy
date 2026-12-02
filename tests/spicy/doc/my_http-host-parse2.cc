@@ -1,6 +1,6 @@
-// @TEST-EXEC: spicyc -x my_http my_http.spicy
-// @TEST-EXEC: spicyc -P my_http -o my_http.h my_http.spicy
-// @TEST-EXEC: "$(spicy-config --cxx)" -o my_http my_http___linker__.cc my_http_MyHTTP.cc %INPUT $(spicy-config --cxxflags --ldflags)
+// @TEST-EXEC: spicyc -x my_http my_http.spicy exports.spicy
+// @TEST-EXEC: spicyc -P my_http my_http.spicy exports.spicy -o my_http.h
+// @TEST-EXEC: "$(spicy-config --cxx)" -o my_http my_http___linker__.cc my_http_Exports.cc my_http_MyHTTP.cc %INPUT $(spicy-config --cxxflags --ldflags)
 // @TEST-EXEC: ./my_http "$(cat data)" >output
 // @TEST-EXEC: btest-diff output
 //
@@ -64,8 +64,8 @@ public type RequestLine = unit {
     :        NewLine;
 
     on %done {
-        print self.method, self.uri, self.version.number;
-        }
+        print self.method, self.uri;
+    }
 };
 // @TEST-END-FILE
 
@@ -73,4 +73,10 @@ public type RequestLine = unit {
 GET /index.html HTTP/1.0
 
 <dummy>
+// @TEST-END-FILE
+
+// @TEST-START-FILE exports.spicy
+module Exports;
+import MyHTTP;
+export MyHTTP::RequestLine;
 // @TEST-END-FILE
