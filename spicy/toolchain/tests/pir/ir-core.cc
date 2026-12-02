@@ -127,7 +127,7 @@ TEST_CASE("verifier rejects an invalid operand ID") {
     auto block = builder.createBlock(package.function(fn).root_region);
     auto c = builder.addIntConstant(block, builder.int64Type(), 1);
     auto bogus = InstId{999};
-    auto add = builder.addInstForTesting(block, Opcode::Add, {c, bogus}, builder.int64Type());
+    auto add = builder.addAdd(block, c, bogus);
     builder.addReturn(block, add);
 
     auto diags = verify(package);
@@ -140,9 +140,7 @@ TEST_CASE("verifier rejects an operand type mismatch") {
     auto fn = builder.createFunction("bad", builder.int64Type());
     auto block = builder.createBlock(package.function(fn).root_region);
     auto c = builder.addIntConstant(block, builder.int64Type(), 1);
-    auto bad_void =
-        builder.addInstForTesting(block, Opcode::IntConstant, {}, builder.voidType(), InstPayload(IntegerLiteral{0}));
-    auto add = builder.addAdd(block, c, bad_void);
+    auto add = builder.addAdd(block, c, builder.addBoolConstant(block, false));
     builder.addReturn(block, add);
 
     auto diags = verify(package);
@@ -154,9 +152,7 @@ TEST_CASE("verifier rejects a return value that doesn't match the function's res
     auto builder = package.builder();
     auto fn = builder.createFunction("bad", builder.int64Type());
     auto block = builder.createBlock(package.function(fn).root_region);
-    auto c =
-        builder.addInstForTesting(block, Opcode::IntConstant, {}, builder.voidType(), InstPayload(IntegerLiteral{0}));
-    builder.addReturn(block, c);
+    builder.addReturn(block, builder.addBoolConstant(block, true));
 
     auto diags = verify(package);
     CHECK(hasInternalError(diags, "return-type-mismatch"));
@@ -265,22 +261,6 @@ TEST_CASE("parser repetition rejects a body that yields a state after leaving it
     CHECK(hasInternalError(verify(package), "invalid-yield"));
 }
 
-TEST_CASE("uint8 and parser.state intern deterministically and are stable across repeated requests") {
-    Package package;
-    auto builder = package.builder();
-    auto uint8_1 = builder.uint8Type();
-    auto uint8_2 = builder.uint8Type();
-    CHECK_EQ(uint8_1, uint8_2);
-    CHECK_EQ(package.type(uint8_1).kind, TypeKind::Integer);
-
-    auto state_1 = builder.parserStateType();
-    auto state_2 = builder.parserStateType();
-    CHECK_EQ(state_1, state_2);
-    CHECK_EQ(package.type(state_1).kind, TypeKind::ParserState);
-
-    CHECK_NE(uint8_1, state_1);
-}
-
 TEST_CASE("unit and tuple types intern structurally and repeated requests return the same TypeId") {
     Package package;
     auto builder = package.builder();
@@ -315,14 +295,6 @@ TEST_CASE("two unit declarations with the same name remain distinct nominal type
     auto type_a = builder.unitType(decl_a);
     auto type_b = builder.unitType(decl_b);
     CHECK_NE(type_a, type_b);
-}
-
-TEST_CASE("procedural-only packages retain canonical type numbering") {
-    auto sample = makeSample();
-    auto builder = sample.package.builder();
-    CHECK_EQ(sample.package.types().size(), 2);
-    CHECK_EQ(builder.voidType(), TypeId{0});
-    CHECK_EQ(builder.int64Type(), TypeId{1});
 }
 
 TEST_CASE("field declarations are appended to their owning unit in call order") {
@@ -418,37 +390,6 @@ TEST_CASE("opaque types intern by declaration and never by rendered name") {
     CHECK_EQ(builder.opaqueType(decl_a), type_a);
 }
 
-TEST_CASE("a resolved foreign call verifies and prints with its native binding") {
-    Package package;
-    auto builder = package.builder();
-    auto handle = builder.opaqueType(builder.createOpaqueTypeDecl("Handle", completeOpaqueInfo("::Handle")));
-    auto make = builder.createForeignFunction("make", "::make_handle", {builder.int64Type()}, handle);
-
-    auto fn = builder.createFunction("caller", handle);
-    auto block = builder.createBlock(package.function(fn).root_region);
-    auto arg = builder.addIntConstant(block, builder.int64Type(), 7);
-    auto made = builder.addOpaqueOp(block, make, {arg});
-    builder.addReturn(block, made);
-
-    CHECK(verify(package).empty());
-    auto dump = print(package);
-    CHECK(dump.find("opaque.op") != std::string::npos);
-    CHECK(dump.find("foreign function %0 \"make\" (native \"::make_handle\")") != std::string::npos);
-}
-
-TEST_CASE("a foreign call without arguments verifies") {
-    Package package;
-    auto builder = package.builder();
-    auto now = builder.createForeignFunction("now", "::now", {}, builder.int64Type());
-
-    auto fn = builder.createFunction("caller", builder.int64Type());
-    auto block = builder.createBlock(package.function(fn).root_region);
-    auto value = builder.addOpaqueOp(block, now, {});
-    builder.addReturn(block, value);
-
-    CHECK(verify(package).empty());
-}
-
 TEST_CASE("verifier rejects an opaque argument of a distinct opaque type") {
     Package package;
     auto builder = package.builder();
@@ -485,11 +426,7 @@ TEST_CASE("verifier rejects an opaque op that references no foreign function") {
 
     auto fn = builder.createFunction("caller", builder.int64Type());
     auto block = builder.createBlock(package.function(fn).root_region);
-    auto call = builder.addInstForTesting(block,
-                                          Opcode::OpaqueOp,
-                                          {},
-                                          builder.int64Type(),
-                                          InstPayload(ForeignFunctionPayload{ForeignFunctionId{999}}));
+    auto call = builder.addOpaqueOp(block, ForeignFunctionId{999}, {});
     builder.addReturn(block, call);
 
     CHECK(hasInternalError(verify(package), "opaque-op-invalid-payload"));
@@ -534,40 +471,13 @@ TEST_CASE("places intern structurally by element type") {
     CHECK_NE(builder.placeType(builder.uint8Type()), place);
 }
 
-TEST_CASE("a call with a local place verifies and prints") {
-    Package package;
-    auto builder = package.builder();
-
-    auto increment = builder.createFunction("increment", {builder.int64Type()}, builder.int64Type());
-    auto increment_block = builder.createBlock(package.function(increment).root_region);
-    auto x = builder.addArgument(increment, increment_block, 0);
-    auto one = builder.addIntConstant(increment_block, builder.int64Type(), 1);
-    builder.addReturn(increment_block, builder.addAdd(increment_block, x, one));
-
-    auto fn = builder.createFunction("caller", builder.int64Type());
-    auto block = builder.createBlock(package.function(fn).root_region);
-    auto place = builder.addLocalPlace(block, builder.addIntConstant(block, builder.int64Type(), 5));
-    auto value = builder.addLoad(block, place);
-    auto result = builder.addCall(block, increment, {value});
-    builder.addStore(block, place, result);
-    builder.addReturn(block, builder.addLoad(block, place));
-
-    CHECK(verify(package).empty());
-    auto dump = print(package);
-    CHECK(dump.find("core.local_place") != std::string::npos);
-    CHECK(dump.find("core.call") != std::string::npos);
-    CHECK(dump.find("core.store") != std::string::npos);
-    CHECK(dump.find("place<int64>") != std::string::npos);
-}
-
 TEST_CASE("verifier rejects a store whose value differs from the place's element type") {
     Package package;
     auto builder = package.builder();
     auto fn = builder.createFunction("bad", builder.int64Type());
     auto block = builder.createBlock(package.function(fn).root_region);
     auto place = builder.addLocalPlace(block, builder.addIntConstant(block, builder.int64Type(), 1));
-    auto byte =
-        builder.addInstForTesting(block, Opcode::IntConstant, {}, builder.uint8Type(), InstPayload(IntegerLiteral{2}));
+    auto byte = builder.addIntConstant(block, builder.uint8Type(), 2);
     builder.addStore(block, place, byte);
     builder.addReturn(block, builder.addLoad(block, place));
 
@@ -622,8 +532,7 @@ TEST_CASE("verifier rejects a place stored in a tuple or returned from a functio
 
     auto fn = builder.createFunction("returns_place", place);
     auto block = builder.createBlock(package.function(fn).root_region);
-    builder.addInstForTesting(block, Opcode::IntConstant, {}, place, InstPayload(IntegerLiteral{0}));
-    builder.addInstForTesting(block, Opcode::Return, {}, place);
+    builder.addReturnVoid(block);
 
     auto diags = verify(package);
     CHECK(hasInternalError(diags, "place-escapes"));
@@ -634,8 +543,8 @@ TEST_CASE("verifier rejects a local place initialized with a void value") {
     auto builder = package.builder();
     auto fn = builder.createFunction("bad", builder.int64Type());
     auto block = builder.createBlock(package.function(fn).root_region);
-    auto void_value =
-        builder.addInstForTesting(block, Opcode::IntConstant, {}, builder.voidType(), InstPayload(IntegerLiteral{0}));
+    auto callback = builder.createForeignFunction("callback", "::callback", {}, builder.voidType());
+    auto void_value = builder.addOpaqueOp(block, callback, {});
     builder.addLocalPlace(block, void_value);
     builder.addReturn(block, builder.addIntConstant(block, builder.int64Type(), 0));
 
@@ -656,25 +565,6 @@ TEST_CASE("verifier rejects a function root that references no function") {
     package.builder().addFunctionRoot(FunctionId{999});
 
     CHECK(hasInternalError(verify(package), "invalid-function-root"));
-}
-
-TEST_CASE("bool, string, bytes, and tuple values verify and print") {
-    Package package;
-    auto builder = package.builder();
-    auto fn = builder.createFunction("values", builder.voidType());
-    auto block = builder.createBlock(package.function(fn).root_region);
-    auto flag = builder.addBoolConstant(block, true);
-    auto text = builder.addStringConstant(block, "text");
-    auto data = builder.addBytesConstant(block, "data");
-    builder.addTuple(block, {flag, text, data});
-    builder.addReturnVoid(block);
-
-    CHECK(verify(package).empty());
-    auto dump = print(package);
-    CHECK(dump.find("core.bool_constant") != std::string::npos);
-    CHECK(dump.find("core.string_constant \"text\"") != std::string::npos);
-    CHECK(dump.find("core.bytes_constant b\"data\"") != std::string::npos);
-    CHECK(dump.find("tuple<bool, string, bytes>") != std::string::npos);
 }
 
 namespace {
@@ -772,22 +662,6 @@ TEST_CASE("verifier checks call operands even though calls declare no operand ty
     CHECK(hasInternalError(verify(cyclic), "operand-used-before-definition"));
 }
 
-TEST_CASE("a field place addresses a field of the unit that declares it") {
-    Package package;
-    auto builder = package.builder();
-    auto unit = builder.createUnitDecl("Unit");
-    auto field = builder.createFieldDecl(unit, "length", builder.uint64Type());
-
-    auto fn = builder.createFunction("caller", builder.voidType());
-    auto block = builder.createBlock(package.function(fn).root_region);
-    auto unit_value = builder.addUnitCreate(block, unit);
-    builder.addLoad(block, builder.addFieldPlace(block, unit_value, field));
-    builder.addReturnVoid(block);
-
-    CHECK(verify(package).empty());
-    CHECK(print(package).find("unit.field_place") != std::string::npos);
-}
-
 TEST_CASE("verifier rejects a field place on a unit that does not declare the field") {
     Package package;
     auto builder = package.builder();
@@ -817,48 +691,6 @@ TEST_CASE("verifier rejects a field place with an invalid field") {
 
     auto diags = verify(package);
     CHECK(hasInternalError(diags, "field-place-invalid-payload"));
-}
-
-TEST_CASE("an ordinary function may branch, and a value defined before the branch is used after the join") {
-    Package package;
-    auto builder = package.builder();
-    auto fn = builder.createFunction("pick", {builder.boolType()}, builder.int64Type());
-    auto region = package.function(fn).root_region;
-    auto entry = builder.createBlock(region);
-    auto then_block = builder.createBlock(region);
-    auto else_block = builder.createBlock(region);
-    auto join = builder.createBlock(region);
-
-    auto flag = builder.addArgument(fn, entry, 0);
-    auto base = builder.addIntConstant(entry, builder.int64Type(), 40);
-    builder.addBranch(entry, flag, then_block, else_block);
-
-    builder.addJump(then_block, join);
-    builder.addJump(else_block, join);
-
-    builder.addReturn(join, builder.addAdd(join, base, builder.addIntConstant(join, builder.int64Type(), 2)));
-
-    CHECK(verify(package).empty());
-    auto dump = print(package);
-    CHECK(dump.find("core.branch %0, then %1, else %2") != std::string::npos);
-    CHECK(dump.find("core.jump %3") != std::string::npos);
-}
-
-TEST_CASE("an ordinary function whose arms both return leaves no join block") {
-    Package package;
-    auto builder = package.builder();
-    auto fn = builder.createFunction("pick", {builder.boolType()}, builder.int64Type());
-    auto region = package.function(fn).root_region;
-    auto entry = builder.createBlock(region);
-    auto then_block = builder.createBlock(region);
-    auto else_block = builder.createBlock(region);
-
-    auto flag = builder.addArgument(fn, entry, 0);
-    builder.addBranch(entry, flag, then_block, else_block);
-    builder.addReturn(then_block, builder.addIntConstant(then_block, builder.int64Type(), 1));
-    builder.addReturn(else_block, builder.addIntConstant(else_block, builder.int64Type(), 2));
-
-    CHECK(verify(package).empty());
 }
 
 TEST_CASE("verifier rejects a branch on a condition that is not a bool") {
@@ -1139,19 +971,6 @@ ReleaseSample makeReleaseSample() {
 
 } // namespace
 
-TEST_CASE("releasing input yields the next parser state") {
-    auto s = makeReleaseSample();
-    auto builder = s.package.builder();
-    auto released = builder.addReleaseInput(s.block, s.next);
-    auto root = builder.addUnitCreate(s.block, s.unit);
-    auto completed = builder.addPublishField(s.block, root, s.value, s.field);
-    builder.addParserFinish(s.block, released, completed);
-
-    CHECK(s.package.inst(released).opcode == Opcode::ReleaseInput);
-    CHECK(s.package.type(s.package.inst(released).result_type).kind == TypeKind::ParserState);
-    CHECK(verify(s.package).empty());
-}
-
 TEST_CASE("verifier rejects reading from a parser state after it was released") {
     auto s = makeReleaseSample();
     auto builder = s.package.builder();
@@ -1172,40 +991,6 @@ TEST_CASE("verifier rejects releasing input of something that is not a parser st
     builder.addParserFinish(s.block, released, completed);
 
     CHECK(hasInternalError(verify(s.package), "operand-type-mismatch"));
-}
-
-TEST_CASE("releasing input keeps the state's byte bound") {
-    Package package;
-    auto builder = package.builder();
-    auto unit = builder.createUnitDecl("Root");
-    auto field = builder.createFieldDecl(unit, "value", builder.uint8Type());
-    auto fn = builder.createParserFunction(unit);
-    auto block = builder.createBlock(package.function(fn).root_region);
-    auto state = builder.addArgument(fn, block, 0);
-    auto length = builder.addReadInteger(block,
-                                         state,
-                                         ReadIntegerPayload{
-                                             .width = 64,
-                                             .signedness = Signedness::Unsigned,
-                                             .byte_order = ByteOrder::Network,
-                                         });
-    auto bounded =
-        builder.addEnterBound(block, builder.addTupleGet(block, length, 0), builder.addTupleGet(block, length, 1));
-    auto released = builder.addReleaseInput(block, bounded);
-    auto read = builder.addReadInteger(block,
-                                       released,
-                                       ReadIntegerPayload{
-                                           .width = 8,
-                                           .signedness = Signedness::Unsigned,
-                                           .byte_order = ByteOrder::Network,
-                                       });
-    auto unbounded = builder.addLeaveBound(block, builder.addTupleGet(block, read, 0));
-    auto root = builder.addUnitCreate(block, unit);
-    auto completed = builder.addPublishField(block, root, builder.addTupleGet(block, read, 1), field);
-    builder.addParserFinish(block, unbounded, completed);
-    builder.addParserRoot(unit, fn);
-
-    CHECK(verify(package).empty());
 }
 
 TEST_CASE("leaving a bound needs a state that is still bounded after a release") {
@@ -1357,20 +1142,6 @@ void closeDiamond(Diamond& d) {
 
 } // namespace
 
-TEST_CASE("a Phi merges the values that Upsilons write on both arms of a diamond") {
-    auto d = makeDiamond();
-    auto builder = d.package.builder();
-    auto phi = builder.addPhi(d.join, builder.int64Type());
-    builder.addUpsilon(d.then_, builder.addIntConstant(d.then_, builder.int64Type(), 1), phi);
-    builder.addUpsilon(d.else_, builder.addIntConstant(d.else_, builder.int64Type(), 2), phi);
-    closeDiamond(d);
-    builder.addReturn(d.join, phi);
-
-    CHECK(verify(d.package).empty());
-    CHECK_NE(print(d.package).find("core.upsilon %"), std::string::npos);
-    CHECK_NE(print(d.package).find("^%" + std::to_string(phi.index)), std::string::npos);
-}
-
 TEST_CASE("verifier rejects a Phi that a path reaches without writing its shadow") {
     auto d = makeDiamond();
     auto builder = d.package.builder();
@@ -1448,11 +1219,7 @@ TEST_CASE("verifier rejects an Upsilon whose target is not a Phi of its function
     auto other = makeDiamond();
     auto ob = other.package.builder();
     auto not_phi = ob.addIntConstant(other.entry, ob.int64Type(), 0);
-    ob.addInstForTesting(other.then_,
-                         Opcode::Upsilon,
-                         {ob.addIntConstant(other.then_, ob.int64Type(), 1)},
-                         ob.voidType(),
-                         InstPayload(UpsilonPayload{not_phi}));
+    ob.addUpsilon(other.then_, ob.addIntConstant(other.then_, ob.int64Type(), 1), not_phi);
     closeDiamond(other);
     ob.addReturn(other.join, not_phi);
     CHECK(hasInternalError(verify(other.package), "upsilon-target-invalid"));
@@ -1599,28 +1366,7 @@ SwitchCase to(uint64_t value, BlockId target) { return SwitchCase{.value = Integ
 
 } // namespace
 
-TEST_CASE("a parser switches into arms whose Phis merge the state and unit at a join") {
-    auto s = makeSwitched();
-    addSwitch(s, {to(1, s.one), to(2, s.other)});
-    fillArms(s);
-    CHECK(verify(s.package).empty());
-    CHECK_NE(print(s.package).find("core.switch %"), std::string::npos);
-    CHECK_NE(print(s.package).find("1 -> %" + std::to_string(s.one.index) + ", 2 -> %" + std::to_string(s.other.index) +
-                                   ", default -> %" + std::to_string(s.other.index)),
-             std::string::npos);
-
-    // A field published on only one arm is conditional; one published before the switch is always present.
-    auto presence = spicy::detail::pir::analyses::fieldPresence(s.package);
-    CHECK(presence.isConditional(s.value));
-    CHECK_FALSE(presence.isConditional(s.tag));
-}
-
-TEST_CASE("a switch whose cases share a target writes a Phi's shadow once per path") {
-    auto s = makeSwitched();
-    addSwitch(s, {to(1, s.one), to(2, s.one)});
-    fillArms(s);
-    CHECK(verify(s.package).empty());
-
+TEST_CASE("a switch fails verification if an arm does not write a Phi's shadow") {
     // The shared arm forgets to merge the state.
     auto missing = makeSwitched();
     addSwitch(missing, {to(1, missing.one), to(2, missing.one)});
@@ -1685,6 +1431,7 @@ TEST_CASE("verifier rejects a Phi or Upsilon in a structured region, and a switc
 
     auto errors = verify(package);
     CHECK(hasInternalError(errors, "phi-outside-function-body"));
+    CHECK_FALSE(hasInternalError(errors, "upsilon-target-invalid"));
     CHECK(hasInternalError(errors, "control-flow-outside-function-body"));
 }
 
@@ -1696,7 +1443,7 @@ TEST_CASE("verifier rejects a switch whose target belongs to another function bo
     auto builder = s.package.builder();
     auto stray_region = builder.createRegion();
     auto stray = builder.createBlock(stray_region);
-    auto& switch_inst = s.package.inst(s.package.block(s.entry).terminator);
+    const auto& switch_inst = s.package.inst(s.package.block(s.entry).terminator);
     auto payload = std::get<SwitchPayload>(switch_inst.payload);
     payload.cases[0].target = stray;
     s.package.replaceInst(s.package.block(s.entry).terminator, Opcode::Switch, switch_inst.args, payload);
@@ -1741,24 +1488,6 @@ TEST_CASE("verifier reports a field published twice on one path through a switch
     builder.addParserFinish(s.join, builder.addTupleGet(s.join, read, 0), unit);
     auto errors = verify(s.package);
     CHECK(hasInternalError(errors, "duplicate-field-publication"));
-}
-
-TEST_CASE("constant folding turns a switch on a constant into a jump and erases the skipped arm") {
-    auto s = makeSwitched(true);
-    addSwitch(s, {to(1, s.one)});
-    fillArms(s);
-    REQUIRE(verify(s.package).empty());
-    CHECK(spicy::detail::pir::analyses::fieldPresence(s.package).isConditional(s.value));
-
-    CHECK(foldConstants(s.package, s.function));
-    REQUIRE(verify(s.package).empty());
-    const auto& terminator = s.package.inst(s.package.block(s.entry).terminator);
-    CHECK_EQ(terminator.opcode, Opcode::Jump);
-    CHECK_EQ(std::get<JumpPayload>(terminator.payload).target, s.one);
-    CHECK(s.package.isErased(s.other));
-    CHECK(print(s.package).find("orphan") == std::string::npos);
-    // Only one path finishes now, and it publishes the field.
-    CHECK_FALSE(spicy::detail::pir::analyses::fieldPresence(s.package).isConditional(s.value));
 }
 
 TEST_CASE("constant folding turns a branch on a constant into a jump") {

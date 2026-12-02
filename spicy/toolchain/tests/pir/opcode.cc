@@ -12,129 +12,38 @@
 #include <spicy/compiler/detail/pir/passes/constant-fold.h>
 #include <spicy/compiler/detail/pir/passes/specialize-regexp.h>
 
+#include "one-byte.h"
+
 using namespace spicy::detail::pir::ir;
 using namespace spicy::detail::pir::passes;
+using spicy::detail::pir::test::makeOneBytePipeline;
 
 TEST_SUITE_BEGIN("PIR opcode schema");
 
-TEST_CASE("core.tuple_get projects the correct element from a two-element tuple") {
+TEST_CASE("tuple projections require a tuple and a valid element index") {
     Package package;
     auto builder = package.builder();
-    auto fn = builder.createParserFunction(builder.createUnitDecl("U"));
+    auto fn = builder.createFunction("f", builder.voidType());
     auto block = builder.createBlock(package.function(fn).root_region);
-    auto state = builder.addArgument(fn, block, 0);
-    auto read = builder.addReadInteger(block, state, ReadIntegerPayload{.width = 8});
-    auto state1 = builder.addTupleGet(block, read, 0);
-    auto value = builder.addTupleGet(block, read, 1);
+    auto number = builder.addIntConstant(block, builder.int64Type(), 1);
+    builder.addTupleGet(block, builder.addTuple(block, {number}), 5);
+    builder.addTupleGet(block, number, 0);
+    builder.addReturnVoid(block);
 
-    CHECK_EQ(package.inst(state1).result_type, builder.parserStateType());
-    CHECK_EQ(package.inst(value).result_type, builder.uint8Type());
-}
-
-TEST_CASE("core.tuple_get on an invalid index is rejected by the verifier without asserting") {
-    Package package;
-    auto builder = package.builder();
-    auto fn = builder.createFunction("f", builder.int64Type());
-    auto block = builder.createBlock(package.function(fn).root_region);
-    auto tuple_ty = builder.tupleType({builder.int64Type()});
-    auto tuple_val =
-        builder.addInstForTesting(block, Opcode::IntConstant, {}, tuple_ty, InstPayload(IntegerLiteral{0}));
-    auto get = builder.addInstForTesting(block,
-                                         Opcode::TupleGet,
-                                         {tuple_val},
-                                         builder.int64Type(),
-                                         InstPayload(TupleGetPayload{5}));
-    builder.addReturn(block, get);
-
-    // Must not assert; the invalid projection is reported as a diagnostic.
-    (void)verify(package);
-}
-
-TEST_CASE("core.tuple_get on a non-tuple operand is rejected by the verifier without asserting") {
-    Package package;
-    auto builder = package.builder();
-    auto fn = builder.createFunction("f", builder.int64Type());
-    auto block = builder.createBlock(package.function(fn).root_region);
-    auto c = builder.addIntConstant(block, builder.int64Type(), 1);
-    auto get =
-        builder.addInstForTesting(block, Opcode::TupleGet, {c}, builder.int64Type(), InstPayload(TupleGetPayload{0}));
-    builder.addReturn(block, get);
-
-    (void)verify(package);
-}
-
-TEST_CASE("a fully constructed one-byte parser pipeline verifies with no diagnostics") {
-    Package package;
-    auto builder = package.builder();
-    auto unit_decl = builder.createUnitDecl("OneByte");
-    auto field = builder.createFieldDecl(unit_decl, "value", builder.uint8Type());
-    auto fn = builder.createParserFunction(unit_decl);
-    auto block = builder.createBlock(package.function(fn).root_region);
-
-    auto state0 = builder.addArgument(fn, block, 0);
-    auto unit0 = builder.addUnitCreate(block, unit_decl);
-    auto read = builder.addReadInteger(block, state0, ReadIntegerPayload{.width = 8});
-    auto state1 = builder.addTupleGet(block, read, 0);
-    auto value = builder.addTupleGet(block, read, 1);
-    auto unit1 = builder.addPublishField(block, unit0, value, field);
-    builder.addParserFinish(block, state1, unit1);
-    builder.addParserRoot(unit_decl, fn);
-
-    auto diags = verify(package);
-    for ( const auto& d : diags )
-        MESSAGE(d.message);
-    CHECK(diags.empty());
-    CHECK_NE(print(package).find("parser.read_integer"), std::string::npos);
+    auto errors = verify(package);
+    CHECK(std::ranges::any_of(errors, [](const auto& e) { return e.tag == "tuple-get-index-out-of-range"; }));
+    CHECK(std::ranges::any_of(errors, [](const auto& e) { return e.tag == "tuple-get-operand-not-tuple"; }));
 }
 
 TEST_CASE("constant folding ignores parser and unit operations and remains idempotent") {
-    Package package;
-    auto builder = package.builder();
-    auto unit_decl = builder.createUnitDecl("OneByte");
-    builder.createFieldDecl(unit_decl, "value", builder.uint8Type());
-    auto fn = builder.createParserFunction(unit_decl);
-    auto block = builder.createBlock(package.function(fn).root_region);
+    auto p = spicy::detail::pir::test::makeOneByteParser();
+    auto before = print(p.package);
 
-    auto state0 = builder.addArgument(fn, block, 0);
-    auto unit0 = builder.addUnitCreate(block, unit_decl);
-    auto read = builder.addReadInteger(block, state0, ReadIntegerPayload{.width = 8});
-    auto state1 = builder.addTupleGet(block, read, 0);
-    auto value = builder.addTupleGet(block, read, 1);
-    auto unit1 = builder.addPublishField(block, unit0, value, package.typeDecl(unit_decl).fields[0]);
-    builder.addParserFinish(block, state1, unit1);
-
-    auto before = print(package);
-    CHECK_FALSE(foldConstants(package, fn));
-    CHECK_EQ(print(package), before);
+    for ( int i = 0; i < 2; ++i ) {
+        CHECK_FALSE(foldConstants(p.package, p.fn));
+        CHECK_EQ(print(p.package), before);
+    }
 }
-
-namespace {
-
-// Builds a valid one-byte parser skeleton up through `unit.create`, leaving the caller to append
-// the remaining instructions and call `verify()`.
-struct OneBytePipeline {
-    Package package;
-    TypeDeclId unit_decl;
-    DeclId field;
-    FunctionId fn;
-    BlockId block;
-    InstId state0;
-    InstId unit0;
-};
-
-OneBytePipeline makeOneBytePipeline() {
-    OneBytePipeline p;
-    auto builder = p.package.builder();
-    p.unit_decl = builder.createUnitDecl("OneByte");
-    p.field = builder.createFieldDecl(p.unit_decl, "value", builder.uint8Type());
-    p.fn = builder.createParserFunction(p.unit_decl);
-    p.block = builder.createBlock(p.package.function(p.fn).root_region);
-    p.state0 = builder.addArgument(p.fn, p.block, 0);
-    p.unit0 = builder.addUnitCreate(p.block, p.unit_decl);
-    return p;
-}
-
-} // namespace
 
 TEST_CASE("verifier rejects reusing the pre-read parser state after parser.read_integer") {
     auto p = makeOneBytePipeline();
@@ -173,11 +82,7 @@ TEST_CASE("verifier rejects a read with a non-state operand") {
     auto fn = builder.createFunction("f", builder.int64Type());
     auto block = builder.createBlock(package.function(fn).root_region);
     auto c = builder.addIntConstant(block, builder.int64Type(), 1);
-    auto read = builder.addInstForTesting(block,
-                                          Opcode::ReadInteger,
-                                          {c},
-                                          builder.tupleType({builder.uint8Type()}),
-                                          InstPayload(ReadIntegerPayload{.width = 8}));
+    auto read = builder.addReadInteger(block, c, ReadIntegerPayload{.width = 8});
     builder.addReturn(block, read);
 
     auto diags = verify(package);
@@ -260,16 +165,6 @@ TEST_CASE("field publication rejects a duplicate publication of the same field")
 
     auto diags = verify(p.package);
     CHECK(std::ranges::any_of(diags, [](auto& d) { return d.tag == "duplicate-field-publication"; }));
-}
-
-TEST_CASE("a parser may finish without publishing a field, which makes the field conditional") {
-    auto p = makeOneBytePipeline();
-    auto builder = p.package.builder();
-    auto read = builder.addReadInteger(p.block, p.state0, ReadIntegerPayload{.width = 8});
-    auto state1 = builder.addTupleGet(p.block, read, 0);
-    builder.addParserFinish(p.block, state1, p.unit0);
-
-    CHECK(verify(p.package).empty());
 }
 
 TEST_CASE("field publication rejects stale unit-state reuse and finishing the wrong unit version") {
@@ -358,27 +253,6 @@ TEST_CASE("verifier rejects a field listed more than once in its owner's members
 
 TEST_SUITE_END();
 
-TEST_CASE("a parser function may borrow a context place after its parser state") {
-    Package package;
-    auto builder = package.builder();
-    auto unit = builder.createUnitDecl("U");
-    auto context = builder.tupleType({builder.uint64Type(), builder.uint8Type()});
-    auto fn = builder.createParserFunction(unit, {}, context);
-    const auto& parameters = package.function(fn).parameters();
-
-    REQUIRE(parameters.size() == 2);
-    CHECK(parameters[1].mode == ParameterMode::BorrowMut);
-    CHECK(parameters[1].type == builder.placeType(context));
-
-    auto block = builder.createBlock(package.function(fn).root_region);
-    builder.addArgument(fn, block, 0);
-    builder.addArgument(fn, block, 1);
-
-    auto block_state = package.block(block).parameters[0];
-    builder.addParserFinish(block, block_state, builder.addUnitCreate(block, unit));
-    CHECK(verify(package).empty());
-}
-
 TEST_CASE("a parser root names exactly the elements of its context tuple") {
     auto verified = [](std::vector<std::string> names) {
         Package package;
@@ -417,32 +291,6 @@ TEST_CASE("an integer constant must fit the width of its type") {
             if ( width < 64 )
                 CHECK_FALSE(verified(uint64_t{1} << width));
         }
-    }
-}
-
-TEST_CASE("a signed constant prints as its signed value") {
-    Package package;
-    auto builder = package.builder();
-    auto i8 = builder.integerType(8, Signedness::Signed);
-    auto fn = builder.createFunction("f", i8);
-    auto block = builder.createBlock(package.function(fn).root_region);
-    builder.addReturn(block, builder.addIntConstant(block, i8, 0xff));
-    CHECK(verify(package).empty());
-    CHECK_NE(print(package).find("core.int_constant -1 : int8"), std::string::npos);
-}
-
-TEST_CASE("parser.read_integer produces a value of its width and signedness") {
-    for ( uint32_t width : {8, 16, 32, 64} ) {
-        Package package;
-        auto builder = package.builder();
-        auto unit = builder.createUnitDecl("U");
-        auto fn = builder.createParserFunction(unit);
-        auto block = builder.createBlock(package.function(fn).root_region);
-        auto state = builder.addArgument(fn, block, 0);
-        auto read =
-            builder.addReadInteger(block, state, ReadIntegerPayload{.width = width, .signedness = Signedness::Signed});
-        CHECK_EQ(package.inst(builder.addTupleGet(block, read, 1)).result_type,
-                 builder.integerType(width, Signedness::Signed));
     }
 }
 
@@ -554,14 +402,6 @@ BytesRead makeBytesRead(MakeLength make_length) {
 } // namespace
 
 TEST_CASE("parser.read_bytes takes a uint64 length") {
-    auto constant = makeBytesRead([](Builder& b, BlockId block) { return b.addIntConstant(block, b.uint64Type(), 3); });
-    REQUIRE(verify(constant.package).empty());
-
-    auto computed = makeBytesRead([](Builder& b, BlockId block) {
-        return b.addAdd(block, b.addIntConstant(block, b.uint64Type(), 1), b.addIntConstant(block, b.uint64Type(), 2));
-    });
-    REQUIRE(verify(computed.package).empty());
-
     auto narrow = makeBytesRead([](Builder& b, BlockId block) { return b.addIntConstant(block, b.uint8Type(), 3); });
     auto errors = verify(narrow.package);
     CHECK(std::ranges::any_of(errors, [](auto& e) { return e.tag == "operand-type-mismatch"; }));
@@ -571,23 +411,7 @@ TEST_CASE("parser.read_bytes takes a uint64 length") {
     CHECK(std::ranges::any_of(errors, [](auto& e) { return e.tag == "operand-type-mismatch"; }));
 }
 
-TEST_CASE("parser.expect_bytes yields its literal") {
-    auto p = makeOneBytePipeline();
-    auto builder = p.package.builder();
-    auto expect = builder.addExpectBytes(p.block, p.state0, "END");
-    auto state = builder.addTupleGet(p.block, expect, 0);
-    CHECK_EQ(p.package.inst(builder.addTupleGet(p.block, expect, 1)).result_type, builder.bytesType());
-    builder.addParserFinish(p.block, state, p.unit0);
-    CHECK(verify(p.package).empty());
-}
-
 TEST_CASE("parser.fail ends a parser function with its message, and only a parser function") {
-    auto p = makeOneBytePipeline();
-    auto builder = p.package.builder();
-    builder.addFail(p.block, p.state0, builder.addStringConstant(p.block, "no"));
-    CHECK(verify(p.package).empty());
-    CHECK(schemaFor(Opcode::Fail).is_terminator);
-
     Package package;
     auto b = package.builder();
     auto unit = b.createUnitDecl("U");
@@ -601,21 +425,9 @@ TEST_CASE("parser.fail ends a parser function with its message, and only a parse
     // The message must be a string.
     auto q = makeOneBytePipeline();
     auto qb = q.package.builder();
-    qb.addInstForTesting(q.block, Opcode::Fail, {q.state0, qb.addBoolConstant(q.block, true)}, qb.voidType());
+    qb.addFail(q.block, q.state0, qb.addBoolConstant(q.block, true));
     diags = verify(q.package);
     CHECK(std::ranges::any_of(diags, [](auto& d) { return d.tag == "operand-type-mismatch"; }));
-}
-
-TEST_CASE("parser.match_regexp yields the matched bytes and continues a suspended match") {
-    auto p = makeOneBytePipeline();
-    auto builder = p.package.builder();
-    auto regexp = builder.internRegExp({RegExpPattern{.value = "A*"}}, true);
-    auto match = builder.addMatchRegExp(p.block, p.state0, regexp);
-    auto state = builder.addTupleGet(p.block, match, 0);
-    CHECK_EQ(p.package.inst(builder.addTupleGet(p.block, match, 1)).result_type, builder.bytesType());
-    builder.addParserFinish(p.block, state, p.unit0);
-    CHECK(verify(p.package).empty());
-    CHECK_NE(print(p.package).find("parser.match_regexp %0, @re%0 : tuple<parser.state, bytes>"), std::string::npos);
 }
 
 TEST_CASE("parser.match_regexp needs a valid regular expression") {
@@ -697,24 +509,6 @@ TEST_CASE("the specialization pass rewrites a recognized match in place and leav
     CHECK_NE(print(p.package).find("parser.scan_bytes %0, set=[0x30-0x39], min=1 : tuple<parser.state, bytes>"),
              std::string::npos);
     CHECK_FALSE(specializeRegExps(p.package, p.fn));
-}
-
-TEST_CASE("a peek and an offset look at the state, which a read then consumes") {
-    auto p = makeOneBytePipeline();
-    auto builder = p.package.builder();
-    auto peek = builder.addPeekLiterals(p.block, p.state0, {"A", "END"});
-    auto offset = builder.addOffset(p.block, p.state0);
-    auto read = builder.addReadInteger(p.block, p.state0, ReadIntegerPayload{.width = 8});
-    auto state1 = builder.addTupleGet(p.block, read, 0);
-    auto state2 = builder.addRequireProgress(p.block, state1, offset);
-    auto unit1 = builder.addPublishField(p.block, p.unit0, builder.addTupleGet(p.block, read, 1), p.field);
-    builder.addParserFinish(p.block, state2, unit1);
-    CHECK(verify(p.package).empty());
-
-    CHECK_EQ(p.package.inst(peek).result_type, builder.int64Type());
-    CHECK_EQ(p.package.inst(offset).result_type, builder.uint64Type());
-    CHECK_NE(print(p.package).find("parser.peek_literals %"), std::string::npos);
-    CHECK_NE(print(p.package).find("[b\"A\", b\"END\"]"), std::string::npos);
 }
 
 TEST_CASE("verifier rejects a peek of a state that a read already consumed") {

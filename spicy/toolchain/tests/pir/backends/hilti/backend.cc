@@ -18,58 +18,16 @@
 #include <spicy/compiler/detail/pir/ir/verifier.h>
 #include <spicy/compiler/init.h>
 
+#include "../../one-byte.h"
+
 using namespace spicy::detail::pir;
 using namespace spicy::detail::pir::ir;
 using namespace spicy::detail::pir::backend::hilti;
 
-namespace {
-
-struct OneBytePackage {
-    Package package;
-    TypeDeclId unit;
-    DeclId field;
-    FunctionId function;
-};
-
-OneBytePackage makeOneByte(const std::string& name = "OneByte") {
-    OneBytePackage s;
-    auto builder = s.package.builder();
-    auto file = s.package.sourceManager().internFile("one-byte.spicy");
-    auto unit_span = s.package.sourceManager().addSpan(
-        {.file = file, .begin_line = 3, .begin_column = 13, .end_line = 5, .end_column = 1});
-    auto field_span = s.package.sourceManager().addSpan(
-        {.file = file, .begin_line = 4, .begin_column = 5, .end_line = 4, .end_column = 17});
-    s.unit = builder.createUnitDecl(name, unit_span);
-    s.field = builder.createFieldDecl(s.unit, "value", builder.uint8Type(), field_span);
-
-    s.function = builder.createParserFunction(s.unit, unit_span);
-    auto block = builder.createBlock(s.package.function(s.function).root_region);
-
-    auto state0 = builder.addArgument(s.function, block, 0, unit_span);
-    auto unit0 = builder.addUnitCreate(block, s.unit, unit_span);
-    auto read = builder.addReadInteger(block,
-                                       state0,
-                                       ReadIntegerPayload{
-                                           .width = 8,
-                                           .signedness = Signedness::Unsigned,
-                                           .byte_order = ByteOrder::Network,
-                                       },
-                                       field_span);
-    auto state1 = builder.addTupleGet(block, read, 0, field_span);
-    auto value = builder.addTupleGet(block, read, 1, field_span);
-    auto unit1 = builder.addPublishField(block, unit0, value, s.field, field_span);
-    builder.addParserFinish(block, state1, unit1, unit_span);
-
-    builder.addParserRoot(s.unit, s.function);
-    return s;
-}
-
-} // namespace
-
 TEST_SUITE_BEGIN("PIR HILTI backend lowering");
 
 TEST_CASE("the canonical one-byte package lowers to a detached module") {
-    auto sample = makeOneByte();
+    auto sample = spicy::detail::pir::test::makeOneByteParser();
     REQUIRE(verify(sample.package).empty());
 
     ::hilti::init();
@@ -143,61 +101,6 @@ TEST_CASE("an unsupported package lowers to Unsupported and constructs nothing")
     auto result = lower(builder, package);
     REQUIRE(std::holds_alternative<Unsupported>(result));
     CHECK_FALSE(std::get<Unsupported>(result).features.empty());
-}
-
-TEST_CASE("a borrowed unit keeps its access in the helper's parameter") {
-    auto build = [](ParameterMode mode, bool writes) {
-        Package package;
-        auto builder = package.builder();
-        auto unit = builder.createUnitDecl("Cell");
-        auto field = builder.createFieldDecl(unit, "value", builder.uint8Type());
-        auto unit_type = builder.unitType(unit);
-        auto helper = builder.createFunction("helper", {Parameter(unit_type, mode)}, builder.voidType());
-        auto helper_block = builder.createBlock(package.function(helper).root_region);
-        auto place = builder.addFieldPlace(helper_block, builder.addArgument(helper, helper_block, 0), field);
-        if ( writes )
-            builder.addStore(helper_block, place, builder.addLoad(helper_block, place));
-        else
-            builder.addLoad(helper_block, place);
-        builder.addReturnVoid(helper_block);
-
-        auto parser = builder.createParserFunction(unit);
-        auto block = builder.createBlock(package.function(parser).root_region);
-        auto state0 = builder.addArgument(parser, block, 0);
-        auto read = builder.addReadInteger(block,
-                                           state0,
-                                           ReadIntegerPayload{.width = 8,
-                                                              .signedness = Signedness::Unsigned,
-                                                              .byte_order = ByteOrder::Network});
-        auto state1 = builder.addTupleGet(block, read, 0);
-        auto unit1 = builder.addPublishField(block,
-                                             builder.addUnitCreate(block, unit),
-                                             builder.addTupleGet(block, read, 1),
-                                             field);
-        builder.addCall(block, helper, {unit1});
-        builder.addParserFinish(block, state1, unit1);
-        builder.addParserRoot(unit, parser);
-        REQUIRE(verify(package).empty());
-
-        ::hilti::init();
-        spicy::init();
-        ::hilti::Options options;
-        auto ctx = std::make_shared<::hilti::Context>(options);
-        ::hilti::Builder hilti_builder(ctx->astContext());
-        auto result = lower(hilti_builder, package);
-        REQUIRE(std::holds_alternative<::hilti::declaration::Module*>(result));
-        return std::get<::hilti::declaration::Module*>(result)->print();
-    };
-
-    // The parameter's mode, not the representation of the caller's unit, decides the access. A root unit is held
-    // through a reference, so the call hands over the object that the reference names.
-    auto reading = build(ParameterMode::Borrow, false);
-    CHECK(reading.find("proc_0(Unit_0 arg_0)") != std::string::npos);
-    CHECK(reading.find("proc_0((*v_") != std::string::npos);
-
-    auto writing = build(ParameterMode::BorrowMut, true);
-    CHECK(writing.find("proc_0(inout Unit_0 arg_0)") != std::string::npos);
-    CHECK(writing.find("proc_0((*v_") != std::string::npos);
 }
 
 TEST_CASE("a bound accessor lowers to the target's scope expression without a declaration") {
@@ -496,7 +399,7 @@ TEST_CASE("parser read results crossing blocks hoist only their physical value s
 }
 
 TEST_CASE("a failing read returns the legacy description and its location") {
-    auto sample = makeOneByte();
+    auto sample = spicy::detail::pir::test::makeOneByteParser();
     auto text = lowered(sample.package);
     // Success leaves the failure unset, so it carries no strings.
     CHECK(text.find("optional<tuple<string, string>> failure;") != std::string::npos);

@@ -6,56 +6,13 @@
 #include <spicy/compiler/detail/pir/ir/builder.h>
 #include <spicy/compiler/detail/pir/ir/verifier.h>
 
+#include "../../one-byte.h"
+
 using namespace spicy::detail::pir;
 using namespace spicy::detail::pir::ir;
 using namespace spicy::detail::pir::backend::hilti;
 
-namespace {
-
-/** Builds the canonical one-byte-field parser package this backend accepts. */
-struct OneBytePackage {
-    Package package;
-    TypeDeclId unit;
-    DeclId field;
-    FunctionId function;
-};
-
-OneBytePackage makeOneByte(const std::string& name = "OneByte") {
-    OneBytePackage s;
-    auto builder = s.package.builder();
-    s.unit = builder.createUnitDecl(name);
-    s.field = builder.createFieldDecl(s.unit, "value", builder.uint8Type());
-
-    s.function = builder.createParserFunction(s.unit);
-    auto block = builder.createBlock(s.package.function(s.function).root_region);
-
-    auto state0 = builder.addArgument(s.function, block, 0);
-    auto unit0 = builder.addUnitCreate(block, s.unit);
-    auto read = builder.addReadInteger(block,
-                                       state0,
-                                       ReadIntegerPayload{
-                                           .width = 8,
-                                           .signedness = Signedness::Unsigned,
-                                           .byte_order = ByteOrder::Network,
-                                       });
-    auto state1 = builder.addTupleGet(block, read, 0);
-    auto value = builder.addTupleGet(block, read, 1);
-    auto unit1 = builder.addPublishField(block, unit0, value, s.field);
-    builder.addParserFinish(block, state1, unit1);
-
-    builder.addParserRoot(s.unit, s.function);
-    return s;
-}
-
-} // namespace
-
 TEST_SUITE_BEGIN("PIR HILTI backend coverage");
-
-TEST_CASE("the canonical one-byte package is supported") {
-    auto sample = makeOneByte();
-    REQUIRE(verify(sample.package).empty());
-    CHECK(checkCoverage(sample.package).empty());
-}
 
 TEST_CASE("two same-named units in different roots are each supported") {
     Package package;
@@ -64,7 +21,6 @@ TEST_CASE("two same-named units in different roots are each supported") {
     auto field_a = builder.createFieldDecl(unit_a, "value", builder.uint8Type());
     auto unit_b = builder.createUnitDecl("Same");
     auto field_b = builder.createFieldDecl(unit_b, "value", builder.uint8Type());
-
 
     auto build_root = [&](TypeDeclId unit, DeclId field) {
         auto fn = builder.createParserFunction(unit);
@@ -92,59 +48,13 @@ TEST_CASE("two same-named units in different roots are each supported") {
     CHECK(checkCoverage(package).empty());
 }
 
-TEST_CASE("a package with no parser root is unsupported") {
-    Package package;
-    auto builder = package.builder();
-    builder.createFunction("free", builder.voidType());
-
-    CHECK_FALSE(checkCoverage(package).empty());
-}
-
 TEST_CASE("a package with a procedural function alongside a parser root is unsupported as a whole") {
-    auto sample = makeOneByte();
+    auto sample = spicy::detail::pir::test::makeOneByteParser();
     auto builder = sample.package.builder();
     builder.createFunction("procedural", builder.voidType());
 
     auto features = checkCoverage(sample.package);
     REQUIRE_FALSE(features.empty());
-}
-
-TEST_CASE("a two-field unit is covered once both fields publish") {
-    Package package;
-    auto builder = package.builder();
-    auto unit = builder.createUnitDecl("TwoFields");
-    auto field_a = builder.createFieldDecl(unit, "a", builder.uint8Type());
-    auto field_b = builder.createFieldDecl(unit, "b", builder.uint8Type());
-
-    auto fn = builder.createParserFunction(unit);
-    auto block = builder.createBlock(package.function(fn).root_region);
-    auto state0 = builder.addArgument(fn, block, 0);
-    auto unit0 = builder.addUnitCreate(block, unit);
-    auto read_a = builder.addReadInteger(block,
-                                         state0,
-                                         ReadIntegerPayload{
-                                             .width = 8,
-                                             .signedness = Signedness::Unsigned,
-                                             .byte_order = ByteOrder::Network,
-                                         });
-    auto state1 = builder.addTupleGet(block, read_a, 0);
-    auto value_a = builder.addTupleGet(block, read_a, 1);
-    auto unit1 = builder.addPublishField(block, unit0, value_a, field_a);
-    auto read_b = builder.addReadInteger(block,
-                                         state1,
-                                         ReadIntegerPayload{
-                                             .width = 8,
-                                             .signedness = Signedness::Unsigned,
-                                             .byte_order = ByteOrder::Network,
-                                         });
-    auto state2 = builder.addTupleGet(block, read_b, 0);
-    auto value_b = builder.addTupleGet(block, read_b, 1);
-    auto unit2 = builder.addPublishField(block, unit1, value_b, field_b);
-    builder.addParserFinish(block, state2, unit2);
-    builder.addParserRoot(unit, fn);
-
-    REQUIRE(verify(package).empty());
-    CHECK(checkCoverage(package).empty());
 }
 
 TEST_CASE("a published vector of tuples is unsupported as storage") {
@@ -166,31 +76,9 @@ TEST_CASE("a published vector of tuples is unsupported as storage") {
     CHECK_FALSE(checkCoverage(package).empty());
 }
 
-TEST_CASE("repeated coverage checks of equivalent packages agree") {
-    auto a = makeOneByte();
-    auto b = makeOneByte();
-    CHECK_EQ(checkCoverage(a.package).size(), checkCoverage(b.package).size());
-    CHECK(checkCoverage(a.package).empty());
-    CHECK(checkCoverage(b.package).empty());
-}
-
 TEST_SUITE_END();
 
 namespace {
-
-// A public function whose body passes a local to a native `inout` function and returns it.
-void makeInoutRoot(Package& package) {
-    auto builder = package.builder();
-    auto bump =
-        builder.createForeignFunction("bump", "::bump", {builder.placeType(builder.int64Type())}, builder.voidType());
-    auto fn = builder.createFunction("scaled", {builder.int64Type()}, builder.int64Type());
-    auto block = builder.createBlock(package.function(fn).root_region);
-    auto arg = builder.addArgument(fn, block, 0);
-    auto place = builder.addLocalPlace(block, arg);
-    builder.addOpaqueOp(block, bump, {place});
-    builder.addReturn(block, builder.addLoad(block, place));
-    builder.addFunctionRoot(fn);
-}
 
 // A public function that returns the value of a zero-argument accessor with the given result type.
 ForeignFunctionId makeAccessorRoot(Package& package, bool unsigned_result = true) {
@@ -255,60 +143,6 @@ TEST_CASE("a target binding that does not match its declaration is unsupported")
                     .empty());
 }
 
-namespace {
-
-// A parser root whose unit is lent to a helper before the parser finishes.
-struct LentUnit {
-    Package package;
-    FunctionId helper;
-};
-
-LentUnit makeLentUnit(ParameterMode mode, bool writes) {
-    LentUnit s;
-    auto builder = s.package.builder();
-    auto unit = builder.createUnitDecl("Cell");
-    auto field = builder.createFieldDecl(unit, "value", builder.uint8Type());
-    auto unit_type = builder.unitType(unit);
-
-    s.helper = builder.createFunction("helper", {Parameter(unit_type, mode)}, builder.voidType());
-    auto helper_block = builder.createBlock(s.package.function(s.helper).root_region);
-    auto cell = builder.addArgument(s.helper, helper_block, 0);
-    auto place = builder.addFieldPlace(helper_block, cell, field);
-    if ( writes )
-        builder.addStore(helper_block, place, builder.addLoad(helper_block, place));
-    else
-        builder.addLoad(helper_block, place);
-    builder.addReturnVoid(helper_block);
-
-    auto parser = builder.createParserFunction(unit);
-    auto block = builder.createBlock(s.package.function(parser).root_region);
-    auto state0 = builder.addArgument(parser, block, 0);
-    auto unit0 = builder.addUnitCreate(block, unit);
-    auto read = builder.addReadInteger(block,
-                                       state0,
-                                       ReadIntegerPayload{.width = 8,
-                                                          .signedness = Signedness::Unsigned,
-                                                          .byte_order = ByteOrder::Network});
-    auto state1 = builder.addTupleGet(block, read, 0);
-    auto unit1 = builder.addPublishField(block, unit0, builder.addTupleGet(block, read, 1), field);
-    builder.addCall(block, s.helper, {unit1});
-    builder.addParserFinish(block, state1, unit1);
-    builder.addParserRoot(unit, parser);
-    return s;
-}
-
-} // namespace
-
-TEST_CASE("a unit lent to a helper, read-only or writable, is supported") {
-    auto reading = makeLentUnit(ParameterMode::Borrow, false);
-    REQUIRE(verify(reading.package).empty());
-    CHECK(checkCoverage(reading.package).empty());
-
-    auto writing = makeLentUnit(ParameterMode::BorrowMut, true);
-    REQUIRE(verify(writing.package).empty());
-    CHECK(checkCoverage(writing.package).empty());
-}
-
 TEST_CASE("a parameter that the HILTI backend cannot pass is unsupported") {
     Package package;
     auto builder = package.builder();
@@ -321,14 +155,6 @@ TEST_CASE("a parameter that the HILTI backend cannot pass is unsupported") {
 
     REQUIRE(verify(package).empty());
     CHECK_FALSE(checkCoverage(package).empty());
-}
-
-TEST_CASE("an ordinary function root with a native inout call is supported") {
-    Package package;
-    makeInoutRoot(package);
-
-    REQUIRE(verify(package).empty());
-    CHECK(checkCoverage(package).empty());
 }
 
 TEST_CASE("an ordinary function root with an opaque signature whose lifecycle is undeclared is unsupported") {

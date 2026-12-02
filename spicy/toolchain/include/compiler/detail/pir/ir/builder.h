@@ -102,14 +102,6 @@ public:
     RegionId createRegion();
     BlockId createBlock(RegionId region);
 
-    /** Adds unchecked IR for verifier tests. */
-    InstId addInstForTesting(BlockId block,
-                             Opcode opcode,
-                             std::vector<InstId> args,
-                             TypeId result_type,
-                             InstPayload payload = {},
-                             SourceSpanId span = {});
-
     /** Adds `core.int_constant` of the integer type `type`, holding `bits` as `IntegerLiteral` describes. */
     InstId addIntConstant(BlockId block, TypeId type, uint64_t bits, SourceSpanId span = {});
     /** Adds `core.convert` of `value` to `type` by `rule`. */
@@ -207,14 +199,14 @@ public:
     InstId addJump(BlockId source, BlockId target, SourceSpanId span = {});
 
 private:
-    InstId addInst(BlockId block,
-                   Opcode opcode,
-                   std::vector<InstId> args,
-                   InstPayload payload,
-                   SourceSpanId span,
-                   TypeId type_hint = {});
-    InstId insertInst(Inst inst);
-    InstId addBlockParameter(BlockId block, Opcode opcode, TypeId type, SourceSpanId span);
+    InstId _addInst(BlockId block,
+                    Opcode opcode,
+                    std::vector<InstId> args,
+                    InstPayload payload,
+                    SourceSpanId span,
+                    TypeId type_hint = {});
+    InstId _insertInst(Inst inst);
+    InstId _addBlockParameter(BlockId block, Opcode opcode, TypeId type, SourceSpanId span);
 
     Package& _package;
 };

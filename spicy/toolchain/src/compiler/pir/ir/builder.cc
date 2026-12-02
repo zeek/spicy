@@ -258,42 +258,25 @@ BlockId Builder::createBlock(RegionId region) {
     return id;
 }
 
-InstId Builder::addInst(BlockId block,
-                        Opcode opcode,
-                        std::vector<InstId> args,
-                        InstPayload payload,
-                        SourceSpanId span,
-                        TypeId type_hint) {
-    auto result = _package.checkedResultType(opcode, args, payload, type_hint);
-    return insertInst({.opcode = opcode,
-                       .result_type = result,
-                       .args = std::move(args),
-                       .parent = block,
-                       .payload = std::move(payload),
-                       .span = span});
+InstId Builder::_addInst(BlockId block,
+                         Opcode opcode,
+                         std::vector<InstId> args,
+                         InstPayload payload,
+                         SourceSpanId span,
+                         TypeId type_hint) {
+    auto result = _package._checkedResultType(opcode, args, payload, type_hint);
+    return _insertInst({.opcode = opcode,
+                        .result_type = result,
+                        .args = std::move(args),
+                        .parent = block,
+                        .payload = std::move(payload),
+                        .span = span});
 }
 
-InstId Builder::addInstForTesting(BlockId block,
-                                  Opcode opcode,
-                                  std::vector<InstId> args,
-                                  TypeId result_type,
-                                  InstPayload payload,
-                                  SourceSpanId span) {
-    return insertInst({.opcode = opcode,
-                       .result_type = result_type,
-                       .args = std::move(args),
-                       .parent = block,
-                       .payload = std::move(payload),
-                       .span = span});
-}
-
-InstId Builder::insertInst(Inst inst) {
+InstId Builder::_insertInst(Inst inst) {
     auto& block = _package._blocks.get(inst.parent);
     if ( block.terminator.isSet() )
         hilti::logger().internalError("cannot append an instruction to a terminated PIR block");
-
-    if ( inst.opcode == Opcode::Argument || inst.opcode == Opcode::RegionArgument )
-        hilti::logger().internalError("PIR parameters belong to the block signature");
 
     bool terminator = schemaFor(inst.opcode).is_terminator;
     auto id = _package._instructions.add(std::move(inst));
@@ -306,66 +289,66 @@ InstId Builder::insertInst(Inst inst) {
 }
 
 InstId Builder::addIntConstant(BlockId block, TypeId type, uint64_t bits, SourceSpanId span) {
-    return addInst(block, Opcode::IntConstant, {}, InstPayload(IntegerLiteral{bits}), span, type);
+    return _addInst(block, Opcode::IntConstant, {}, InstPayload(IntegerLiteral{bits}), span, type);
 }
 
 InstId Builder::addExpectBytes(BlockId block, InstId state, std::string literal, SourceSpanId span) {
-    return addInst(block, Opcode::ExpectBytes, {state}, InstPayload(BytesLiteral{std::move(literal)}), span);
+    return _addInst(block, Opcode::ExpectBytes, {state}, InstPayload(BytesLiteral{std::move(literal)}), span);
 }
 
 InstId Builder::addMatchRegExp(BlockId block, InstId state, RegExpId regexp, SourceSpanId span) {
-    return addInst(block, Opcode::MatchRegExp, {state}, InstPayload(RegExpPayload{regexp}), span);
+    return _addInst(block, Opcode::MatchRegExp, {state}, InstPayload(RegExpPayload{regexp}), span);
 }
 
 InstId Builder::addScanBytes(BlockId block, InstId state, ScanBytesPayload payload, SourceSpanId span) {
-    return addInst(block, Opcode::ScanBytes, {state}, InstPayload(payload), span);
+    return _addInst(block, Opcode::ScanBytes, {state}, InstPayload(payload), span);
 }
 
 InstId Builder::addPeekLiterals(BlockId block, InstId state, std::vector<std::string> literals, SourceSpanId span) {
-    return addInst(block, Opcode::PeekLiterals, {state}, InstPayload(LiteralSetPayload{std::move(literals)}), span);
+    return _addInst(block, Opcode::PeekLiterals, {state}, InstPayload(LiteralSetPayload{std::move(literals)}), span);
 }
 
 InstId Builder::addOffset(BlockId block, InstId state, SourceSpanId span) {
-    return addInst(block, Opcode::Offset, {state}, {}, span);
+    return _addInst(block, Opcode::Offset, {state}, {}, span);
 }
 
 InstId Builder::addRequireProgress(BlockId block, InstId state, InstId offset, SourceSpanId span) {
-    return addInst(block, Opcode::RequireProgress, {state, offset}, {}, span);
+    return _addInst(block, Opcode::RequireProgress, {state, offset}, {}, span);
 }
 
 InstId Builder::addFail(BlockId block, InstId state, InstId description, SourceSpanId span) {
-    return addInst(block, Opcode::Fail, {state, description}, {}, span);
+    return _addInst(block, Opcode::Fail, {state, description}, {}, span);
 }
 
 InstId Builder::addSwitch(BlockId block, InstId value, SwitchPayload payload, SourceSpanId span) {
-    return addInst(block, Opcode::Switch, {value}, InstPayload(std::move(payload)), span);
+    return _addInst(block, Opcode::Switch, {value}, InstPayload(std::move(payload)), span);
 }
 
 InstId Builder::addPhi(BlockId block, TypeId type, SourceSpanId span) {
-    return addInst(block, Opcode::Phi, {}, {}, span, type);
+    return _addInst(block, Opcode::Phi, {}, {}, span, type);
 }
 
 InstId Builder::addUpsilon(BlockId block, InstId value, InstId phi, SourceSpanId span) {
-    return addInst(block, Opcode::Upsilon, {value}, InstPayload(UpsilonPayload{phi}), span);
+    return _addInst(block, Opcode::Upsilon, {value}, InstPayload(UpsilonPayload{phi}), span);
 }
 
 InstId Builder::addConvert(BlockId block, InstId value, TypeId type, ConversionRule rule, SourceSpanId span) {
-    return addInst(block, Opcode::Convert, {value}, InstPayload(ConversionPayload{rule}), span, type);
+    return _addInst(block, Opcode::Convert, {value}, InstPayload(ConversionPayload{rule}), span, type);
 }
 
 InstId Builder::addAdd(BlockId block, InstId lhs, InstId rhs, SourceSpanId span) {
-    return addInst(block, Opcode::Add, {lhs, rhs}, {}, span);
+    return _addInst(block, Opcode::Add, {lhs, rhs}, {}, span);
 }
 
 InstId Builder::addReturn(BlockId block, InstId value, SourceSpanId span) {
-    return addInst(block, Opcode::Return, {value}, {}, span);
+    return _addInst(block, Opcode::Return, {value}, {}, span);
 }
 
 InstId Builder::addReturnVoid(BlockId block, SourceSpanId span) {
-    return addInst(block, Opcode::Return, {}, {}, span);
+    return _addInst(block, Opcode::Return, {}, {}, span);
 }
 
-InstId Builder::addBlockParameter(BlockId block_id, Opcode opcode, TypeId type, SourceSpanId span) {
+InstId Builder::_addBlockParameter(BlockId block_id, Opcode opcode, TypeId type, SourceSpanId span) {
     auto& block = _package._blocks.get(block_id);
     if ( ! block.insts.empty() || block.terminator.isSet() )
         hilti::logger().internalError("PIR block parameters must be declared before its body");
@@ -392,27 +375,27 @@ InstId Builder::addArgument(FunctionId function, BlockId block, uint32_t index, 
     if ( index >= parameters.size() || index != _package.block(block).parameters.size() )
         hilti::logger().internalError("PIR function parameters must be bound once in signature order");
 
-    return addBlockParameter(block, Opcode::Argument, parameters[index].type, span);
+    return _addBlockParameter(block, Opcode::Argument, parameters[index].type, span);
 }
 
 InstId Builder::addUnitCreate(BlockId block, TypeDeclId unit, SourceSpanId span) {
-    return addInst(block, Opcode::UnitCreate, {}, InstPayload(UnitPayload{unit}), span);
+    return _addInst(block, Opcode::UnitCreate, {}, InstPayload(UnitPayload{unit}), span);
 }
 
 InstId Builder::addReadInteger(BlockId block, InstId state, ReadIntegerPayload payload, SourceSpanId span) {
-    return addInst(block, Opcode::ReadInteger, {state}, InstPayload(payload), span);
+    return _addInst(block, Opcode::ReadInteger, {state}, InstPayload(payload), span);
 }
 
 InstId Builder::addTupleGet(BlockId block, InstId tuple_value, uint32_t index, SourceSpanId span) {
-    return addInst(block, Opcode::TupleGet, {tuple_value}, InstPayload(TupleGetPayload{index}), span);
+    return _addInst(block, Opcode::TupleGet, {tuple_value}, InstPayload(TupleGetPayload{index}), span);
 }
 
 InstId Builder::addPublishField(BlockId block, InstId unit_value, InstId value, DeclId field, SourceSpanId span) {
-    return addInst(block, Opcode::PublishField, {unit_value, value}, InstPayload(FieldPayload{field}), span);
+    return _addInst(block, Opcode::PublishField, {unit_value, value}, InstPayload(FieldPayload{field}), span);
 }
 
 InstId Builder::addParserFinish(BlockId block, InstId state, InstId unit_value, SourceSpanId span) {
-    return addInst(block, Opcode::Finish, {state, unit_value}, {}, span);
+    return _addInst(block, Opcode::Finish, {state, unit_value}, {}, span);
 }
 
 InstId Builder::addRegionArgument(BlockId block, InstId carried, SourceSpanId span) {
@@ -423,15 +406,15 @@ InstId Builder::addRegionArgument(BlockId block, InstId carried, SourceSpanId sp
     if ( std::ranges::any_of(_package.functions(), in_function_body) )
         hilti::logger().internalError("PIR region parameters belong to a nested region");
 
-    return addBlockParameter(block, Opcode::RegionArgument, _package.inst(carried).result_type, span);
+    return _addBlockParameter(block, Opcode::RegionArgument, _package.inst(carried).result_type, span);
 }
 
 InstId Builder::addYield(BlockId block, std::vector<InstId> values, SourceSpanId span) {
-    return addInst(block, Opcode::Yield, std::move(values), {}, span);
+    return _addInst(block, Opcode::Yield, std::move(values), {}, span);
 }
 
 InstId Builder::addVectorEmpty(BlockId block, TypeId element, SourceSpanId span) {
-    return addInst(block, Opcode::VectorEmpty, {}, {}, span, vectorType(element));
+    return _addInst(block, Opcode::VectorEmpty, {}, {}, span, vectorType(element));
 }
 
 TypeId Builder::setType(TypeId element) {
@@ -446,27 +429,27 @@ TypeId Builder::setType(TypeId element) {
 }
 
 InstId Builder::addSetEmpty(BlockId block, TypeId element, SourceSpanId span) {
-    return addInst(block, Opcode::SetEmpty, {}, {}, span, setType(element));
+    return _addInst(block, Opcode::SetEmpty, {}, {}, span, setType(element));
 }
 
 InstId Builder::addSetInsert(BlockId block, InstId set, InstId value, SourceSpanId span) {
-    return addInst(block, Opcode::SetInsert, {set, value}, {}, span);
+    return _addInst(block, Opcode::SetInsert, {set, value}, {}, span);
 }
 
 InstId Builder::addVectorAppend(BlockId block, InstId vector, InstId value, SourceSpanId span) {
-    return addInst(block, Opcode::VectorAppend, {vector, value}, {}, span);
+    return _addInst(block, Opcode::VectorAppend, {vector, value}, {}, span);
 }
 
 InstId Builder::addEnterBound(BlockId block, InstId state, InstId length, SourceSpanId span) {
-    return addInst(block, Opcode::EnterBound, {state, length}, {}, span);
+    return _addInst(block, Opcode::EnterBound, {state, length}, {}, span);
 }
 
 InstId Builder::addLeaveBound(BlockId block, InstId state, SourceSpanId span) {
-    return addInst(block, Opcode::LeaveBound, {state}, {}, span);
+    return _addInst(block, Opcode::LeaveBound, {state}, {}, span);
 }
 
 InstId Builder::addReleaseInput(BlockId block, InstId state, SourceSpanId span) {
-    return addInst(block, Opcode::ReleaseInput, {state}, {}, span);
+    return _addInst(block, Opcode::ReleaseInput, {state}, {}, span);
 }
 
 InstId Builder::addRepeatToBound(BlockId block, std::vector<InstId> carried, RegionId body, SourceSpanId span) {
@@ -486,81 +469,85 @@ InstId Builder::addRepeatToBound(BlockId block, std::vector<InstId> carried, Reg
         }
     }
 
-    auto id = addInst(block, Opcode::RepeatToBound, std::move(carried), {}, span);
+    auto id = _addInst(block, Opcode::RepeatToBound, std::move(carried), {}, span);
     _package._instructions.get(id).regions.push_back(body);
     return id;
 }
 
 InstId Builder::addParseSubunit(BlockId block, InstId state, FunctionId child, SourceSpanId span) {
-    return addInst(block, Opcode::ParseSubunit, {state}, InstPayload(FunctionPayload{child}), span);
+    return _addInst(block, Opcode::ParseSubunit, {state}, InstPayload(FunctionPayload{child}), span);
 }
 
 InstId Builder::addOpaqueOp(BlockId block, ForeignFunctionId function, std::vector<InstId> args, SourceSpanId span) {
-    return addInst(block, Opcode::OpaqueOp, std::move(args), InstPayload(ForeignFunctionPayload{function}), span);
+    return _addInst(block, Opcode::OpaqueOp, std::move(args), InstPayload(ForeignFunctionPayload{function}), span);
 }
 
 InstId Builder::addCall(BlockId block, FunctionId function, std::vector<InstId> args, SourceSpanId span) {
-    return addInst(block, Opcode::Call, std::move(args), InstPayload(FunctionPayload{function}), span);
+    return _addInst(block, Opcode::Call, std::move(args), InstPayload(FunctionPayload{function}), span);
 }
 
 InstId Builder::addTuple(BlockId block, std::vector<InstId> elements, SourceSpanId span) {
-    return addInst(block, Opcode::Tuple, std::move(elements), {}, span);
+    return _addInst(block, Opcode::Tuple, std::move(elements), {}, span);
 }
 
 InstId Builder::addBoolConstant(BlockId block, bool value, SourceSpanId span) {
-    return addInst(block, Opcode::BoolConstant, {}, InstPayload(BoolLiteral{value}), span);
+    return _addInst(block, Opcode::BoolConstant, {}, InstPayload(BoolLiteral{value}), span);
 }
 
 InstId Builder::addStringConstant(BlockId block, std::string value, SourceSpanId span) {
-    return addInst(block, Opcode::StringConstant, {}, InstPayload(StringLiteral{std::move(value)}), span);
+    return _addInst(block, Opcode::StringConstant, {}, InstPayload(StringLiteral{std::move(value)}), span);
 }
 
 InstId Builder::addBytesConstant(BlockId block, std::string value, SourceSpanId span) {
-    return addInst(block, Opcode::BytesConstant, {}, InstPayload(BytesLiteral{std::move(value)}), span);
+    return _addInst(block, Opcode::BytesConstant, {}, InstPayload(BytesLiteral{std::move(value)}), span);
 }
 
 InstId Builder::addLocalPlace(BlockId block, InstId initial, SourceSpanId span) {
-    return addInst(block, Opcode::LocalPlace, {initial}, {}, span);
+    return _addInst(block, Opcode::LocalPlace, {initial}, {}, span);
 }
 
 InstId Builder::addFieldPlace(BlockId block, InstId unit_value, DeclId field, SourceSpanId span) {
-    return addInst(block, Opcode::FieldPlace, {unit_value}, InstPayload(FieldPayload{field}), span);
+    return _addInst(block, Opcode::FieldPlace, {unit_value}, InstPayload(FieldPayload{field}), span);
 }
 
 InstId Builder::addGlobalPlace(BlockId block, GlobalId global, SourceSpanId span) {
-    return addInst(block, Opcode::GlobalPlace, {}, InstPayload(GlobalPayload{global}), span);
+    return _addInst(block, Opcode::GlobalPlace, {}, InstPayload(GlobalPayload{global}), span);
 }
 
 InstId Builder::addForeignConstant(BlockId block, TypeId type, std::string spelling, SourceSpanId span) {
-    return addInst(block, Opcode::ForeignConstant, {}, InstPayload(StringLiteral{std::move(spelling)}), span, type);
+    return _addInst(block, Opcode::ForeignConstant, {}, InstPayload(StringLiteral{std::move(spelling)}), span, type);
 }
 
 InstId Builder::addPortConstant(BlockId block, TypeId type, PortLiteral value, SourceSpanId span) {
-    return addInst(block, Opcode::PortConstant, {}, InstPayload(value), span, type);
+    return _addInst(block, Opcode::PortConstant, {}, InstPayload(value), span, type);
 }
 
 InstId Builder::addLoad(BlockId block, InstId place, SourceSpanId span) {
-    return addInst(block, Opcode::Load, {place}, {}, span);
+    return _addInst(block, Opcode::Load, {place}, {}, span);
 }
 
 InstId Builder::addStore(BlockId block, InstId place, InstId value, SourceSpanId span) {
-    return addInst(block, Opcode::Store, {place, value}, {}, span);
+    return _addInst(block, Opcode::Store, {place, value}, {}, span);
 }
 
 InstId Builder::addEqual(BlockId block, InstId lhs, InstId rhs, SourceSpanId span) {
-    return addInst(block, Opcode::Equal, {lhs, rhs}, {}, span);
+    return _addInst(block, Opcode::Equal, {lhs, rhs}, {}, span);
 }
 
 InstId Builder::addBranch(BlockId block, InstId condition, BlockId then_block, BlockId else_block, SourceSpanId span) {
-    return addInst(block, Opcode::Branch, {condition}, BranchPayload{.then_block = then_block, .else_block = else_block}, span);
+    return _addInst(block,
+                    Opcode::Branch,
+                    {condition},
+                    BranchPayload{.then_block = then_block, .else_block = else_block},
+                    span);
 }
 
-InstId Builder::addJump(BlockId block, BlockId target, SourceSpanId span) {
-    return addInst(block, Opcode::Jump, {}, JumpPayload{.target = target}, span);
+InstId Builder::addJump(BlockId source, BlockId target, SourceSpanId span) {
+    return _addInst(source, Opcode::Jump, {}, JumpPayload{.target = target}, span);
 }
 
 InstId Builder::addReadBytes(BlockId block, InstId state, InstId length, SourceSpanId span) {
-    return addInst(block, Opcode::ReadBytes, {state, length}, {}, span);
+    return _addInst(block, Opcode::ReadBytes, {state, length}, {}, span);
 }
 
 } // namespace spicy::detail::pir::ir

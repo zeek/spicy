@@ -20,10 +20,10 @@ Package::Package() {
 
 Builder Package::builder() { return Builder(*this); }
 
-TypeId Package::checkedResultType(Opcode opcode,
-                                  std::span<const InstId> args,
-                                  const InstPayload& payload,
-                                  TypeId type_hint) {
+TypeId Package::_checkedResultType(Opcode opcode,
+                                   std::span<const InstId> args,
+                                   const InstPayload& payload,
+                                   TypeId type_hint) {
     const auto& schema = schemaFor(opcode);
     bool void_return = opcode == Opcode::Return && args.empty();
     bool valid_count = schema.variadic ? args.size() >= schema.operandCount() : args.size() == schema.operandCount();
@@ -118,7 +118,7 @@ void Package::replaceInst(InstId id, Opcode opcode, std::vector<InstId> args, In
     if ( schemaFor(opcode).is_terminator != schemaFor(inst.opcode).is_terminator )
         hilti::logger().internalError("cannot change whether a PIR instruction is a terminator");
 
-    if ( checkedResultType(opcode, args, payload, inst.result_type) != inst.result_type )
+    if ( _checkedResultType(opcode, args, payload, inst.result_type) != inst.result_type )
         hilti::logger().internalError("replacement changes the result type of a PIR instruction");
 
     inst.opcode = opcode;

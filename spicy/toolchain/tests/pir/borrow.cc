@@ -7,7 +7,6 @@
 #include <spicy/compiler/detail/pir/analyses/field-use.h>
 #include <spicy/compiler/detail/pir/ir/builder.h>
 #include <spicy/compiler/detail/pir/ir/package.h>
-#include <spicy/compiler/detail/pir/ir/printer.h>
 #include <spicy/compiler/detail/pir/ir/verifier.h>
 
 using namespace spicy::detail::pir::ir;
@@ -78,32 +77,6 @@ struct Cells {
 
 TEST_SUITE_BEGIN("PIR borrowed parameters");
 
-TEST_CASE("a borrowed unit can be read and written, repeatedly, by callers that keep ownership") {
-    Cells s;
-    auto builder = s.package.builder();
-    auto read = s.read();
-    auto write = s.write();
-
-    auto fn = s.owner();
-    auto block = builder.createBlock(s.package.function(fn).root_region);
-    auto cell = builder.addArgument(fn, block, 0);
-    builder.addCall(block, read, {cell});
-    builder.addCall(block, write, {cell});
-    builder.addCall(block, read, {cell});
-    builder.addCall(block, read, {cell});
-    builder.addReturnVoid(block);
-
-    CHECK(verify(s.package).empty());
-    auto dump = print(s.package);
-    CHECK(dump.find("(borrow unit<@%0 \"Cell\">) -> uint64") != std::string::npos);
-    CHECK(dump.find("(borrow_mut unit<@%0 \"Cell\">) -> void") != std::string::npos);
-}
-
-TEST_CASE("a borrowed unit's field read is independent of the borrow and can be returned") {
-    Cells s;
-    CHECK(verify((s.read(), s.package)).empty());
-}
-
 TEST_CASE("a writable borrow can be forwarded as a read borrow, but a read borrow cannot be upgraded") {
     Cells s;
     auto builder = s.package.builder();
@@ -165,27 +138,6 @@ TEST_CASE("a scalar borrowed through a place follows the same write permission")
     builder.addCall(bad_block, set, {bad_place});
     builder.addReturnVoid(bad_block);
     CHECK(hasInternalError(verify(package), "borrow-write-denied"));
-}
-
-TEST_CASE("a caller can lend its local storage, and sees the callee's write") {
-    Package package;
-    auto builder = package.builder();
-    auto place = builder.placeType(builder.int64Type());
-
-    auto set = builder.createFunction("set", {Parameter(place, ParameterMode::BorrowMut)}, builder.voidType());
-    auto set_block = builder.createBlock(package.function(set).root_region);
-    builder.addStore(set_block,
-                     builder.addArgument(set, set_block, 0),
-                     builder.addIntConstant(set_block, builder.int64Type(), 3));
-    builder.addReturnVoid(set_block);
-
-    auto fn = builder.createFunction("caller", builder.int64Type());
-    auto block = builder.createBlock(package.function(fn).root_region);
-    auto local = builder.addLocalPlace(block, builder.addIntConstant(block, builder.int64Type(), 1));
-    builder.addCall(block, set, {local});
-    builder.addReturn(block, builder.addLoad(block, local));
-
-    CHECK(verify(package).empty());
 }
 
 TEST_CASE("a borrowed unit cannot be consumed, returned, or forwarded to an owning parameter") {

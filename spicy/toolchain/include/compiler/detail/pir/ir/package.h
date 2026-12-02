@@ -109,6 +109,8 @@ struct Parameter {
     TypeId type;
     ParameterMode mode = ParameterMode::Take;
 
+    // A bare type declares a taken parameter.
+    // NOLINTNEXTLINE(misc-explicit-constructor)
     Parameter(TypeId t = {}, ParameterMode m = ParameterMode::Take) : type(t), mode(m) {}
 
     friend constexpr bool operator==(const Parameter&, const Parameter&) = default;
@@ -260,7 +262,10 @@ public:
 private:
     friend class Builder;
 
-    TypeId checkedResultType(Opcode opcode, std::span<const InstId> args, const InstPayload& payload, TypeId type_hint);
+    TypeId _checkedResultType(Opcode opcode,
+                              std::span<const InstId> args,
+                              const InstPayload& payload,
+                              TypeId type_hint);
 
     Arena<Type, TypeId> _types;
     Arena<Function, FunctionId> _functions;
