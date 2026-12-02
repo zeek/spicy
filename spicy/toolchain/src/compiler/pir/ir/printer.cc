@@ -17,7 +17,7 @@ namespace spicy::detail::pir::ir {
 
 namespace {
 
-// A taken parameter prints as its type alone, so that dumps of functions without borrows are unaffected.
+// A taken parameter prints as its type alone, so dumps without borrows are unchanged.
 std::string parameterName(const Package& package, const Parameter& parameter) {
     switch ( parameter.mode ) {
         case ParameterMode::Take: return typeName(package, parameter.type);
@@ -56,6 +56,7 @@ std::optional<std::string> renderPayload(const Package& package,
         if ( package.isValid(result_type) && package.type(result_type).kind == TypeKind::Integer &&
              package.type(result_type).integer.signedness == Signedness::Signed )
             return fmt("%lld", static_cast<long long>(signedValue(lit->bits, package.type(result_type).integer)));
+
         return fmt("%llu", static_cast<unsigned long long>(lit->bits));
     }
 
@@ -74,15 +75,18 @@ std::optional<std::string> renderPayload(const Package& package,
     if ( const auto* up = std::get_if<UnitPayload>(&payload) ) {
         if ( ! package.isValid(up->unit) )
             return std::string("@<invalid-unit>");
+
         return fmt("@%%%u \"%s\"", up->unit.index, package.typeDecl(up->unit).name);
     }
 
     if ( const auto* fp = std::get_if<FieldPayload>(&payload) ) {
         if ( ! package.isValid(fp->field) )
             return std::string("@<invalid-field>");
+
         const auto& field = package.declaration(fp->field);
         if ( ! package.isValid(field.owner) )
             return fmt("@<invalid-unit>::%%%u \"%s\"", fp->field.index, field.name);
+
         return fmt(R"(@%%%u "%s"::%%%u "%s")",
                    field.owner.index,
                    package.typeDecl(field.owner).name,
@@ -96,6 +100,7 @@ std::optional<std::string> renderPayload(const Package& package,
     if ( const auto* foreign = std::get_if<ForeignFunctionPayload>(&payload) ) {
         if ( ! package.isValid(foreign->function) )
             return std::string("@foreign <invalid-function>");
+
         return fmt("@foreign %%%u \"%s\"", foreign->function.index, package.foreignFunction(foreign->function).name);
     }
 
@@ -107,13 +112,17 @@ std::optional<std::string> renderPayload(const Package& package,
 
     if ( const auto* branch = std::get_if<BranchPayload>(&payload) )
         return fmt("then %%%u, else %%%u", branch->then_block.index, branch->else_block.index);
+
     if ( const auto* jump = std::get_if<JumpPayload>(&payload) )
         return fmt("%%%u", jump->target.index);
+
     if ( const auto* global = std::get_if<GlobalPayload>(&payload) ) {
         if ( ! package.isValid(global->global) )
             return std::string("@<invalid-global>");
+
         return fmt("@global %%%u \"%s\"", global->global.index, package.global(global->global).name);
     }
+
     if ( const auto* scan = std::get_if<ScanBytesPayload>(&payload) ) {
         // The members as ranges of byte values.
         std::string members;
@@ -121,6 +130,7 @@ std::optional<std::string> renderPayload(const Package& package,
             auto in_set = [&](unsigned b) { return (scan->set[b / 64] >> (b % 64)) & 1U; };
             if ( ! in_set(byte) || (byte > 0 && in_set(byte - 1)) )
                 continue;
+
             auto last = byte;
             while ( last < 255 && in_set(last + 1) )
                 ++last;
@@ -129,8 +139,10 @@ std::optional<std::string> renderPayload(const Package& package,
         }
         return fmt("set=[%s], min=%u", members, scan->at_least_one ? 1U : 0U);
     }
+
     if ( const auto* regexp = std::get_if<RegExpPayload>(&payload) )
         return fmt("@re%%%u", regexp->regexp.index);
+
     if ( const auto* port = std::get_if<PortLiteral>(&payload) ) {
         switch ( port->transport ) {
             case Transport::TCP: return fmt("%u/tcp", port->number);
@@ -286,6 +298,7 @@ static void printRegion(std::string& out, const Package& package, RegionId regio
         out += indent + "  <invalid region>\n";
         return;
     }
+
     for ( auto block_id : package.region(region_id).blocks ) {
         out += fmt("%s  block %%%u:\n", indent, block_id.index);
         for ( auto inst_id : package.block(block_id).instructions() ) {
@@ -303,14 +316,10 @@ std::string print(const Package& package, FunctionId function_id) {
     std::string out;
     const auto& fn = package.function(function_id);
 
-    // Only print a parameter list when there's one to show, so their exact
-    // canonical dump is unaffected.
     std::string parameters;
     for ( size_t p = 0; p < fn.parameters().size(); ++p )
         parameters += (p == 0 ? "" : ", ") + parameterName(package, fn.parameters()[p]);
 
-    // Only append the kind/parser-unit suffix for a `Parser` function, so
-    // their exact canonical dump is unaffected.
     std::string suffix;
     if ( const auto* parser = fn.parser() ) {
         auto unit = parser->unit();

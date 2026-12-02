@@ -184,10 +184,7 @@ TEST_CASE("field publication rejects stale unit-state reuse and finishing the wr
 }
 
 TEST_CASE("verifier rejects two tuple_get projections of the same read's parser-state element") {
-    // Soundness regression: a plain per-InstId use-count cannot see that `state_a` and `state_b`
-    // are two forks of the same logical state, since each is itself a distinct, once-consumed
-    // InstId. The fix must reject this at the point of the second projection, before either
-    // fork is ever consumed.
+    // The second projection forks the same state even though each result is consumed only once.
     auto p = makeOneBytePipeline();
     auto builder = p.package.builder();
     auto read = builder.addReadInteger(p.block, p.state0, ReadIntegerPayload{.width = 8});
@@ -334,7 +331,6 @@ TEST_CASE("core.convert accepts exactly the operand and result types of its rule
         CHECK_EQ(errors.empty(), c.valid);
     }
 
-    // A conversion's operand must be an integer for either rule.
     Package package;
     auto builder = package.builder();
     auto fn = builder.createFunction("f", builder.boolType());

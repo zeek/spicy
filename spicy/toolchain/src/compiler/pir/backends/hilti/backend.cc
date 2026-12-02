@@ -34,10 +34,12 @@ namespace {
 ::hilti::Meta metaFor(const ir::Package& package, ir::SourceSpanId id) {
     if ( ! package.sourceManager().isValid(id) )
         return {};
+
     const auto& span = package.sourceManager().span(id);
     std::string file;
     if ( package.sourceManager().isValid(span.file) )
         file = package.sourceManager().file(span.file).diagnostic_path;
+
     return ::hilti::Meta(::hilti::Location(file, span.begin_line, span.end_line, span.begin_column, span.end_column));
 }
 
@@ -102,6 +104,7 @@ NameMap makeNames(const ir::Package& package, const std::vector<TargetBinding>& 
         auto id = static_cast<uint32_t>(i);
         if ( roots.contains(id) )
             continue;
+
         if ( package.function(ir::FunctionId{id}).parser() )
             names.functions.emplace(id,
                                     FunctionNames{
@@ -153,9 +156,11 @@ NameMap makeNames(const ir::Package& package, const std::vector<TargetBinding>& 
         auto id = ir::InstId{static_cast<uint32_t>(i)};
         if ( package.isErased(id) )
             continue;
+
         const auto& inst = package.inst(id);
         if ( const auto* match = std::get_if<ir::RegExpPayload>(&inst.payload) )
             names.used_regexps.insert(match->regexp.index);
+
         if ( const auto* scan = std::get_if<ir::ScanBytesPayload>(&inst.payload);
              scan && ! names.scan_sets.contains(scan->set) )
             names.scan_sets.emplace(scan->set, unique(fmt("scan_set_%zu", names.scan_sets.size())));
@@ -181,6 +186,7 @@ NameMap makeNames(const ir::Package& package, const std::vector<TargetBinding>& 
             names.context_types.push_back(unique(fmt("Context_%zu", names.context_types.size())));
             names.context_type_roots.push_back(i);
         }
+
         names.root_context_type.emplace(root.function.index, it->second);
     }
     return names;
@@ -215,8 +221,10 @@ NameMap makeNames(const ir::Package& package, const std::vector<TargetBinding>& 
             // are.
             if ( info.cxx_name == "hilti::rt::Port" )
                 return b.qualifiedType(b.typePort(), ::hilti::Constness::Mutable);
+
             if ( info.cxx_name == "hilti::rt::Protocol" )
                 return b.qualifiedType(b.typeName(::hilti::ID("hilti::Protocol")), ::hilti::Constness::Mutable);
+
             // The library type carries its own constness, so the qualifier stays mutable.
             auto constness = info.constant ? ::hilti::Constness::Const : ::hilti::Constness::Mutable;
             return b.qualifiedType(b.typeLibrary(constness, info.cxx_name), ::hilti::Constness::Mutable);
@@ -244,6 +252,7 @@ NameMap makeNames(const ir::Package& package, const std::vector<TargetBinding>& 
     const auto integer = package.type(id).integer;
     if ( integer.signedness == ir::Signedness::Signed )
         return b.expressionCtor(b.ctorSignedInteger(ir::signedValue(bits, integer), integer.width, meta), meta);
+
     return b.expressionCtor(b.ctorUnsignedInteger(bits, integer.width, meta), meta);
 }
 
@@ -312,6 +321,7 @@ NameMap makeNames(const ir::Package& package, const std::vector<TargetBinding>& 
     // optional constructor arguments to represent omitted initializers, nor default-then-assign construction.
     if ( ! names.root )
         result->setUsesDirectFieldInitialization();
+
     return b.declarationType(::hilti::ID(names.result),
                              b.qualifiedType(result, ::hilti::Constness::Const),
                              ::hilti::declaration::Linkage::Public);
@@ -354,6 +364,7 @@ using LocalBuilder = ::hilti::ExtendedBuilderTemplate<::hilti::Builder>;
 ::hilti::QualifiedType* resultType(::hilti::Builder& b, const ir::Package& package, ir::TypeId id) {
     if ( id == package.voidType() )
         return b.qualifiedType(b.typeVoid(), ::hilti::Constness::Mutable);
+
     return targetType(b, package, id);
 }
 
@@ -424,6 +435,7 @@ using LocalBuilder = ::hilti::ExtendedBuilderTemplate<::hilti::Builder>;
     attributes.push_back(b.attribute(::hilti::attribute::kind::Cxxname, b.stringLiteral(fn.cxx_name), meta));
     if ( fn.have_prototype )
         attributes.push_back(b.attribute(::hilti::attribute::kind::HavePrototype, meta));
+
     auto* attrs = b.attributeSet(attributes, meta);
     return b.function(::hilti::ID(fmt("foreign_%u", id.index)),
                       resultType(b, package, fn.result_type),
@@ -440,6 +452,7 @@ std::optional<::hilti::declaration::Linkage> initializerLinkage(const ir::Packag
     for ( const auto& initializer : package.initializers() ) {
         if ( initializer.function != id )
             continue;
+
         return initializer.phase == ir::InitPhase::PreInit ? ::hilti::declaration::Linkage::PreInit :
                                                              ::hilti::declaration::Linkage::Init;
     }
@@ -573,6 +586,7 @@ private:
     ::hilti::Expression* _value(LocalBuilder& b, ir::InstId id) {
         if ( auto field = _fields.find(id.index); field != _fields.end() )
             return b.member(b.id(::hilti::ID(field->second.first)), field->second.second);
+
         return b.id(::hilti::ID(_values.at(id.index)));
     }
 
@@ -593,6 +607,7 @@ private:
         if ( _hoisted.contains(name) ) {
             if ( init )
                 b.addAssign(b.id(::hilti::ID(name)), init, meta);
+
             return;
         }
 
@@ -623,6 +638,7 @@ private:
     Storage _argumentStorage(uint32_t index) const {
         if ( auto it = _arguments.find(index); it != _arguments.end() )
             return it->second;
+
         ::hilti::logger().internalError("unbound PIR function argument");
     }
 
@@ -673,6 +689,7 @@ private:
             case ir::Opcode::Phi: {
                 if ( auto coalesced = _coalesced(id) )
                     return *coalesced;
+
                 return self;
             }
             default: return self;
@@ -695,9 +712,11 @@ private:
             auto value = _package.inst(upsilon).args[0];
             if ( value == phi )
                 continue;
+
             auto storage = _storage(value);
             if ( any && storage.name != shared->name )
                 same = false;
+
             shared = storage;
             any = true;
         }
@@ -798,6 +817,7 @@ private:
             std::shared_ptr<LocalBuilder> nested;
             if ( k > 0 )
                 nested = fb.addBlock(meta);
+
             auto& b = nested ? *nested : fb;
 
             for ( auto id : block.parameters )
@@ -811,6 +831,7 @@ private:
                     auto target = position(std::get<ir::JumpPayload>(terminator.payload).target);
                     if ( target != next[pos] )
                         b.addGoto(label(target), meta);
+
                     break;
                 }
                 case ir::Opcode::Switch: {
@@ -825,6 +846,7 @@ private:
                             grouped.emplace_back(c.target, ::hilti::Expressions{});
                             it = std::prev(grouped.end());
                         }
+
                         it->second.push_back(integerLiteral(b, _package, operand_type, c.value.bits, meta));
                     }
                     for ( auto& [target, values] : grouped )
@@ -857,12 +879,12 @@ private:
         }
     }
 
-    // The value of an operand that the operation consumes. An affine value moves, since nothing uses it again.
     ::hilti::Expression* _consumed(LocalBuilder& b, ir::InstId id, const ::hilti::Meta& meta) {
         auto* value = _value(b, id);
         if ( ir::typeDiscipline(_package, _package.inst(id).result_type) == ir::ValueDiscipline::Affine &&
              ! _held_by_reference.contains(id.index) )
             return b.move(value, meta);
+
         return value;
     }
 
@@ -1045,6 +1067,7 @@ private:
                 if ( ir::typeDiscipline(_package, _package.inst(inst.args[0]).result_type) ==
                      ir::ValueDiscipline::Affine )
                     value = b.move(value, meta);
+
                 b.addAssign(b.id(::hilti::ID(shadow)), value, meta);
                 return true;
             }
@@ -1059,6 +1082,7 @@ private:
                     protocol = ::hilti::rt::Protocol::UDP;
                 else if ( port.transport == ir::Transport::ICMP )
                     protocol = ::hilti::rt::Protocol::ICMP;
+
                 _define(b,
                         id,
                         targetType(b, _package, inst.result_type),
@@ -1103,8 +1127,10 @@ private:
     void _location(LocalBuilder& b, const ::hilti::Meta& meta) {
         if ( ! _b.options().track_location || (_known_location && *_known_location == meta.location()) )
             return;
+
         if ( meta.location() )
             b.block()->_add(b.context(), b.statementSetLocation(b.stringLiteral(std::string(meta.location()))));
+
         _known_location = meta.location();
     }
 
@@ -1114,6 +1140,7 @@ private:
              parser && _names.functions.at(_id.index).root &&
              _package.inst(storage.owner).opcode == ir::Opcode::UnitCreate )
             return unitReferenceType(b, parser->unit());
+
         return targetType(b, _package, storage.type);
     }
 
@@ -1229,8 +1256,7 @@ private:
         auto* scan_clause = _b.statementTryCatch(scan_catch_param, scan_catch_body, meta);
         scan->block()->_add(scan->context(),
                             _b.statementTry(scan_body, ::hilti::statement::try_::Catches{scan_clause}, meta));
-        // The stream's view starts where retained input does, which is past offset zero once input is released, so
-        // the probe's absolute offset is taken relative to it.
+        // Use an offset relative to the retained input, whose first byte may be past offset zero.
         cb.addLocal(::hilti::ID("retained"),
                     cb.qualifiedType(cb.typeStreamView(), ::hilti::Constness::Mutable),
                     cb.cast(cb.deref(cb.id(::hilti::ID("data"))),
@@ -1303,19 +1329,17 @@ private:
         _wait(b, inst, meta);
         auto value_name = fmt("v_%u", id.index);
         auto* value_type = targetType(b, _package, _package.type(inst.result_type).type_arguments[1]);
-        // Keep the field location on the statement as well as its declaration, so this temporary does not
-        // introduce a whole-unit location update between the availability check and the read.
+        // Give the declaration statement the field's location to avoid a whole-unit location update.
         if ( ! _hoisted.contains(value_name) ) {
             auto* declaration = b.declarationLocalVariable(::hilti::ID(value_name), value_type, {}, meta);
             b.block()->_add(b.context(), b.statementDeclaration(declaration, meta));
         }
+
         const auto* read = std::get_if<ir::ReadIntegerPayload>(&inst.payload);
         _emitRead(b, id, value_name, meta, [&](LocalBuilder& tb) {
             if ( read && read->width == 8 ) {
-                // Availability is established above; dereferencing still detects gaps. A byte needs neither
-                // byte-order handling nor unpack's temporary buffer, result tuple, and copied stream view.
-                // Iterator dereferences have HILTI type uint<64>. The constructors narrow to eight bits,
-                // preserving the signed bit pattern; a cast to int<8> would range-check it instead.
+                // Dereferencing still detects gaps. It yields a uint<64>; int8 and uint8 keep the byte's bit pattern,
+                // where a cast to int<8> would range-check it.
                 const auto* ctor = read->signedness == ir::Signedness::Signed ? "int8" : "uint8";
                 auto* value = tb.namedCtor(ctor, {tb.deref(tb.begin(tb.id(::hilti::ID("cursor"))))}, meta);
                 tb.addAssign(tb.id(::hilti::ID(value_name)), value, meta);
@@ -1348,8 +1372,7 @@ private:
         });
     }
 
-    // The runtime's literal check waits for input and formats mismatches exactly as legacy. Its parse error becomes
-    // this parser's failure; a C++ exception costs nothing on success.
+    // Use the legacy runtime's wait and mismatch handling. Its parse error becomes this parser's failure.
     void _lowerExpectBytes(LocalBuilder& b, ir::InstId id) {
         const auto& inst = _package.inst(id);
         auto meta = metaFor(_package, inst.span);
@@ -1389,8 +1412,7 @@ private:
                   {_b.statementTryCatch(parameter, mismatch_body, meta)});
     }
 
-    // The matcher keeps its progress across suspensions, so a wait continues the match where it stopped. As in legacy,
-    // the cursor stays at the start until the match is complete, and its result is only the matcher's.
+    // Keep match progress across suspensions. Advance the parser cursor on success.
     void _lowerMatchRegExp(LocalBuilder& b, ir::InstId id) {
         const auto& inst = _package.inst(id);
         auto meta = metaFor(_package, inst.span);
@@ -1434,8 +1456,7 @@ private:
         });
     }
 
-    // The run is found by the runtime, which waits for input while the run reaches the end of what is available, and
-    // reports a gap as the matcher does. Nothing is consumed unless the scan succeeds.
+    // The runtime waits at the end of available input. Only a successful scan advances the cursor.
     void _lowerScanBytes(LocalBuilder& b, ir::InstId id) {
         const auto& inst = _package.inst(id);
         auto meta = metaFor(_package, inst.span);
@@ -1463,6 +1484,7 @@ private:
                         meta,
                         empty->stringLiteral("failed to match regular expression"));
             }
+
             tb.addLocal(::hilti::ID(next),
                         tb.memberCall(tb.id(::hilti::ID("cursor")), "advance", {tb.id(::hilti::ID(length))}, meta),
                         meta);
@@ -1534,6 +1556,7 @@ private:
             _known_location.reset(); // Labels, branches, and loop backedges may enter with another location.
             _location_block = inst.parent;
         }
+
         // Constants, storage aliases, and successful result construction cannot report a source-level runtime
         // failure. Every other operation keeps its own boundary.
         switch ( inst.opcode ) {
@@ -1620,6 +1643,7 @@ private:
                 if ( ir::typeDiscipline(_package, _package.inst(inst.args[1]).result_type) ==
                      ir::ValueDiscipline::Affine )
                     published = b.move(published, meta);
+
                 b.addAssign(b.member(_value(b, inst.args[0]), fieldName(field)), published, meta);
                 _values[id.index] = _values.at(inst.args[0].index);
                 if ( _held_by_reference.contains(inst.args[0].index) )
@@ -1760,6 +1784,7 @@ private:
                 for ( size_t i = 1; i < carried.size(); ++i ) {
                     if ( _values.at(yielded.args[i].index) == carried[i] )
                         continue;
+
                     auto name = fmt("next_%u_%zu", id.index, i);
                     loop->addLocal(::hilti::ID(name),
                                    targetType(*loop, _package, _package.inst(inst.args[i]).result_type),
@@ -1783,6 +1808,7 @@ private:
             default:
                 if ( ! _lowerProcedural(b, id) )
                     ::hilti::util::cannotBeReached();
+
                 return;
         }
     }
@@ -1928,9 +1954,7 @@ static void lowerParserEntry(::hilti::Builder& builder,
     auto* view_type = builder.qualifiedType(builder.typeStreamView(), ::hilti::Constness::Mutable);
     auto* context_type = builder.qualifiedType(builder.typeName("spicy_rt::UnitContext"), ::hilti::Constness::Mutable);
 
-    // The adapter takes the runtime's endpoint arguments, runs the root parser over them, and returns where the parser
-    // finished. Resumption needs no adapter state: the root's own input waits suspend the call, and the runtime resumes
-    // it with the same input.
+    // Input waits suspend the root call, so the adapter carries no resumption state.
     const auto& root_function = package.function(root.function);
     const bool has_context = root_function.parser()->context().isSet();
     ::hilti::QualifiedType* context_value = nullptr;
@@ -1964,10 +1988,10 @@ static void lowerParserEntry(::hilti::Builder& builder,
                                                                       ::hilti::Constness::Mutable)),
                                             ::hilti::parameter::Kind::InOut,
                                             meta));
+
         auto* body = builder.statementBlock(meta);
         LocalBuilder fb(builder.context(), body);
-        // A parser with a context shares one instance with the other parsers of the connection: the runtime hands over
-        // the instance that the connection's first parser created, and a parser run without one makes its own.
+        // Reuse the connection's context or create it for the first parser.
         ::hilti::Expressions arguments = {fb.id(::hilti::ID("data")), fb.id(::hilti::ID("initial_cursor"))};
         if ( has_context ) {
             fb.addLocal(::hilti::ID("context_ref"), fb.strongReference(context_value), meta);
@@ -1992,9 +2016,8 @@ static void lowerParserEntry(::hilti::Builder& builder,
                                {returned->id(::hilti::ID("parsed_unit")),
                                 returned->deref(returned->member(returned->id(::hilti::ID("result")), "unit"))},
                                meta));
+
         returned->addReturn(returned->member(returned->id(::hilti::ID("result")), "cursor"), meta);
-        // Input that holds a gap is reported as the runtime reports missing data, and every other ending is a parse
-        // error.
         auto gap = fb.addIf(fb.equal(fb.member(fb.id(::hilti::ID("result")), "kind"),
                                      fb.id(::hilti::ID("OutcomeKind::Gap")),
                                      meta),
@@ -2066,16 +2089,13 @@ static void lowerParserEntry(::hilti::Builder& builder,
                          builder.ctorStructField(::hilti::ID("mime_types"), mime),
                          builder.ctorStructField(::hilti::ID("ports"), ports)},
                         meta);
-    // The runtime keeps a pointer to the record, so the record is a field of a module-level variable, whose storage
-    // stays in place for the program's lifetime. The record is assigned in the registration, which runs at
-    // initialization.
+    // The runtime keeps a pointer to the record for the program's lifetime.
     decls.push_back(
         builder.global(::hilti::ID(parser),
                        builder.qualifiedType(builder.typeName("spicy_rt::Parser"), ::hilti::Constness::Mutable),
                        ::hilti::declaration::Linkage::Private,
                        meta));
 
-    // Registration runs at initialization, after the record's module-level variable is initialized.
     auto* register_body = builder.statementBlock(meta);
     LocalBuilder rb(builder.context(), register_body);
     rb.addAssign(rb.id(::hilti::ID(parser)), record);
@@ -2138,6 +2158,7 @@ LoweringResult lower(::hilti::Builder& builder,
         // A scan can replace every match of a regexp.
         if ( ! names.used_regexps.contains(static_cast<uint32_t>(i)) )
             continue;
+
         const auto& decl = package.regexp(ir::RegExpId{static_cast<uint32_t>(i)});
         auto meta = metaFor(package, decl.span);
         ::hilti::ctor::regexp::Patterns patterns;
@@ -2184,6 +2205,7 @@ LoweringResult lower(::hilti::Builder& builder,
     for ( size_t i = 0; i < package.foreignFunctions().size(); ++i )
         if ( ! names.bound.contains(static_cast<uint32_t>(i)) )
             decls.push_back(lowerForeignFunction(builder, package, ir::ForeignFunctionId{static_cast<uint32_t>(i)}));
+
     for ( size_t i = 0; i < package.functions().size(); ++i ) {
         auto id = ir::FunctionId{static_cast<uint32_t>(i)};
         decls.push_back(FunctionEmitter(builder, package, names, id).emit());

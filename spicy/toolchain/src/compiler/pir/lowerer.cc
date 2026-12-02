@@ -95,10 +95,13 @@ bool isNativeEnum(const hilti::ID& enum_id) { return enum_id == hilti::ID("hilti
 std::optional<ir::Transport> portTransport(hilti::rt::Protocol protocol) {
     if ( protocol == hilti::rt::Protocol::TCP )
         return ir::Transport::TCP;
+
     if ( protocol == hilti::rt::Protocol::UDP )
         return ir::Transport::UDP;
+
     if ( protocol == hilti::rt::Protocol::ICMP )
         return ir::Transport::ICMP;
+
     return std::nullopt;
 }
 
@@ -106,8 +109,10 @@ std::optional<ir::Transport> portTransport(hilti::rt::Protocol protocol) {
 std::optional<ir::IntegerType> integerType(const hilti::UnqualifiedType* type) {
     if ( const auto* integer = type->tryAs<hilti::type::UnsignedInteger>() )
         return ir::IntegerType{.width = static_cast<uint8_t>(integer->width()), .signedness = ir::Signedness::Unsigned};
+
     if ( const auto* integer = type->tryAs<hilti::type::SignedInteger>() )
         return ir::IntegerType{.width = static_cast<uint8_t>(integer->width()), .signedness = ir::Signedness::Signed};
+
     return std::nullopt;
 }
 
@@ -153,6 +158,7 @@ struct VisitorRoots : public visitor::PreOrder {
                     discovery.unrepresented_content = unsupported(fmt("module '%s'", std::string(n->id())),
                                                                   "%cxx-include must be a constant string",
                                                                   property->meta().location());
+
                 continue;
             }
 
@@ -173,6 +179,7 @@ struct VisitorRoots : public visitor::PreOrder {
                 discovery.unrepresented_content = unsupported(fmt("public type '%s'", std::string(n->id())),
                                                               "only parser unit types are supported yet",
                                                               n->meta().location());
+
             return;
         }
 
@@ -373,7 +380,7 @@ private:
     ir::Builder _builder;
     const RootDiscovery& _discovery;
     std::optional<UnsupportedFeature> _failure;
-    Body _body;
+    Body _body; // Recursive lowering saves and restores the caller's body.
 
     void _bind(const hilti::Declaration* decl, Variable variable) { _body.variables.emplace(decl, variable); }
 
@@ -385,6 +392,7 @@ private:
         for ( auto* stmt : statements ) {
             if ( ! _body.open )
                 return _reject("statements after a return are not supported", stmt->meta().location());
+
             if ( ! _lowerStatement(stmt) )
                 return false;
         }
@@ -409,6 +417,7 @@ private:
             // Labels of a native enum name the native constant, whether or not they resolve to a declaration.
             if ( isNativeEnum(name->id().namespace_()) )
                 return _lowerForeignConstant(name);
+
             return _read(name);
         }
 
@@ -433,8 +442,10 @@ private:
         if ( auto* op = expr->tryAs<hilti::expression::ResolvedOperator>() ) {
             if ( op->kind() == hilti::operator_::Kind::Call )
                 return _lowerCall(op);
+
             if ( op->kind() == hilti::operator_::Kind::Equal )
                 return _lowerEqual(op);
+
             if ( op->kind() == hilti::operator_::Kind::Unequal ) {
                 auto equal = _lowerEqual(op);
                 if ( ! equal )
@@ -444,17 +455,23 @@ private:
                 auto false_ = _builder.addBoolConstant(_body.block, false, span);
                 return _builder.addEqual(_body.block, *equal, false_, span);
             }
+
             // The frontend has resolved each container operation to its own operator, which is what identifies it.
             if ( auto* push_back = op->tryAs<hilti::operator_::vector::PushBack>() )
                 return _lowerVectorPushBack(push_back);
+
             if ( auto* reserve = op->tryAs<hilti::operator_::vector::Reserve>() )
                 return _lowerVectorReserve(reserve);
+
             if ( auto* add = op->tryAs<hilti::operator_::set::Add>() )
                 return _lowerSetInsert(add);
+
             if ( op->isA<hilti::operator_::string::Modulo>() )
                 return _lowerFormat(op);
+
             if ( op->kind() == hilti::operator_::Kind::MemberCall )
                 return _unsupported("unsupported method call", expr->meta().location());
+
             if ( op->kind() == hilti::operator_::Kind::Member ) {
                 if ( auto* member = _contextMember(op) ) {
                     auto element = _contextElement(member, op->meta().location());
@@ -472,8 +489,10 @@ private:
                 auto place = _fieldPlace(op);
                 if ( ! place )
                     return std::nullopt;
+
                 return _load(*place, op->meta().location());
             }
+
             return _lowerSum(op);
         }
 
@@ -518,6 +537,7 @@ private:
             if ( ! capacity )
                 return std::nullopt;
         }
+
         return _builder.addTuple(_body.block, {}, internSpan(_package, loc));
     }
 
@@ -595,6 +615,7 @@ private:
 
         if ( ! _package.isValid(type) )
             return _unsupported("only integers and bools can be compared", op->meta().location());
+
         switch ( _package.type(type).kind ) {
             case ir::TypeKind::Integer:
             case ir::TypeKind::Bool: break;
@@ -611,6 +632,7 @@ private:
         auto integer = integerType(op->result()->type());
         if ( ! integer || ! ir::isIntegerWidth(integer->width) )
             return _unsupported("only integer addition is supported", op->meta().location());
+
         auto result = _builder.integerType(integer->width, integer->signedness);
 
         auto lhs = _lower(op->op0());
@@ -642,6 +664,7 @@ private:
 
             return var.value;
         }
+
         return _load(var.value, name->meta().location());
     }
 
@@ -650,8 +673,10 @@ private:
         auto type = _package.inst(place).result_type;
         if ( _package.isValid(type) && _package.type(type).kind == ir::TypeKind::Place )
             type = _package.type(type).type_arguments[0];
+
         if ( _isNonCopyableOpaque(type) )
             return _unsupported("reading a mutable foreign value by copy", loc);
+
         return _builder.addLoad(_body.block, place, internSpan(_package, loc));
     }
 
@@ -741,6 +766,7 @@ private:
         auto field = fields.find(std::string(member->id()));
         if ( field == fields.end() )
             return _unsupported(fmt("field '%s' is not known", std::string(member->id())), op->meta().location());
+
         return _builder.addFieldPlace(_body.block,
                                       ref.value,
                                       field->second,
@@ -764,6 +790,7 @@ private:
         const auto& var = *variable;
         if ( ! var.is_place )
             return _unsupported("only inout parameters and local variables can be written", expr->meta().location());
+
         return var.value;
     }
 
@@ -776,6 +803,7 @@ private:
         if ( it == _body.variables.end() )
             return _unsupported(fmt("reference to '%s' is not supported", std::string(name->id())),
                                 name->meta().location());
+
         return it->second;
     }
 
@@ -788,8 +816,6 @@ private:
 
     std::optional<ir::InstId> _lowerCall(hilti::expression::ResolvedOperator* op);
 
-    // Lowers the body of one arm of an `if`, starting at `start`. Yields the block the arm falls through from, or
-    // nothing if the arm returns.
     bool _lowerArm(hilti::Statement* body, ir::BlockId start) {
         _body.block = start;
         _body.open = true;
@@ -801,6 +827,7 @@ private:
     std::optional<ir::TypeId> _nativeEnum(const hilti::ID& enum_id) {
         if ( isNativeEnum(enum_id) )
             return _opaqueNative("hilti::rt::Protocol", true);
+
         return std::nullopt;
     }
 
@@ -825,53 +852,71 @@ private:
         if ( const auto* named = type->tryAs<hilti::type::Name>() ) {
             if ( auto native = _nativeEnum(named->id()) )
                 return native;
+
             return named->resolvedType() ? _valueType(named->resolvedType()) : std::nullopt;
         }
+
         if ( type->isA<hilti::type::Enum>() ) {
             if ( auto native = _nativeEnum(type->typeID()) )
                 return native;
+
             return std::nullopt;
         }
+
         if ( type->isA<hilti::type::Port>() )
             return _opaqueNative("hilti::rt::Port", true);
+
         if ( const auto* vector = type->tryAs<hilti::type::Vector>() ) {
             auto element = _valueType(vector->elementType()->type());
             if ( ! element || *element == _builder.voidType() )
                 return std::nullopt;
+
             return _builder.vectorType(*element);
         }
+
         if ( const auto* set = type->tryAs<hilti::type::Set>() ) {
             auto element = _valueType(set->elementType()->type());
             if ( ! element || *element == _builder.voidType() )
                 return std::nullopt;
+
             return _builder.setType(*element);
         }
+
         if ( const auto* tuple = type->tryAs<hilti::type::Tuple>() ) {
             std::vector<ir::TypeId> elements;
             for ( const auto* element : tuple->elements() ) {
                 auto value = _valueType(element->type()->type());
                 if ( ! value || *value == _builder.voidType() )
                     return std::nullopt;
+
                 elements.push_back(*value);
             }
             return _builder.tupleType(std::move(elements));
         }
+
         if ( const auto* integer = type->tryAs<hilti::type::SignedInteger>();
              integer && ir::isIntegerWidth(integer->width()) )
             return _builder.integerType(integer->width(), ir::Signedness::Signed);
+
         if ( const auto* integer = type->tryAs<hilti::type::UnsignedInteger>();
              integer && ir::isIntegerWidth(integer->width()) )
             return _builder.integerType(integer->width(), ir::Signedness::Unsigned);
+
         if ( type->isA<hilti::type::Bool>() )
             return _builder.boolType();
+
         if ( type->isA<hilti::type::String>() )
             return _builder.stringType();
+
         if ( type->isA<hilti::type::Bytes>() )
             return _builder.bytesType();
+
         if ( type->isA<hilti::type::Void>() )
             return _builder.voidType();
+
         if ( const auto* library = type->tryAs<hilti::type::Library>() )
             return _opaque(library);
+
         return std::nullopt;
     }
 
@@ -885,10 +930,13 @@ private:
 
         if ( fn->attributes()->find(hilti::attribute::kind::Cxxname) )
             return _unsupported(feature, "only ordinary functions can be lowered", decl->meta().location());
+
         if ( ftype->flavor() != hilti::type::function::Flavor::Function )
             return _unsupported(feature, "only ordinary functions are supported", decl->meta().location());
+
         if ( ftype->callingConvention() != hilti::type::function::CallingConvention::Standard )
             return _unsupported(feature, "only the standard calling convention is supported", decl->meta().location());
+
         if ( ! fn->body() )
             return _unsupported(feature, "functions without a body are not supported", decl->meta().location());
 
@@ -908,7 +956,7 @@ private:
 
         auto span = internSpan(_package, decl->meta().location());
         auto id = _builder.createFunction(std::string(decl->id().local()), std::move(types), *result, span);
-        _functions.emplace(decl, id);
+        _functions.emplace(decl, id); // Publish the identity before lowering recursive calls.
 
         auto region = _package.function(id).root_region;
         auto block = _builder.createBlock(region);
@@ -948,6 +996,7 @@ private:
         auto type = _valueType(decl->type()->type());
         if ( ! type || *type == _builder.voidType() )
             return _unsupported(feature, "global type is not supported yet", decl->meta().location());
+
         if ( ! decl->init() )
             return _unsupported(feature,
                                 "globals without an initializer are not supported yet",
@@ -1011,6 +1060,7 @@ private:
             if ( type->isA<hilti::type::Any>() ) {
                 if ( param->kind() == hilti::parameter::Kind::InOut )
                     return _unsupported(feature, "inout any parameters are not supported", param->meta().location());
+
                 bool as_pointer = param->attributes()->find(hilti::attribute::kind::CxxAnyAsPtr) != nullptr;
                 parameters.emplace_back(ir::TypeId(),
                                         as_pointer ? ir::ForeignArgument::AnyPointer : ir::ForeignArgument::TypeInfo);
@@ -1047,6 +1097,7 @@ private:
                 _builder.createTargetForeignFunction("linked_artifact_scope", {}, _builder.uint64Type());
             _bindings.push_back({.function = _linked_artifact_scope, .kind = TargetBindingKind::LinkedArtifactScope});
         }
+
         return _linked_artifact_scope;
     }
 
@@ -1063,6 +1114,7 @@ private:
                                                      ir::SourceSpanId(),
                                                      true);
         }
+
         return _format;
     }
 
@@ -1081,6 +1133,7 @@ private:
                                                   ir::SourceSpanId(),
                                                   true);
         }
+
         return slot;
     }
 
@@ -1151,11 +1204,13 @@ private:
     ir::ForeignFunctionId _format;
     ir::ForeignFunctionId _linked_artifact_scope;
     std::vector<TargetBinding> _bindings;
+
     // Discovers the units reachable from `roots` and gives them, and their fields, identities. Procedures that take a
     // unit refer to those identities, so this runs before any procedure is lowered.
     bool _declare(const std::vector<hilti::declaration::Type*>& roots) {
         for ( auto* root : roots )
             _root_units.insert(root->type()->type()->as<type::Unit>());
+
         for ( auto* root : roots ) {
             if ( ! _discover(root) )
                 return false;
@@ -1196,6 +1251,7 @@ private:
                         return _reject(spec.feature,
                                        "fields of the same name must have the same type",
                                        field.source->meta().location());
+
                     field.declaration = it->second;
                     continue;
                 }
@@ -1213,7 +1269,6 @@ private:
         return true;
     }
 
-    // Lowers the parsers and the hooks of the declared units.
     bool _define(const std::vector<hilti::declaration::Type*>& roots) {
         for ( auto& spec : _units )
             spec.function = _builder.createParserFunction(spec.declaration,
@@ -1235,8 +1290,10 @@ private:
             std::optional<ir::ContextIdentity> context;
             if ( spec.context )
                 context = ir::ContextIdentity{.name = spec.context_type_name, .elements = spec.context_names};
+
             _builder.addParserRoot(spec.declaration, spec.function, std::string(spec.unit->typeID().str()), context);
         }
+
         return true;
     }
 
@@ -1244,6 +1301,7 @@ private:
         for ( auto& spec : _units )
             if ( spec.unit == unit )
                 return spec;
+
         hilti::util::cannotBeReached();
     }
 
@@ -1251,6 +1309,7 @@ private:
         for ( auto* decl : _discovery.unit_declarations )
             if ( decl->type()->type() == unit )
                 return decl;
+
         return nullptr;
     }
 
@@ -1259,14 +1318,17 @@ private:
         auto feature = fmt("parser unit '%s'", std::string(decl->id()));
         if ( _visiting.contains(unit) )
             return _reject(feature, "recursive unit dependency", decl->meta().location());
+
         if ( _seen.contains(unit) )
             return true;
+
         _visiting.insert(unit);
 
         if ( unit->mayHaveFilter() )
             return _reject(feature,
                            "units that may have a filter attached are not supported yet",
                            decl->meta().location());
+
         // Ports, MIME types, and descriptions go into the parser's registration record, which PIR does not build yet.
         for ( const auto* property : {"%port", "%mime-type", "%description"} ) {
             if ( ! unit->propertyItems(property).empty() )
@@ -1286,6 +1348,7 @@ private:
             const auto* tuple = context->tryAs<hilti::type::Tuple>();
             if ( const auto* named = context->tryAs<hilti::type::Name>(); named && named->resolvedType() )
                 tuple = named->resolvedType()->tryAs<hilti::type::Tuple>();
+
             if ( ! tuple || tuple->elements().empty() )
                 return _reject(feature, "only a tuple of named integers can be a context", decl->meta().location());
 
@@ -1293,6 +1356,7 @@ private:
                 auto element_type = _valueType(element->type()->type());
                 if ( ! element->id() || ! element_type || _package.type(*element_type).kind != ir::TypeKind::Integer )
                     return _reject(feature, "only a tuple of named integers can be a context", decl->meta().location());
+
                 spec.context_names.emplace_back(element->id());
             }
 
@@ -1300,8 +1364,10 @@ private:
             auto type = _valueType(tuple);
             if ( ! type )
                 return _reject(feature, "unsupported context type", decl->meta().location());
+
             spec.context = *type;
         }
+
         std::vector<type::unit::Item*> items;
         for ( auto* item : unit->items() ) {
             if ( auto* unit_hook = item->tryAs<type::unit::item::UnitHook>() ) {
@@ -1320,6 +1386,7 @@ private:
         auto discovered = _discoverItems(spec, items);
         if ( ! discovered )
             return false;
+
         spec.items = std::move(*discovered);
 
         _visiting.erase(unit);
@@ -1328,7 +1395,6 @@ private:
         return true;
     }
 
-    // Discovers the fields and switches of a unit, or of a switch case, in order.
     std::optional<std::vector<ItemSpec>> _discoverItems(UnitSpec& spec,
                                                         const std::vector<type::unit::Item*>& items,
                                                         bool in_case = false) {
@@ -1337,6 +1403,7 @@ private:
             if ( auto* field = item->tryAs<type::unit::item::Field>() ) {
                 if ( ! _discoverField(spec, field) )
                     return std::nullopt;
+
                 out.push_back(ItemSpec{.field = spec.fields.size() - 1});
                 continue;
             }
@@ -1350,6 +1417,7 @@ private:
             auto loc = switch_->meta().location();
             if ( in_case )
                 return _unsupported(spec.feature, "nested switches are not supported yet", loc);
+
             if ( switch_->condition() || (switch_->attributes() && *switch_->attributes()) ||
                  ! switch_->hooks().empty() )
                 return _unsupported(spec.feature,
@@ -1362,8 +1430,10 @@ private:
                 auto found = _lookAheadSwitch(spec.unit, sw, spec.feature);
                 if ( ! found )
                     return std::nullopt;
+
                 tokens = std::move(*found);
             }
+
             for ( auto* c : switch_->cases() ) {
                 auto* block = c->block();
                 if ( block->condition() || (block->attributes() && *block->attributes()) ||
@@ -1386,6 +1456,7 @@ private:
                     case_.values.push_back(value);
                 if ( ! sw.control )
                     case_.tokens = std::move(tokens[sw.cases.size()]);
+
                 sw.cases.push_back(std::move(case_));
             }
 
@@ -1396,7 +1467,6 @@ private:
         return out;
     }
 
-    // Discovers one field, which it appends to the unit's fields.
     bool _discoverField(UnitSpec& spec, type::unit::item::Field* field) {
         auto* unit = spec.unit;
 
@@ -1425,6 +1495,7 @@ private:
                 return _reject(spec.feature,
                                "regexp fields with attributes or conversions are not supported yet",
                                field_loc);
+
             // As in legacy, captures are enabled unless a `&nosub` says that none are needed. Hooks that use them are
             // rejected when they are lowered.
             FieldSpec f{.source = field,
@@ -1445,6 +1516,7 @@ private:
         if ( literal ) {
             if ( (field->attributes() && *field->attributes()) || field->repeatCount() )
                 return _reject(spec.feature, "bytes literals with attributes are not supported yet", field_loc);
+
             // Legacy reports a literal's failures at the literal itself.
             FieldSpec f{.source = field,
                         .form = FieldForm::Literal,
@@ -1467,10 +1539,12 @@ private:
         if ( auto integer = parse_type ? integerType(parse_type) : std::nullopt ) {
             if ( attrs && *attrs )
                 return _reject(spec.feature, "field attributes are not supported yet", field_loc);
+
             auto item_integer = item_type ? integerType(item_type) : std::nullopt;
             if ( item_integer != integer || ! ir::isIntegerWidth(integer->width) || size || field->repeatCount() ||
                  field->item() )
                 return _reject(spec.feature, "unsupported integer field form", field_loc);
+
             f.form = FieldForm::Integer;
             f.type_location = field->parseType()->meta().location();
             f.width = integer->width;
@@ -1481,6 +1555,7 @@ private:
             if ( ! length || field->repeatCount() || ! item_type || ! item_type->isA<hilti::type::Bytes>() ||
                  ! _onlySize(attrs) || field->item() )
                 return _reject(spec.feature, "bytes require a &size and no other attributes", field_loc);
+
             f.form = FieldForm::Bytes;
             f.size = *length;
         }
@@ -1492,41 +1567,54 @@ private:
                  ! field->repeatCount()->isA<hilti::expression::Ctor>() ||
                  ! field->repeatCount()->as<hilti::expression::Ctor>()->ctor()->isA<hilti::ctor::Null>() )
                 return _reject(spec.feature, "unsupported vector field form", field_loc);
+
             f.child = _unitOf(vector->elementType()->type());
             if ( ! f.child )
                 return _reject(spec.feature, "only vectors of units are supported", field_loc);
+
             if ( _root_units.contains(f.child) )
                 return _reject(spec.feature, "vector child must be a private unit", field_loc);
+
             if ( size ) {
                 auto expr = size->valueAsExpression();
                 if ( ! expr )
                     return _reject(spec.feature, "vector &size must be an expression", field_loc);
+
                 f.size = *expr;
                 f.size_location = size->meta().location();
             }
+
             auto* child_decl = _declaration(f.child);
             if ( ! child_decl )
                 return _reject(spec.feature, "vector child unit has no source declaration", field_loc);
+
             if ( ! _discover(child_decl) )
                 return false;
+
             if ( ! size ) {
                 auto look_ahead = _lookAhead(unit, field, spec.feature);
                 if ( ! look_ahead )
                     return false;
+
                 f.look_ahead = std::move(*look_ahead);
             }
+
             f.form = FieldForm::Vector;
         }
         else if ( auto* child = parse_type ? _unitOf(parse_type) : nullptr ) {
             if ( (attrs && *attrs) || field->repeatCount() || field->item() )
                 return _reject(spec.feature, "sub-unit fields with attributes are not supported yet", field_loc);
+
             if ( _root_units.contains(child) )
                 return _reject(spec.feature, "sub-unit must be a private unit", field_loc);
+
             auto* child_decl = _declaration(child);
             if ( ! child_decl )
                 return _reject(spec.feature, "sub-unit has no source declaration", field_loc);
+
             if ( ! _discover(child_decl) )
                 return false;
+
             f.form = FieldForm::Unit;
             f.child = child;
         }
@@ -1635,6 +1723,7 @@ private:
         return _lowerHooks(spec, hooks.done, spec.hooks, true, nullptr);
     }
 
+    // Higher priority runs first. Ties keep declaration order.
     bool _lowerHooks(const UnitSpec& spec,
                      PendingHooks& pending,
                      std::vector<ir::FunctionId>& ids,
@@ -1652,9 +1741,7 @@ private:
         return true;
     }
 
-    // Lowers a hook with a writable borrow of `self`. All fields are addressable; the field-read analysis decides which
-    // reads are valid. `complete` means the unit has been parsed. Integer and bytes hooks also receive the parsed value
-    // as `$$`.
+    // Hooks borrow `self` mutably. Field-read analysis checks access to fields before they are parsed.
     std::optional<ir::FunctionId> _hook(const UnitSpec& spec,
                                         spicy::declaration::Hook* hook,
                                         bool complete,
@@ -1666,6 +1753,7 @@ private:
         bool has_value = field && _hookTakesValue(*field);
         if ( has_value )
             params.emplace_back(field->type, ir::ParameterMode::Take);
+
         if ( spec.context )
             params.emplace_back(_builder.placeType(*spec.context), ir::ParameterMode::BorrowMut);
 
@@ -1689,6 +1777,7 @@ private:
 
         if ( spec.context )
             _body.context = _builder.addArgument(id, block, has_value ? 2 : 1, span);
+
         _body.context_names = &spec.context_names;
 
         // A hook sees the captures of its regexp field through `$@`, which PIR does not carry yet.
@@ -1733,12 +1822,8 @@ private:
         return _unsupported(feature, "the look-ahead of the loop is not in the grammar", loc);
     }
 
-    // The literals that tell the cases of a switch by look-ahead apart, as the grammar decides them, and the one-based
-    // literals that select each case. The grammar chains one look-ahead production per case after the first, the last
-    // one outermost and located at the last case. Its second alternative is the last case, and its first one holds
-    // all the cases before it.
-    //
-    // Legacy only sends a missing token to a default case that comes last, so no other default is supported.
+    // Each look-ahead production separates its last case from the earlier cases.
+    // Legacy uses a default for missing tokens only if it is the last case.
     std::optional<std::vector<std::vector<uint64_t>>> _lookAheadSwitch(type::Unit* unit,
                                                                        SwitchSpec& sw,
                                                                        const std::string& feature) {
@@ -1746,6 +1831,7 @@ private:
         auto loc = sw.source->meta().location();
         if ( cases.size() < 2 )
             return _unsupported(feature, "a look-ahead switch needs at least two cases", loc);
+
         for ( size_t i = 0; i + 1 < cases.size(); ++i )
             if ( cases[i]->isDefault() )
                 return _unsupported(feature, "only the last case of a look-ahead switch can be the default", loc);
@@ -1781,10 +1867,10 @@ private:
         // A default case that only parses a non-literal still needs a literal to look for.
         if ( sw.literals.empty() )
             return _unsupported(feature, "a look-ahead switch needs a bytes literal token", loc);
+
         return tokens;
     }
 
-    // The unit that `type` is, directly or by name.
     bool _internLookAhead(const codegen::production::Set& tokens,
                           std::vector<std::string>& literals,
                           std::vector<uint64_t>& indices,
@@ -1820,6 +1906,7 @@ private:
     static type::Unit* _unitOf(hilti::UnqualifiedType* type) {
         if ( auto* named = type->tryAs<hilti::type::Name>() )
             return named->resolvedType() ? named->resolvedType()->tryAs<type::Unit>() : nullptr;
+
         return type->tryAs<type::Unit>();
     }
 
@@ -1842,6 +1929,7 @@ private:
         auto state = _builder.addArgument(spec.function, block, 0, unit_span);
         if ( spec.context )
             _emit_context = _builder.addArgument(spec.function, block, 1, unit_span);
+
         auto unit_value = _builder.addUnitCreate(block, spec.declaration, unit_span);
         _at = EmitPoint{.block = block, .state = state, .unit = unit_value};
         _emitHooks(spec.init_hooks, unit_span);
@@ -1860,6 +1948,7 @@ private:
             if ( ! ok )
                 return false;
         }
+
         return true;
     }
 
@@ -1884,6 +1973,7 @@ private:
             return _unsupported(_current_unit->feature,
                                 "&size must be an unsigned 64-bit integer",
                                 field.source->meta().location());
+
         return length;
     }
 
@@ -1905,6 +1995,7 @@ private:
                     auto length = _lowerSize(field);
                     if ( ! length )
                         return false;
+
                     read = _builder.addReadBytes(_at.block, _at.state, *length, span);
                 }
                 _at.state = _builder.addTupleGet(_at.block, read, 0, span);
@@ -1996,9 +2087,7 @@ private:
             _builder.addCall(_at.block, hook, args, span);
     }
 
-    // A loop of elements, each chosen by what the input starts with. The loop is a cycle of blocks, which carries the
-    // parser state and the vector in Phis of its header. Emission continues in the exit, where the state and the
-    // finished vector are the header's Phis.
+    // The loop header's Phis carry the parser state and vector to the next iteration or the exit.
     ir::InstId _emitLookAheadVector(const FieldSpec& field, ir::SourceSpanId span) {
         const auto& look_ahead = *field.look_ahead;
         auto region = _package.function(_current_unit->function).root_region;
@@ -2028,6 +2117,7 @@ private:
                 _builder.addStringConstant(end_of_input, "expected look-ahead token, but reached end-of-data", span);
             _builder.addFail(end_of_input, state, message, span);
         }
+
         payload.cases.push_back({.value = ir::IntegerLiteral{UINT64_MAX}, .target = end_of_input});
         _builder.addSwitch(head, peek, std::move(payload), span);
 
@@ -2045,18 +2135,17 @@ private:
         return vector;
     }
 
-    // A switch ends the current block with `core.switch` on its control value. Each case lowers its items in its own
-    // block and then writes its parser state and unit into the Phis that begin the join block.
+    // Every case passes its parser state and unit to the join.
     bool _emitSwitch(const SwitchSpec& sw) {
         const auto& feature = _current_unit->feature;
         auto loc = sw.source->meta().location();
         auto span = internSpan(_package, loc);
-        // By look-ahead, the control is which literal the input starts with, which only looks _at the input.
         ir::InstId value;
         if ( sw.control ) {
             auto control = _lowerUnitExpression(sw.control);
             if ( ! control )
                 return false;
+
             value = *control;
         }
         else
@@ -2074,6 +2163,7 @@ private:
             blocks.push_back(block);
             if ( c.is_default )
                 payload.default_target = block;
+
             for ( auto token : c.tokens )
                 payload.cases.push_back(ir::SwitchCase{.value = ir::IntegerLiteral{token}, .target = block});
             for ( auto* expr : c.values ) {
@@ -2082,6 +2172,7 @@ private:
                     return _reject(feature,
                                    "switch case values must be integer literals of the control's type",
                                    c.location);
+
                 payload.cases.push_back(ir::SwitchCase{.value = ir::IntegerLiteral{*bits}, .target = block});
             }
         }
@@ -2091,7 +2182,8 @@ private:
             unmatched = _builder.createBlock(region);
             payload.default_target = *unmatched;
         }
-        // Legacy fails the same way _at the end of input as _at a token that no case has, _at the last case.
+
+        // Legacy reports missing look-ahead at the last case.
         if ( ! sw.control ) {
             auto fail_span = internSpan(_package, sw.cases.back().location);
             auto fail = [&](ir::BlockId block, const char* text) {
@@ -2099,11 +2191,13 @@ private:
             };
             if ( unmatched )
                 fail(*unmatched, "no expected look-ahead token found");
+
             auto end_of_input = _builder.createBlock(region);
             fail(end_of_input, "expected look-ahead token, but reached end-of-data");
             payload.cases.push_back(ir::SwitchCase{.value = ir::IntegerLiteral{UINT64_MAX}, .target = end_of_input});
             unmatched.reset();
         }
+
         _builder.addSwitch(_at.block, value, std::move(payload), span);
         if ( unmatched ) {
             auto format =
@@ -2123,6 +2217,7 @@ private:
             _at = EmitPoint{.block = blocks[i], .state = start.state, .unit = start.unit};
             if ( ! _emitItems(sw.cases[i].items) )
                 return false;
+
             auto case_span = internSpan(_package, sw.cases[i].location);
             _builder.addUpsilon(_at.block, _at.state, state_phi, case_span);
             _builder.addUpsilon(_at.block, _at.unit, unit_phi, case_span);
@@ -2152,7 +2247,6 @@ private:
         return _uncoerceCtor(ctor ? ctor->ctor() : nullptr);
     }
 
-    // The bits of a case value, an integer literal that fits `type`.
     static std::optional<uint64_t> _caseValue(hilti::Expression* expr, ir::IntegerType type) {
         auto* ctor = _literalCtor(_uncoerce(expr));
         if ( ! ctor )
@@ -2163,15 +2257,19 @@ private:
         if ( auto* literal = ctor->tryAs<hilti::ctor::UnsignedInteger>() ) {
             if ( std::cmp_greater(literal->value(), max) )
                 return std::nullopt;
+
             return literal->value();
         }
+
         if ( auto* literal = ctor->tryAs<hilti::ctor::SignedInteger>() ) {
             auto v = literal->value();
             if ( std::cmp_greater(v, max) ||
                  (type.signedness == ir::Signedness::Unsigned ? v < 0 : v < -static_cast<int64_t>(max) - 1) )
                 return std::nullopt;
+
             return ir::truncateBits(static_cast<uint64_t>(v), type.width);
         }
+
         return std::nullopt;
     }
 
@@ -2220,6 +2318,7 @@ std::optional<UnitRef> Lowerer::_unit(hilti::Expression* expr) {
     if ( name->id() == hilti::ID("self") ) {
         if ( ! _body.self )
             return _unsupported("self is not available here", expr->meta().location());
+
         return UnitRef{.value = *_body.self, .info = info, .is_self = true};
     }
 
@@ -2229,6 +2328,7 @@ std::optional<UnitRef> Lowerer::_unit(hilti::Expression* expr) {
          _package.type(_package.inst(it->second.value).result_type).kind != ir::TypeKind::Unit )
         return _unsupported(fmt("reference to '%s' is not supported", std::string(name->id())),
                             expr->meta().location());
+
     return UnitRef{.value = it->second.value, .info = info};
 }
 
@@ -2242,6 +2342,7 @@ std::optional<ir::InstId> Lowerer::_lowerForeignConstant(hilti::expression::Name
     auto type = _nativeEnum(name->id().namespace_());
     if ( ! type || _package.type(*type).kind != ir::TypeKind::Opaque )
         return _unsupported(fmt("reference to '%s' is not supported", std::string(name->id())), loc);
+
     return _builder.addForeignConstant(_body.block, *type, std::string(name->id()), internSpan(_package, loc));
 }
 
@@ -2276,6 +2377,7 @@ std::optional<ir::InstId> Lowerer::_lowerCtor(hilti::Ctor* ctor, const hilti::Lo
     if ( auto* literal = ctor->tryAs<hilti::ctor::SignedInteger>() ) {
         if ( ! ir::isIntegerWidth(literal->width()) )
             return _unsupported("unsupported integer literal width", loc);
+
         return _builder.addIntConstant(_body.block,
                                        _builder.integerType(literal->width(), ir::Signedness::Signed),
                                        ir::truncateBits(static_cast<uint64_t>(literal->value()), literal->width()),
@@ -2285,6 +2387,7 @@ std::optional<ir::InstId> Lowerer::_lowerCtor(hilti::Ctor* ctor, const hilti::Lo
     if ( auto* literal = ctor->tryAs<hilti::ctor::UnsignedInteger>() ) {
         if ( ! ir::isIntegerWidth(literal->width()) )
             return _unsupported("unsupported integer literal width", loc);
+
         return _builder.addIntConstant(_body.block,
                                        _builder.integerType(literal->width(), ir::Signedness::Unsigned),
                                        ir::truncateBits(literal->value(), literal->width()),
@@ -2300,6 +2403,7 @@ std::optional<ir::InstId> Lowerer::_lowerCtor(hilti::Ctor* ctor, const hilti::Lo
         auto transport = portTransport(port.protocol());
         if ( ! transport )
             return _unsupported("unsupported port protocol", loc);
+
         return _builder.addPortConstant(_body.block,
                                         *type,
                                         ir::PortLiteral{.number = port.port(), .transport = *transport},
@@ -2317,6 +2421,7 @@ std::optional<ir::InstId> Lowerer::_lowerCtor(hilti::Ctor* ctor, const hilti::Lo
             auto appended = _lower(value);
             if ( ! appended )
                 return std::nullopt;
+
             result = _builder.addVectorAppend(_body.block, result, *appended, span);
         }
         return result;
@@ -2337,6 +2442,7 @@ std::optional<ir::InstId> Lowerer::_lowerCtor(hilti::Ctor* ctor, const hilti::Lo
             auto value = _lower(element);
             if ( ! value )
                 return std::nullopt;
+
             elements.push_back(*value);
         }
         return _builder.addTuple(_body.block, std::move(elements), internSpan(_package, loc));
@@ -2379,6 +2485,7 @@ bool Lowerer::_lowerIf(hilti::statement::If* stmt) {
     auto join = _builder.createBlock(_body.region);
     if ( fall_through_then )
         _builder.addJump(*fall_through_then, join, span);
+
     if ( fall_through_else )
         _builder.addJump(*fall_through_else, join, span);
 
@@ -2441,8 +2548,7 @@ bool Lowerer::_lowerStatement(hilti::Statement* stmt) {
         if ( ! declared || *declared != _package.inst(value).result_type )
             return _reject("local variable initializer must have the declared type", stmt->meta().location());
 
-        // A native value that cannot be copied is held as the value itself, so that a later read moves it. It cannot be
-        // assigned, since an assignment needs a place, and PIR does not yet give such a place.
+        // Reads move a non-copyable native value. These locals have no assignable place.
         if ( _isNonCopyableOpaque(*declared) ) {
             _bind(local, Variable{.value = value, .is_place = false});
             return true;
@@ -2459,6 +2565,7 @@ bool Lowerer::_lowerStatement(hilti::Statement* stmt) {
             auto value = _lower(expr);
             if ( ! value )
                 return false;
+
             values.push_back(*value);
         }
 
@@ -2478,11 +2585,11 @@ bool Lowerer::_lowerStatement(hilti::Statement* stmt) {
         return true;
     }
 
-    // A location marker around an expression is the expression as a statement, with the location it carries.
     if ( auto* marked = stmt->tryAs<hilti::statement::SetLocation>() ) {
         auto value = _lower(marked->expression());
         if ( ! value )
             return false;
+
         return true;
     }
 
@@ -2516,14 +2623,13 @@ bool Lowerer::_lowerStatement(hilti::Statement* stmt) {
             return true;
         }
 
-        // A call's result is discarded; the call itself stays because its effects are observable.
         auto value = _lower(expr);
         if ( ! value )
             return false;
+
         return true;
     }
 
-    // A comment has no effect on the parser.
     if ( stmt->isA<hilti::statement::Comment>() )
         return true;
 
@@ -2547,6 +2653,7 @@ std::optional<ir::InstId> Lowerer::_lowerFormat(hilti::expression::ResolvedOpera
         auto value = _lower(element);
         if ( ! value )
             return std::nullopt;
+
         values.push_back(*value);
     }
 
@@ -2578,12 +2685,13 @@ std::optional<ir::InstId> Lowerer::_lowerCall(hilti::expression::ResolvedOperato
             auto unit = _unit(args[i]);
             if ( ! unit )
                 return std::nullopt;
-            // A callee may read any field of the unit it borrows, so the unit must be complete. A unit that is still
-            // being parsed has unpublished fields, which legacy execution would find unset.
+
+            // A callee may read any field of the borrowed unit, so the unit must be complete.
             const auto& ref = *unit;
             if ( ref.is_self && ! _body.self_complete )
                 return _unsupported("a unit that is not fully published cannot be passed to a function",
                                     args[i]->meta().location());
+
             values.push_back(ref.value);
             continue;
         }
@@ -2591,6 +2699,7 @@ std::optional<ir::InstId> Lowerer::_lowerCall(hilti::expression::ResolvedOperato
         auto arg = params[i]->kind() == hilti::parameter::Kind::InOut ? _place(args[i]) : _lower(args[i]);
         if ( ! arg )
             return std::nullopt;
+
         values.push_back(*arg);
     }
 
@@ -2599,25 +2708,25 @@ std::optional<ir::InstId> Lowerer::_lowerCall(hilti::expression::ResolvedOperato
         auto target = _foreignFunction(callee);
         if ( ! target )
             return std::nullopt;
+
         return _builder.addOpaqueOp(_body.block, *target, std::move(values), span);
     }
 
     auto ordinary = _function(callee);
     if ( ! ordinary )
         return std::nullopt;
+
     return _builder.addCall(_body.block, *ordinary, std::move(values), span);
 }
 
 std::optional<UnsupportedFeature> Lowerer::run(std::vector<TargetBinding>& bindings) {
-    // If discovery doesn't support something, lowering also won't.
     if ( _discovery.unrepresented_content )
         return _discovery.unrepresented_content;
 
     for ( const auto& include : _discovery.cxx_includes )
         _builder.addCxxInclude(include);
 
-    // Identities first, in declaration order, so that the globals' order does not depend on which function refers to
-    // them first.
+    // Allocate globals in declaration order, independent of which function refers to them first.
     for ( auto* decl : _discovery.globals ) {
         if ( auto declared = _declareGlobal(decl); ! declared )
             return _failed();
@@ -2646,7 +2755,6 @@ std::optional<UnsupportedFeature> Lowerer::run(std::vector<TargetBinding>& bindi
                                    "public foreign functions are not supported yet",
                                    fn_decl->meta().location());
 
-            // Discovery only reports public declarations, so each one is an exported function.
             auto lowered = _function(fn_decl);
             if ( ! lowered )
                 return _failed();

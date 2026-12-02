@@ -1055,6 +1055,7 @@ std::optional<uint64_t> folded(Addition& a) {
     const auto& inst = a.package.inst(a.add);
     if ( inst.opcode != Opcode::IntConstant )
         return {};
+
     return std::get<IntegerLiteral>(inst.payload).bits;
 }
 
@@ -1284,9 +1285,7 @@ TEST_CASE("an affine value written by an Upsilon on each arm is consumed once pe
 
 namespace {
 
-// A parser for a unit with fields `tag` (uint8) and `value` (uint8) that switches on the tag: tag 1 publishes `value`
-// in its own block, tag 2 shares the default's block, which publishes nothing. Both reach `join`, which merges the
-// parser state and unit and finishes.
+// Tag 1 publishes `value`. Tag 2 shares the default arm, which publishes nothing before the join.
 struct Switched {
     Package package;
     TypeDeclId unit;
@@ -1339,7 +1338,6 @@ void addSwitch(Switched& s, std::vector<SwitchCase> cases) {
                                   SwitchPayload{.cases = std::move(cases), .default_target = s.other});
 }
 
-// How the other arm is malformed, if at all.
 enum class OtherArm { Valid, NoStateUpsilon, FreshUnit, ConsumeTwice, OneWithoutState };
 
 // Tag 1 reads and publishes `value`; the other arm passes its state and unit through.

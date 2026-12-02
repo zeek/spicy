@@ -21,8 +21,7 @@ The primary way to get PIR is using the flag with the ``spicy-pir`` debug stream
 
 	$ spicyc test.spicy -p --experimental-pir -D spicy-pir >/dev/null
 
-This will also print  an unsupported debug message if PIR does not support that construct,
-then proceed down the normal Spicy->Hilti lowerer:
+For an unsupported construct, the debug stream reports the reason for falling back.
 
 .. code:: bash
 
@@ -31,29 +30,34 @@ then proceed down the normal Spicy->Hilti lowerer:
     [debug/spicy-pir] unsupported: parser unit 'Message' (only vectors of units are supported)
     [debug/spicy-pir] falling back to the standard code generator
 
+Adding opcodes and tests
+------------------------
+
+Declare the opcode and its result rule in the table in ``ir/opcode.h``. Add the
+emission case and its coverage classification in ``backends/hilti/backend.cc``.
+Add verifier rules for invariants that the representation and the builder cannot
+enforce.
+
+Exercise parser behavior with a fixture in ``tests/spicy/pir``. The
+``pir-execute`` script checks the PIR route and compares ``spicy-driver`` output
+with and without optimization. Pass ``-l`` to compare with the legacy path too.
+Use doctests for malformed IR and cases that need to inspect the IR or emitted HILTI.
+
 Debugging
 ---------
 
-Unfortunately, there isn't much to work with for debugging. The printer itself can be
-accessed via a ``print`` function, like in LLDB::
+``ir::print(package)`` returns the whole package. Pass a ``FunctionId`` as the
+second argument to print that function and its blocks.
 
-	(lldb) expr -- spicy::detail::pir::ir::print(_package)
-	(std::string) $0 = "type %0: void
-	...
+At a breakpoint in the lowerer, call ``_body.dump()`` to inspect the current
+body or ``_current_unit->dump()`` during parser emission. In the HILTI emitter,
+``dumpValues()`` prints the values recorded so far. These methods write to
+standard error.
 
-But, otherwise, there's not much to debug with. Here's a short wishlist for the future,
-some of which have been inspired by the LLVM project:
-
-#. Dump functions for the package, block, instructions, functions, etc. Preferably these
-   are out-of-line and write to stderr, for the debugger, rather than returning a string.
-#. Custom LLDB formatters
-#. Per-instruction or per-block verification/optimization through a simple out-of-line
-   function. This would be separate entry-points for the debugging functions.
-#. Possible verification after each pass (opt-in, separate from verification at the end of
-   optimization)
-#. CFG viewer
-#. Operand/use inspection
-#. Print PIR only when changed after a given pass, and only the parts that changed
+Future debugging work includes block and instruction dumps, LLDB formatters,
+per-instruction or per-block verification and optimization, optional verification
+after each pass, CFG viewing, operand and use inspection, and printing only the
+parts of PIR changed by a pass.
 
 Current State
 =============

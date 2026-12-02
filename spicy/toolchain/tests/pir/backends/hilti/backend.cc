@@ -72,8 +72,7 @@ TEST_CASE("the canonical one-byte package lowers to a detached module") {
     CHECK_EQ((*function)->meta().location().file(), "one-byte.spicy");
     CHECK_EQ((*function)->meta().location().from(), 3);
 
-    // Read temporaries must keep the field's location on the enclosing statement too. Otherwise the statement
-    // inherits the unit's location and adds a redundant unit-to-field transition to each read.
+    // Read temporaries must keep the field's location to avoid a redundant unit-to-field transition.
     size_t reads = 0;
     for ( auto* statement : (*function)->as<::hilti::declaration::Function>()->function()->body()->statements() ) {
         auto* declaration = statement->tryAs<::hilti::statement::Declaration>();
@@ -144,16 +143,12 @@ TEST_CASE("a bound accessor lowers to the target's scope expression without a de
         lower(builder, native, {{.function = symbol, .kind = TargetBindingKind::LinkedArtifactScope}})));
 }
 
-// Byte-identical repeated lowering is checked by a separate-process btest fixture instead of a
-// doctest: `hilti::declaration::module::UID` uniquifies its `.unique` name (which the printer
-// includes) against a process-wide counter, so two lowerings of equivalent packages in one
-// process are expected to differ in that name alone, not a real determinism gap.
+// The determinism btest uses separate processes because module UIDs use a process-wide counter.
 
 TEST_SUITE_END();
 
 namespace {
 
-// The printed HILTI module of a package that must lower.
 std::string lowered(const Package& package) {
     REQUIRE(verify(package).empty());
     ::hilti::init();
