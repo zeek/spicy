@@ -16,29 +16,17 @@ ReachableIds computeReachableIds(const Package& package) {
         }
 
         for ( auto block_id : package.region(region_id).blocks ) {
-            if ( ! package.isValid(block_id) )
-                continue;
-            if ( ! reach.blocks.insert(block_id.index).second ) {
-                reach.duplicate_blocks.push_back(block_id);
-                continue;
-            }
+            reach.blocks.insert(block_id.index);
             for ( auto inst_id : package.block(block_id).instructions() ) {
-                if ( ! reach.insts.insert(inst_id.index).second ) {
-                    reach.duplicate_insts.push_back(inst_id);
-                    continue;
-                }
+                reach.insts.insert(inst_id.index);
                 for ( auto child : package.inst(inst_id).regions )
                     self(self, child);
             }
         }
     };
 
-    for ( const auto& fn : package.functions() ) {
-        if ( ! package.isValid(fn.root_region) )
-            continue;
-
+    for ( const auto& fn : package.functions() )
         walk_region(walk_region, fn.root_region);
-    }
 
     return reach;
 }

@@ -41,7 +41,7 @@ Published merge(const Published& a, const Published& b) {
 } // namespace
 
 Publications analyzePublications(const Package& package, FunctionId function) {
-    if ( ! package.isValid(function) || ! package.isValid(package.function(function).root_region) )
+    if ( ! package.isValid(function) )
         return {};
 
     return analyzePublications(package, buildCfg(package, package.function(function).root_region));
@@ -72,13 +72,12 @@ Publications analyzePublications(const Package& package, const Cfg& cfg) {
             const auto& inst = package.inst(id);
             if ( inst.opcode == Opcode::UnitCreate )
                 add(id, {id.index});
-            else if ( inst.opcode == Opcode::PublishField && ! inst.args.empty() &&
-                      origins.contains(inst.args[0].index) )
+            else if ( inst.opcode == Opcode::PublishField && origins.contains(inst.args[0].index) )
                 add(id, origins[inst.args[0].index]);
-            else if ( inst.opcode == Opcode::Upsilon && ! inst.args.empty() && origins.contains(inst.args[0].index) ) {
-                const auto* payload = std::get_if<UpsilonPayload>(&inst.payload);
-                if ( payload && package.isValid(payload->phi) && package.inst(payload->phi).opcode == Opcode::Phi )
-                    add(payload->phi, origins[inst.args[0].index]);
+            else if ( inst.opcode == Opcode::Upsilon && origins.contains(inst.args[0].index) ) {
+                auto phi = std::get<UpsilonPayload>(inst.payload).phi;
+                if ( package.isValid(phi) && package.inst(phi).opcode == Opcode::Phi )
+                    add(phi, origins[inst.args[0].index]);
             }
         }
     }
@@ -104,17 +103,17 @@ Publications analyzePublications(const Package& package, const Cfg& cfg) {
     auto transfer = [&](BlockId block, Published& state, bool report) {
         for ( auto id : package.block(block).instructions() ) {
             const auto& inst = package.inst(id);
-            if ( inst.opcode == Opcode::PublishField && ! inst.args.empty() ) {
-                const auto* payload = std::get_if<FieldPayload>(&inst.payload);
+            if ( inst.opcode == Opcode::PublishField ) {
+                auto field = std::get<FieldPayload>(inst.payload).field;
                 auto unit = origin(inst.args[0]);
-                if ( ! payload || ! unit )
+                if ( ! unit )
                     continue;
-                if ( report && state.may[*unit].contains(payload->field.index) )
+                if ( report && state.may[*unit].contains(field.index) )
                     result.duplicates.push_back(id);
-                state.may[*unit].insert(payload->field.index);
-                state.must[*unit].insert(payload->field.index);
+                state.may[*unit].insert(field.index);
+                state.must[*unit].insert(field.index);
             }
-            else if ( inst.opcode == Opcode::Finish && report && inst.args.size() == 2 ) {
+            else if ( inst.opcode == Opcode::Finish && report ) {
                 auto unit = origin(inst.args[1]);
                 result.finished.emplace_back(id, unit ? state.must[*unit] : std::set<uint32_t>{});
             }

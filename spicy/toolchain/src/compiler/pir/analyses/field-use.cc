@@ -61,10 +61,8 @@ std::vector<Diagnostic> analyses::checkUnusedFields(const Package& package) {
         InstId id{static_cast<uint32_t>(i)};
         const auto& inst = package.inst(id);
 
-        if ( inst.opcode == Opcode::FieldPlace ) {
-            if ( const auto* payload = std::get_if<FieldPayload>(&inst.payload) )
-                used_fields.insert(payload->field.index);
-        }
+        if ( inst.opcode == Opcode::FieldPlace )
+            used_fields.insert(std::get<FieldPayload>(inst.payload).field.index);
 
         for ( size_t a = 0; a < inst.args.size(); ++a ) {
             auto arg = inst.args[a];
@@ -81,12 +79,8 @@ std::vector<Diagnostic> analyses::checkUnusedFields(const Package& package) {
     // Find other uses of parsed values, such as `$$` in a field hook.
     for ( size_t i = 0; i < package.instructions().size(); ++i ) {
         const auto& inst = package.inst(InstId{static_cast<uint32_t>(i)});
-        if ( inst.opcode != Opcode::PublishField || inst.args.size() < 2 )
-            continue;
-
-        const auto* payload = std::get_if<FieldPayload>(&inst.payload);
-        if ( payload && used_values.contains(inst.args[1].index) )
-            used_fields.insert(payload->field.index);
+        if ( inst.opcode == Opcode::PublishField && used_values.contains(inst.args[1].index) )
+            used_fields.insert(std::get<FieldPayload>(inst.payload).field.index);
     }
 
     std::vector<Diagnostic> diags;
@@ -146,7 +140,7 @@ private:
     // Returns the field if `place` addresses a field of `self`.
     std::optional<DeclId> _selfField(InstId place, const Selves& selves) const {
         const auto& inst = _package.inst(place);
-        if ( inst.opcode != Opcode::FieldPlace || inst.args.empty() || ! selves.contains(inst.args[0].index) )
+        if ( inst.opcode != Opcode::FieldPlace || ! selves.contains(inst.args[0].index) )
             return std::nullopt;
 
         return std::get<FieldPayload>(inst.payload).field;

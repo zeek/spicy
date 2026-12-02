@@ -143,11 +143,11 @@ bool passes::specializeRegExps(Package& package, FunctionId function) {
 
     for ( auto id : matches ) {
         const auto& inst = package.inst(id);
-        const auto* payload = std::get_if<RegExpPayload>(&inst.payload);
-        if ( ! payload || ! package.isValid(payload->regexp) )
+        auto regexp = std::get<RegExpPayload>(inst.payload).regexp;
+        if ( ! package.isValid(regexp) )
             continue;
 
-        if ( auto scan = recognizeByteScan(package.regexp(payload->regexp)) ) {
+        if ( auto scan = recognizeByteScan(package.regexp(regexp)) ) {
             package.replaceInst(id, Opcode::ScanBytes, inst.args, InstPayload(*scan));
             changed = true;
         }

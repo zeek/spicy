@@ -184,11 +184,6 @@ public:
                                   p);
         }
 
-        if ( ! _package.isValid(fn.root_region) ) {
-            _emitter.emit("invalid-root-region", "function's root region is not a valid region ID", id);
-            return;
-        }
-
         _cfg = buildCfg(_package, fn.root_region);
         if ( ! _cfg.blocks.empty() )
             _idom = immediateDominators(_cfg.successors, 0);
@@ -241,14 +236,9 @@ public:
                       id,
                       region.blocks.size());
 
-        for ( auto block_id : region.blocks ) {
-            if ( ! _package.isValid(block_id) ) {
-                _emitter.emit("invalid-block-id", "region references an invalid block ID", id);
-                continue;
-            }
-
+        for ( auto block_id : region.blocks )
             _verifyBlock(id, block_id, fn, owner);
-        }
+
         _active_regions.erase(region_id.index);
     }
 
@@ -401,35 +391,30 @@ private:
                 if ( state_in )
                     bounded_tuples.insert(inst_id.index);
             }
-            else if ( inst.opcode == Opcode::TupleGet && ! inst.args.empty() &&
-                      std::get_if<TupleGetPayload>(&inst.payload) &&
-                      std::get<TupleGetPayload>(inst.payload).index == 0 &&
+            else if ( inst.opcode == Opcode::TupleGet && std::get<TupleGetPayload>(inst.payload).index == 0 &&
                       bounded_tuples.contains(inst.args[0].index) )
                 bounded_states.insert(inst_id.index);
 
-            if ( inst.opcode == Opcode::LeaveBound &&
-                 (inst.args.empty() || ! bounded_states.contains(inst.args[0].index)) )
+            if ( inst.opcode == Opcode::LeaveBound && ! bounded_states.contains(inst.args[0].index) )
                 _emitter.emit("invalid-parser-operation",
                               "parser operation has inconsistent types, payload, or region signature",
                               inst_id);
+
             if ( inst.opcode == Opcode::RepeatToBound ) {
-                if ( inst.args.empty() || ! bounded_states.contains(inst.args[0].index) )
+                if ( ! bounded_states.contains(inst.args[0].index) )
                     _emitter.emit("repeat-requires-bound",
                                   "parser.repeat_to_bound requires an active byte bound on its input state",
                                   inst_id);
                 else
                     bounded_tuples.insert(inst_id.index);
-                if ( inst.regions.size() != 1 || ! _package.isValid(inst.regions[0]) )
+
+                if ( ! _package.isValid(inst.regions[0]) )
                     _emitter.emit("invalid-structured-region",
                                   "structured parser operation must own exactly one valid body region",
                                   inst_id);
                 else
                     _verifyRegion(function_id, inst.regions[0], fn, inst_id);
             }
-            else if ( ! inst.regions.empty() )
-                _emitter.emit("invalid-structured-region",
-                              "structured parser operation must own exactly one valid body region",
-                              inst_id);
         }
 
         if ( owner.isSet() )
@@ -483,7 +468,7 @@ private:
             if ( std::ranges::find(publications.mixed_phis, value) != publications.mixed_phis.end() )
                 return true;
             const auto& inst = _package.inst(value);
-            if ( inst.opcode != Opcode::PublishField || inst.args.empty() )
+            if ( inst.opcode != Opcode::PublishField )
                 return false;
             value = inst.args[0];
         }
@@ -502,10 +487,10 @@ private:
                 const auto& inst = _package.inst(id);
                 if ( inst.opcode != Opcode::PublishField && inst.opcode != Opcode::Finish )
                     continue;
-                size_t operand = inst.opcode == Opcode::PublishField ? 0 : 1;
-                if ( operand >= inst.args.size() || ! _package.isValid(inst.args[operand]) )
+                auto value = inst.args[inst.opcode == Opcode::PublishField ? 0 : 1];
+                if ( ! _package.isValid(value) )
                     continue;
-                auto value = inst.args[operand];
+
                 // A unit of mixed origin is reported at its Phi already.
                 if ( ! publications.origins.contains(value.index) && ! _mixedOrigin(value, publications) )
                     _emitter.emit("unit-state-stale-or-unknown-operand",
@@ -521,15 +506,7 @@ private:
                      const std::unordered_set<uint32_t>& defined,
                      TypeId function_result_type) {
         const auto& inst = _package.inst(inst_id);
-
         _verifySpan(inst.span, inst_id);
-
-        if ( inst.parent != block_id )
-            _emitter.emit("cached-parent-mismatch",
-                          "instruction's cached parent block (%%%u) does not match its containing block (%%%u)",
-                          inst_id,
-                          inst.parent.index,
-                          block_id.index);
 
         const auto& schema = schemaFor(inst.opcode);
         if ( inst.opcode == Opcode::Return && inst.args.empty() && function_result_type != _package.voidType() )
@@ -542,7 +519,7 @@ private:
             _verifyOperand(function_id, inst_id, block_id, constraint, a, inst.args[a], defined, function_result_type);
         }
 
-        if ( schema.parser_only && _package.isValid(function_id) && ! _package.function(function_id).parser() )
+        if ( schema.parser_only && ! _package.function(function_id).parser() )
             _emitter.emit("parser-only-in-normal-function",
                           "%s may only be used in a parser function",
                           inst_id,
@@ -560,7 +537,7 @@ private:
             return {};
 
         const auto& inst = _package.inst(id);
-        if ( inst.opcode != Opcode::FieldPlace || inst.args.empty() || ! _package.isValid(inst.args[0]) )
+        if ( inst.opcode != Opcode::FieldPlace || ! _package.isValid(inst.args[0]) )
             return {};
 
         return inst.args[0];
@@ -574,18 +551,14 @@ private:
     };
 
     Origin _origin(FunctionId function, InstId id, unsigned depth = 0) const {
-        if ( depth > 64 || ! _package.isValid(id) || ! _package.isValid(function) )
+        if ( depth > 64 || ! _package.isValid(id) )
             return {};
 
         const auto& inst = _package.inst(id);
         switch ( inst.opcode ) {
             case Opcode::Argument: {
-                const auto* payload = std::get_if<ArgumentPayload>(&inst.payload);
-                const auto& parameters = _package.function(function).parameters();
-                if ( ! payload || payload->index >= parameters.size() )
-                    return {};
-
-                switch ( parameters[payload->index].mode ) {
+                auto index = std::get<ArgumentPayload>(inst.payload).index;
+                switch ( _package.function(function).parameters()[index].mode ) {
                     case ParameterMode::Take: return {};
                     case ParameterMode::Borrow: return {.borrowed = true, .writable = false};
                     case ParameterMode::BorrowMut: return {.borrowed = true, .writable = true};
@@ -595,12 +568,12 @@ private:
             }
 
             // A field of a borrowed unit is reached through the same borrow.
-            case Opcode::FieldPlace: return inst.args.empty() ? Origin{} : _origin(function, inst.args[0], depth + 1);
+            case Opcode::FieldPlace: return _origin(function, inst.args[0], depth + 1);
 
             // Reading a copyable value yields an independent value. An affine value read from a place moves out of it,
             // which only storage the callee may write allows.
             case Opcode::Load: {
-                if ( inst.args.empty() || typeDiscipline(_package, inst.result_type) != ValueDiscipline::Affine )
+                if ( typeDiscipline(_package, inst.result_type) != ValueDiscipline::Affine )
                     return {};
 
                 auto place = _origin(function, inst.args[0], depth + 1);
@@ -615,10 +588,8 @@ private:
     // is called.
     void _verifyBorrows(FunctionId function, InstId inst_id, const Inst& inst) {
         auto denies_write = [&](size_t operand) {
-            return operand < inst.args.size() && [&] {
-                auto origin = _origin(function, inst.args[operand]);
-                return origin.borrowed && ! origin.writable;
-            }();
+            auto origin = _origin(function, inst.args[operand]);
+            return origin.borrowed && ! origin.writable;
         };
 
         for ( size_t a = 0; a < inst.args.size(); ++a ) {
@@ -653,11 +624,11 @@ private:
                 return;
 
             case Opcode::Call: {
-                const auto* payload = std::get_if<FunctionPayload>(&inst.payload);
-                if ( ! payload || ! _package.isValid(payload->function) )
+                auto callee_id = std::get<FunctionPayload>(inst.payload).function;
+                if ( ! _package.isValid(callee_id) )
                     return;
 
-                const auto& callee = _package.function(payload->function);
+                const auto& callee = _package.function(callee_id);
                 for ( size_t a = 0; a < inst.args.size() && a < callee.parameters().size(); ++a )
                     if ( callee.parameters()[a].mode == ParameterMode::BorrowMut && denies_write(a) )
                         _emitter.emit("borrow-write-denied",
@@ -669,11 +640,11 @@ private:
 
             case Opcode::OpaqueOp: {
                 // A native `inout` parameter writes through the place it receives.
-                const auto* payload = std::get_if<ForeignFunctionPayload>(&inst.payload);
-                if ( ! payload || ! _package.isValid(payload->function) )
+                auto foreign_id = std::get<ForeignFunctionPayload>(inst.payload).function;
+                if ( ! _package.isValid(foreign_id) )
                     return;
 
-                const auto& foreign = _package.foreignFunction(payload->function);
+                const auto& foreign = _package.foreignFunction(foreign_id);
                 for ( size_t a = 0; a < inst.args.size() && a < foreign.parameters.size(); ++a ) {
                     const auto& parameter = foreign.parameters[a];
                     if ( parameter.argument == ForeignArgument::Value && _package.isValid(parameter.type) &&
@@ -694,40 +665,36 @@ private:
     // the operand's actual structural type, which a static `TypeConstraint` cannot express.
     void _verifyOpcodeSpecific(InstId inst_id, const Inst& inst) {
         switch ( inst.opcode ) {
-            case Opcode::MatchRegExp: {
-                const auto* payload = std::get_if<RegExpPayload>(&inst.payload);
-                if ( payload && ! _package.isValid(payload->regexp) )
+            case Opcode::MatchRegExp:
+                if ( ! _package.isValid(std::get<RegExpPayload>(inst.payload).regexp) )
                     _emitter.emit("regexp-invalid-id",
                                   "parser.match_regexp does not reference a valid regular expression",
                                   inst_id);
                 return;
-            }
 
             case Opcode::PeekLiterals: {
-                const auto* payload = std::get_if<LiteralSetPayload>(&inst.payload);
-                if ( payload ) {
-                    std::set<std::string> seen;
-                    bool valid = ! payload->literals.empty();
-                    for ( const auto& literal : payload->literals )
-                        valid = ! literal.empty() && seen.insert(literal).second && valid;
-                    if ( ! valid )
-                        _emitter.emit("peek-literals-invalid",
-                                      "parser.peek_literals needs distinct, non-empty literals",
-                                      inst_id);
-                }
+                const auto& literals = std::get<LiteralSetPayload>(inst.payload).literals;
+                std::set<std::string> seen;
+                bool valid = ! literals.empty();
+                for ( const auto& literal : literals )
+                    valid = ! literal.empty() && seen.insert(literal).second && valid;
+
+                if ( ! valid )
+                    _emitter.emit("peek-literals-invalid",
+                                  "parser.peek_literals needs distinct, non-empty literals",
+                                  inst_id);
                 return;
             }
 
             case Opcode::TupleGet: {
-                const auto* payload = std::get_if<TupleGetPayload>(&inst.payload);
-                if ( ! payload || inst.args.empty() || ! _package.isValid(inst.args[0]) )
+                if ( ! _package.isValid(inst.args[0]) )
                     return;
 
-                const auto& operand_inst = _package.inst(inst.args[0]);
-                if ( ! _package.isValid(operand_inst.result_type) )
+                auto operand_type_id = _package.inst(inst.args[0]).result_type;
+                if ( ! _package.isValid(operand_type_id) )
                     return;
 
-                const auto& operand_type = _package.type(operand_inst.result_type);
+                const auto& operand_type = _package.type(operand_type_id);
                 if ( operand_type.kind != TypeKind::Tuple ) {
                     _emitter.emit("tuple-get-operand-not-tuple",
                                   "core.tuple_get's operand is not a tuple type",
@@ -735,31 +702,26 @@ private:
                     return;
                 }
 
-                if ( payload->index >= operand_type.type_arguments.size() ) {
+                auto index = std::get<TupleGetPayload>(inst.payload).index;
+                if ( index >= operand_type.type_arguments.size() )
                     _emitter.emit("tuple-get-index-out-of-range",
                                   "core.tuple_get index %u is out of range for a %zu-element tuple",
                                   inst_id,
-                                  payload->index,
+                                  index,
                                   operand_type.type_arguments.size());
-                    return;
-                }
-
                 return;
             }
 
             case Opcode::Call: {
-                const auto* payload = std::get_if<FunctionPayload>(&inst.payload);
-                if ( ! payload )
-                    return;
-
-                if ( ! _package.isValid(payload->function) ) {
+                auto callee_id = std::get<FunctionPayload>(inst.payload).function;
+                if ( ! _package.isValid(callee_id) ) {
                     _emitter.emit("call-invalid-payload",
                                   "core.call's payload does not reference a valid function",
                                   inst_id);
                     return;
                 }
 
-                const auto& callee = _package.function(payload->function);
+                const auto& callee = _package.function(callee_id);
                 if ( callee.parser() )
                     _emitter.emit("call-target-not-normal", "core.call must target an ordinary function", inst_id);
 
@@ -784,41 +746,29 @@ private:
             }
 
             case Opcode::Branch: {
-                const auto* payload = std::get_if<BranchPayload>(&inst.payload);
-                if ( ! payload )
-                    return;
-
-                _verifySuccessor(inst_id, inst, payload->then_block);
-                _verifySuccessor(inst_id, inst, payload->else_block);
+                const auto& payload = std::get<BranchPayload>(inst.payload);
+                _verifySuccessor(inst_id, inst, payload.then_block);
+                _verifySuccessor(inst_id, inst, payload.else_block);
                 return;
             }
 
-            case Opcode::Jump: {
-                const auto* payload = std::get_if<JumpPayload>(&inst.payload);
-                if ( ! payload )
-                    return;
-
-                _verifySuccessor(inst_id, inst, payload->target);
-                return;
-            }
+            case Opcode::Jump: _verifySuccessor(inst_id, inst, std::get<JumpPayload>(inst.payload).target); return;
 
             case Opcode::Switch: {
-                const auto* payload = std::get_if<SwitchPayload>(&inst.payload);
-                if ( ! payload )
-                    return;
-
-                for ( const auto& c : payload->cases )
+                const auto& payload = std::get<SwitchPayload>(inst.payload);
+                for ( const auto& c : payload.cases )
                     _verifySuccessor(inst_id, inst, c.target);
-                _verifySuccessor(inst_id, inst, payload->default_target);
+                _verifySuccessor(inst_id, inst, payload.default_target);
 
-                if ( inst.args.size() != 1 || ! _package.isValid(inst.args[0]) )
+                if ( ! _package.isValid(inst.args[0]) )
                     return;
+
                 auto type = _package.inst(inst.args[0]).result_type;
                 if ( ! _package.isValid(type) || _package.type(type).kind != TypeKind::Integer )
                     return;
 
                 std::unordered_set<uint64_t> values;
-                for ( const auto& c : payload->cases ) {
+                for ( const auto& c : payload.cases ) {
                     if ( truncateBits(c.value.bits, _package.type(type).integer.width) != c.value.bits )
                         _emitter.emit("switch-case-out-of-range",
                                       "core.switch case value does not fit its operand's type",
@@ -830,7 +780,7 @@ private:
             }
 
             case Opcode::Add: {
-                if ( inst.args.size() != 2 || ! _package.isValid(inst.args[0]) || ! _package.isValid(inst.args[1]) )
+                if ( ! _package.isValid(inst.args[0]) || ! _package.isValid(inst.args[1]) )
                     return;
 
                 auto lhs = _package.inst(inst.args[0]).result_type;
@@ -871,28 +821,21 @@ private:
                 return;
             }
 
-            case Opcode::Convert: {
-                const auto* payload = std::get_if<ConversionPayload>(&inst.payload);
-                if ( ! payload || inst.args.size() != 1 || ! _package.isValid(inst.args[0]) )
-                    return;
-
-                if ( ! conversionAccepts(_package,
-                                         payload->rule,
+            case Opcode::Convert:
+                if ( _package.isValid(inst.args[0]) &&
+                     ! conversionAccepts(_package,
+                                         std::get<ConversionPayload>(inst.payload).rule,
                                          _package.inst(inst.args[0]).result_type,
                                          inst.result_type) )
                     _emitter.emit("convert-rule-mismatch",
                                   "core.convert's operand and result types do not fit its conversion rule",
                                   inst_id);
                 return;
-            }
 
+            // Construction checks that the result is an integer type.
             case Opcode::IntConstant: {
-                const auto* payload = std::get_if<IntegerLiteral>(&inst.payload);
-                if ( ! payload || ! _package.isValid(inst.result_type) ||
-                     _package.type(inst.result_type).kind != TypeKind::Integer )
-                    return;
-
-                if ( truncateBits(payload->bits, _package.type(inst.result_type).integer.width) != payload->bits )
+                auto bits = std::get<IntegerLiteral>(inst.payload).bits;
+                if ( truncateBits(bits, _package.type(inst.result_type).integer.width) != bits )
                     _emitter.emit("int-constant-out-of-range",
                                   "core.int_constant has bits set above the width of its type",
                                   inst_id);
@@ -900,7 +843,7 @@ private:
             }
 
             case Opcode::Equal: {
-                if ( inst.args.size() != 2 || ! _package.isValid(inst.args[0]) || ! _package.isValid(inst.args[1]) )
+                if ( ! _package.isValid(inst.args[0]) || ! _package.isValid(inst.args[1]) )
                     return;
 
                 auto lhs = _package.inst(inst.args[0]).result_type;
@@ -913,23 +856,20 @@ private:
             }
 
             case Opcode::LocalPlace: {
-                if ( inst.args.empty() || ! _package.isValid(inst.args[0]) )
+                if ( ! _package.isValid(inst.args[0]) )
                     return;
 
                 // The place takes ownership of its initial value, which is affine for a vector.
                 auto initial = _package.inst(inst.args[0]).result_type;
-                if ( ! _package.isValid(initial) || initial == _package.voidType() ) {
+                if ( ! _package.isValid(initial) || initial == _package.voidType() )
                     _emitter.emit("local-place-invalid-initial",
                                   "core.local_place's initial value must be a valid, non-void, copyable value",
                                   inst_id);
-                    return;
-                }
-
                 return;
             }
 
             case Opcode::Load: {
-                if ( inst.args.empty() || ! _package.isValid(inst.args[0]) )
+                if ( ! _package.isValid(inst.args[0]) )
                     return;
 
                 auto place = _package.inst(inst.args[0]).result_type;
@@ -946,48 +886,35 @@ private:
             }
 
             case Opcode::FieldPlace: {
-                const auto* payload = std::get_if<FieldPayload>(&inst.payload);
-                if ( ! payload )
-                    return;
-
-                if ( ! _package.isValid(payload->field) ) {
+                auto field_id = std::get<FieldPayload>(inst.payload).field;
+                if ( ! _package.isValid(field_id) ) {
                     _emitter.emit("field-place-invalid-payload",
                                   "unit.field_place's payload does not reference a valid field",
                                   inst_id);
                     return;
                 }
 
-                const auto& field = _package.declaration(payload->field);
-                if ( inst.args.empty() || ! _package.isValid(inst.args[0]) )
+                if ( ! _package.isValid(inst.args[0]) )
                     return;
 
                 auto unit = _package.inst(inst.args[0]).result_type;
                 if ( ! _package.isValid(unit) || _package.type(unit).kind != TypeKind::Unit ||
-                     _package.type(unit).declaration != field.owner )
+                     _package.type(unit).declaration != _package.declaration(field_id).owner )
                     _emitter.emit("field-place-unit-mismatch",
                                   "unit.field_place's operand is not a value of the unit that declares its field",
                                   inst_id);
-
                 return;
             }
 
-            case Opcode::GlobalPlace: {
-                const auto* payload = std::get_if<GlobalPayload>(&inst.payload);
-                if ( ! payload )
-                    return;
-
-                if ( ! _package.isValid(payload->global) ) {
+            case Opcode::GlobalPlace:
+                if ( ! _package.isValid(std::get<GlobalPayload>(inst.payload).global) )
                     _emitter.emit("global-place-invalid-payload",
                                   "core.global_place's payload does not reference a valid global",
                                   inst_id);
-                    return;
-                }
-
                 return;
-            }
 
             case Opcode::Store: {
-                if ( inst.args.size() != 2 || ! _package.isValid(inst.args[0]) || ! _package.isValid(inst.args[1]) )
+                if ( ! _package.isValid(inst.args[0]) || ! _package.isValid(inst.args[1]) )
                     return;
 
                 auto place = _package.inst(inst.args[0]).result_type;
@@ -1004,18 +931,15 @@ private:
             }
 
             case Opcode::OpaqueOp: {
-                const auto* payload = std::get_if<ForeignFunctionPayload>(&inst.payload);
-                if ( ! payload )
-                    return;
-
-                if ( ! _package.isValid(payload->function) ) {
+                auto foreign_id = std::get<ForeignFunctionPayload>(inst.payload).function;
+                if ( ! _package.isValid(foreign_id) ) {
                     _emitter.emit("opaque-op-invalid-payload",
                                   "opaque.op's payload does not reference a valid foreign function",
                                   inst_id);
                     return;
                 }
 
-                const auto& fn = _package.foreignFunction(payload->function);
+                const auto& fn = _package.foreignFunction(foreign_id);
                 if ( inst.args.size() != fn.parameters.size() )
                     _emitter.emit("opaque-op-argument-count-mismatch",
                                   "opaque.op passes %zu argument(s) to a foreign function with %zu parameter(s)",
@@ -1038,48 +962,32 @@ private:
                 return;
             }
 
-            case Opcode::UnitCreate: {
-                const auto* payload = std::get_if<UnitPayload>(&inst.payload);
-                if ( ! payload )
-                    return;
-
-                if ( ! _package.isValid(payload->unit) ) {
+            case Opcode::UnitCreate:
+                if ( ! _package.isValid(std::get<UnitPayload>(inst.payload).unit) )
                     _emitter.emit("unit-create-invalid-payload",
                                   "unit.create's payload does not reference a valid unit declaration",
                                   inst_id);
-                    return;
-                }
-
                 return;
-            }
 
             case Opcode::ReadInteger: {
-                const auto* payload = std::get_if<ReadIntegerPayload>(&inst.payload);
-                if ( ! payload )
-                    return;
-
-                if ( ! isIntegerWidth(payload->width) || payload->byte_order != ByteOrder::Network )
+                const auto& read = std::get<ReadIntegerPayload>(inst.payload);
+                if ( ! isIntegerWidth(read.width) || read.byte_order != ByteOrder::Network )
                     _emitter.emit("read-integer-unsupported-payload",
                                   "parser.read_integer only supports network-order reads of 8, 16, 32, or 64 bits",
                                   inst_id);
-
                 return;
             }
 
             case Opcode::PublishField: {
-                const auto* payload = std::get_if<FieldPayload>(&inst.payload);
-                if ( ! payload || inst.args.size() < 2 )
-                    return;
-
-                if ( ! _package.isValid(payload->field) ) {
+                auto field_id = std::get<FieldPayload>(inst.payload).field;
+                if ( ! _package.isValid(field_id) ) {
                     _emitter.emit("publish-field-invalid-payload",
                                   "unit.publish_field's payload does not reference a valid field declaration",
                                   inst_id);
                     return;
                 }
 
-                const auto& field = _package.declaration(payload->field);
-
+                const auto& field = _package.declaration(field_id);
                 if ( ! _package.isValid(inst.args[0]) )
                     return;
 
@@ -1105,7 +1013,7 @@ private:
             }
 
             case Opcode::VectorAppend:
-                if ( inst.args.size() == 2 && _package.isValid(inst.args[0]) && _package.isValid(inst.args[1]) ) {
+                if ( _package.isValid(inst.args[0]) && _package.isValid(inst.args[1]) ) {
                     auto vector_type = _package.inst(inst.args[0]).result_type;
                     if ( ! _package.isValid(vector_type) || _package.type(vector_type).kind != TypeKind::Vector ||
                          _package.type(vector_type).type_arguments.size() != 1 ||
@@ -1287,11 +1195,10 @@ private:
         for ( auto block : cfg.blocks )
             for ( auto id : _package.block(block).instructions() ) {
                 const auto& inst = _package.inst(id);
-                const auto* payload =
-                    inst.opcode == Opcode::TupleGet ? std::get_if<TupleGetPayload>(&inst.payload) : nullptr;
-                if ( payload && ! inst.args.empty() && _package.isValid(inst.args[0]) &&
+                if ( inst.opcode == Opcode::TupleGet && _package.isValid(inst.args[0]) &&
                      typeDiscipline(_package, inst.result_type) == ValueDiscipline::Affine )
-                    slots[inst.args[0].index].push_back(slot_of(inst.args[0], payload->index));
+                    slots[inst.args[0].index].push_back(
+                        slot_of(inst.args[0], std::get<TupleGetPayload>(inst.payload).index));
             }
 
         auto transfer = [&](BlockId block, Consumed& consumed, bool report) {
@@ -1312,10 +1219,9 @@ private:
             for ( auto inst_id : _package.block(block).instructions() ) {
                 const auto& inst = _package.inst(inst_id);
                 if ( inst.opcode == Opcode::TupleGet ) {
-                    const auto* payload = std::get_if<TupleGetPayload>(&inst.payload);
-                    if ( payload && ! inst.args.empty() && _package.isValid(inst.args[0]) &&
+                    if ( _package.isValid(inst.args[0]) &&
                          typeDiscipline(_package, inst.result_type) == ValueDiscipline::Affine )
-                        consume(slot_of(inst.args[0], payload->index), inst_id);
+                        consume(slot_of(inst.args[0], std::get<TupleGetPayload>(inst.payload).index), inst_id);
                 }
                 else {
                     // An instruction reads all of its operands before it consumes any, so operand order does not
@@ -1506,10 +1412,6 @@ std::vector<InternalError> verify(const Package& package) {
 
     for ( auto id : reach.duplicate_regions )
         emitter.emit("duplicate-region-ownership", "region is owned by more than one function", id);
-    for ( auto id : reach.duplicate_blocks )
-        emitter.emit("duplicate-block-ownership", "block belongs to more than one function's region", id);
-    for ( auto id : reach.duplicate_insts )
-        emitter.emit("duplicate-instruction-ownership", "instruction belongs to more than one block", id);
 
     // Erased entries belong to nothing on purpose.
     auto regions = package.regions().size() - package.erasedRegions();

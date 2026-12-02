@@ -199,11 +199,11 @@ bool conversionAccepts(const Package& package, ConversionRule rule, TypeId from,
 
 OperandRole operandRole(const Package& package, const Inst& inst, size_t index) {
     if ( inst.opcode == Opcode::Call ) {
-        const auto* payload = std::get_if<FunctionPayload>(&inst.payload);
-        if ( ! payload || ! package.isValid(payload->function) )
+        auto callee_id = std::get<FunctionPayload>(inst.payload).function;
+        if ( ! package.isValid(callee_id) )
             return OperandRole::Borrow;
 
-        const auto& callee = package.function(payload->function);
+        const auto& callee = package.function(callee_id);
         if ( index >= callee.parameters().size() )
             return OperandRole::Borrow;
 

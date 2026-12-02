@@ -25,24 +25,19 @@ std::optional<Constant> integerConstant(const Package& package, InstId id) {
         return {};
 
     const auto& inst = package.inst(id);
-    if ( inst.opcode != Opcode::IntConstant || ! package.isValid(inst.result_type) ||
-         package.type(inst.result_type).kind != TypeKind::Integer )
+    if ( inst.opcode != Opcode::IntConstant )
         return {};
 
-    if ( const auto* literal = std::get_if<IntegerLiteral>(&inst.payload) )
-        return Constant{.bits = literal->bits, .type = package.type(inst.result_type).integer};
-
-    return {};
+    // Construction checks that the result is an integer type.
+    return Constant{.bits = std::get<IntegerLiteral>(inst.payload).bits,
+                    .type = package.type(inst.result_type).integer};
 }
 
 std::optional<bool> boolConstant(const Package& package, InstId id) {
     if ( ! package.isValid(id) || package.inst(id).opcode != Opcode::BoolConstant )
         return {};
 
-    if ( const auto* literal = std::get_if<BoolLiteral>(&package.inst(id).payload) )
-        return literal->value;
-
-    return {};
+    return std::get<BoolLiteral>(package.inst(id).payload).value;
 }
 
 // The sum in the operands' type, or nothing if it overflows. An overflow is left to fail at runtime.
@@ -66,9 +61,6 @@ std::optional<uint64_t> checkedAdd(Constant a, Constant b) {
 
 bool foldInst(Package& package, InstId id) {
     const auto& inst = package.inst(id);
-    if ( inst.args.size() != schemaFor(inst.opcode).operandCount() )
-        return false;
-
     switch ( inst.opcode ) {
         case Opcode::Add: {
             auto lhs = integerConstant(package, inst.args[0]);
@@ -125,7 +117,6 @@ bool foldInst(Package& package, InstId id) {
             // Two widenings in a row are one widening of the original value.
             const auto& operand = package.inst(inst.args[0]);
             if ( rule == ConversionRule::IntegerWiden && operand.opcode == Opcode::Convert &&
-                 operand.args.size() == 1 &&
                  std::get<ConversionPayload>(operand.payload).rule == ConversionRule::IntegerWiden ) {
                 auto source = operand.args[0];
                 package.replaceInst(id, Opcode::Convert, {source}, InstPayload(ConversionPayload{rule}));
@@ -147,12 +138,12 @@ bool foldTerminator(Package& package, BlockId block) {
 
     const auto& inst = package.inst(id);
     std::optional<BlockId> target;
-    if ( inst.opcode == Opcode::Branch && inst.args.size() == 1 ) {
+    if ( inst.opcode == Opcode::Branch ) {
         const auto& payload = std::get<BranchPayload>(inst.payload);
         if ( auto condition = boolConstant(package, inst.args[0]) )
             target = *condition ? payload.then_block : payload.else_block;
     }
-    else if ( inst.opcode == Opcode::Switch && inst.args.size() == 1 ) {
+    else if ( inst.opcode == Opcode::Switch ) {
         const auto& payload = std::get<SwitchPayload>(inst.payload);
         if ( auto value = integerConstant(package, inst.args[0]) ) {
             target = payload.default_target;
@@ -204,13 +195,7 @@ bool foldConstants(Package& package, FunctionId function) {
     bool changed = false;
 
     const auto& fn = package.function(function);
-    if ( ! package.isValid(fn.root_region) )
-        return false;
-
     for ( auto block_id : package.region(fn.root_region).blocks ) {
-        if ( ! package.isValid(block_id) )
-            continue;
-
         // Operands come before their uses, so one pass in order folds chains of constants.
         auto insts = package.block(block_id).insts;
         for ( auto inst_id : insts )

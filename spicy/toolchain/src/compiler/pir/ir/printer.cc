@@ -291,10 +291,6 @@ std::string print(const Package& package) {
         }
         for ( auto block_id : package.region(region_id).blocks ) {
             out += fmt("%s  block %%%u:\n", indent, block_id.index);
-            if ( ! package.isValid(block_id) ) {
-                out += indent + "    <invalid block>\n";
-                continue;
-            }
             for ( auto inst_id : package.block(block_id).instructions() ) {
                 out += indent + "    " + printInst(package, inst_id) + "\n";
                 for ( auto child : package.inst(inst_id).regions )
