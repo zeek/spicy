@@ -335,7 +335,10 @@ struct Printer : visitor::PreOrder {
     }
 
     void operator()(declaration::Export* n) final {
-        _out << "export " << n->id() << ';';
+        _out << "export " << n->id();
+        if ( n->allPublicTypes() )
+            _out << "::*";
+        _out << ';';
         _out.endLine();
     }
 

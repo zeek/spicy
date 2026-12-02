@@ -1,0 +1,34 @@
+# @TEST-EXEC: spicyc -p p.spicy exports.spicy >output
+# @TEST-EXEC: ! grep -E '^[[:space:]]+uint<8> (a|b|x) .*&no-emit' output
+# @TEST-EXEC: grep -E '^[[:space:]]+uint<8> (a|b|x) ' output >fields
+# @TEST-EXEC: test "$(wc -l <fields)" -eq 3
+# @TEST-EXEC: ! grep -E '^(public )?type Private =' output
+# @TEST-EXEC: ! spicyc -p p.spicy invalid.spicy >errors 2>&1
+# @TEST-EXEC: btest-diff errors
+
+@TEST-START-FILE p.spicy
+module P;
+
+type Inner = unit { x: uint8; };
+type Private = unit { z: uint8; };
+
+public type First = unit {
+    a: uint8;
+    inner: Inner;
+};
+
+public type Second = unit { b: uint8; };
+@TEST-END-FILE
+
+@TEST-START-FILE exports.spicy
+module Ex;
+import P;
+export P::*;
+@TEST-END-FILE
+
+@TEST-START-FILE invalid.spicy
+module Invalid;
+import P;
+export Unknown::*;
+export P::First::*;
+@TEST-END-FILE
