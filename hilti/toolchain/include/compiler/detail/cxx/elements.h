@@ -384,6 +384,7 @@ struct Function : public DeclarationBase {
     Linkage linkage;
     std::optional<Block> body;
     std::optional<Block> inline_body;
+    bool expose_in_header = false;
 
     std::string prototype(bool qualify) const;
     std::string parameters() const;
@@ -419,7 +420,8 @@ struct Function : public DeclarationBase {
 
     bool operator==(const Function& other) const {
         return ftype == other.ftype && result == other.result && args == other.args && linkage == other.linkage &&
-               inline_body == other.inline_body && body == other.body && DeclarationBase::operator==(other);
+               inline_body == other.inline_body && body == other.body && expose_in_header == other.expose_in_header &&
+               DeclarationBase::operator==(other);
     }
 
     bool operator!=(const Function& other) const { return ! operator==(other); }
