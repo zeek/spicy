@@ -163,6 +163,7 @@ std::optional<std::string> renderPayload(const Package& package,
 
     if ( const auto* set = std::get_if<LiteralSetPayload>(&payload) ) {
         std::vector<std::string> literals;
+        literals.reserve(set->literals.size());
         for ( const auto& literal : set->literals )
             literals.push_back(fmt("b\"%s\"", literal));
         return fmt("[%s]", hilti::util::join(literals, ", "));
@@ -295,10 +296,6 @@ std::string print(const Package& package) {
                 continue;
             }
             for ( auto inst_id : package.block(block_id).instructions() ) {
-                if ( ! package.isValid(inst_id) ) {
-                    out += indent + "    <invalid instruction>\n";
-                    continue;
-                }
                 out += indent + "    " + printInst(package, inst_id) + "\n";
                 for ( auto child : package.inst(inst_id).regions )
                     self(self, child, indent + "      ");

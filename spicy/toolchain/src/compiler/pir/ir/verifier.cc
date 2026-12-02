@@ -51,11 +51,8 @@ public:
                                   "tuple type argument %zu is not a valid type ID",
                                   id,
                                   a);
-                else if ( _package.type(type.type_arguments[a]).kind == TypeKind::Place )
-                    _emitter
-                        .emit("place-escapes",
-                              "a place may only be a parameter or an operand, not a function result, field, or element",
-                              id);
+                else
+                    _verifyNonPlace(type.type_arguments[a], id);
             }
         }
         else if ( type.kind == TypeKind::Place ) {
@@ -97,19 +94,11 @@ public:
                 continue;
             }
 
+            ++_field_memberships[field_id.index];
             const auto& field = _package.declaration(field_id);
             if ( field.owner != id )
                 _emitter.emit("field-owner-mismatch",
                               "field's cached owner does not match the unit declaring it",
-                              field_id);
-
-            _verifySpan(field.span, field_id);
-
-            if ( ! _package.isValid(field.type) )
-                _emitter.emit("invalid-field-type", "field does not reference a valid type ID", field_id);
-            else if ( _package.type(field.type).kind == TypeKind::Place )
-                _emitter.emit("place-escapes",
-                              "a place may only be a parameter or an operand, not a function result, field, or element",
                               field_id);
         }
     }
@@ -182,10 +171,8 @@ public:
 
         if ( ! _package.isValid(fn.result_type) )
             _emitter.emit("invalid-function-result-type", "function's result type is not a valid type ID", id);
-        else if ( _package.type(fn.result_type).kind == TypeKind::Place )
-            _emitter.emit("place-escapes",
-                          "a place may only be a parameter or an operand, not a function result, field, or element",
-                          id);
+        else
+            _verifyNonPlace(fn.result_type, id);
 
         if ( ! fn.parser() ) {
             for ( size_t p = 0; p < fn.parameters().size(); ++p )
@@ -202,18 +189,18 @@ public:
             return;
         }
 
-        _verifyShadows(fn);
-
-        // A function's body is a CFG, so its blocks are checked against the dominator tree and its affine values
-        // against all of its paths.
-        _beginBody(fn);
-        _verifyRegion(id, fn.root_region, fn, {});
+        _cfg = buildCfg(_package, fn.root_region);
         if ( ! _cfg.blocks.empty() )
-            _verifyBodyAffinity();
-        _endBody();
+            _idom = immediateDominators(_cfg.successors, 0);
 
+        _verifyRegion(id, fn.root_region, fn, {});
+        _verifyShadows();
+        _verifyAffinity(_cfg);
         if ( fn.parser() )
-            _verifyPublications(id);
+            _verifyPublications();
+
+        _cfg = {};
+        _idom.clear();
     }
 
     // Whether a parameter's type suits its mode. A taken value is copyable, or a unit, vector, or set that the callee
@@ -237,21 +224,6 @@ public:
         return false;
     }
 
-    void _beginBody(const Function& fn) {
-        _cfg = buildCfg(_package, fn.root_region);
-        _in_body = true;
-        if ( _cfg.blocks.empty() )
-            return;
-
-        _idom = immediateDominators(_cfg.successors, 0);
-    }
-
-    void _endBody() {
-        _in_body = false;
-        _cfg = {};
-        _idom.clear();
-    }
-
     void _verifyRegion(FunctionId id, RegionId region_id, const Function& fn, InstId owner) {
         if ( ! _active_regions.insert(region_id.index).second ) {
             _emitter.emit("invalid-structured-region",
@@ -259,10 +231,6 @@ public:
                           owner.isSet() ? owner : InstId{});
             return;
         }
-        if ( ! _owned_regions.insert(region_id.index).second )
-            _emitter.emit("invalid-structured-region",
-                          "structured parser operation must own exactly one valid body region",
-                          owner.isSet() ? owner : InstId{});
         const auto& region = _package.region(region_id);
         // A function's body has at least one block, and a structured region exactly one.
         bool body = ! owner.isSet();
@@ -284,19 +252,16 @@ public:
         _active_regions.erase(region_id.index);
     }
 
-    // Catches orphaned or double-listed decls, in case verifyTypeDecl() misses it
     void verifyDeclarationMembership() {
-        std::unordered_map<uint32_t, uint32_t> membership_count;
-        for ( size_t i = 0; i < _package.typeDecls().size(); ++i ) {
-            auto id = TypeDeclId{static_cast<uint32_t>(i)};
-            for ( auto field_id : _package.typeDecl(id).fields )
-                if ( _package.isValid(field_id) )
-                    ++membership_count[field_id.index];
-        }
-
         for ( size_t i = 0; i < _package.declarations().size(); ++i ) {
             auto id = DeclId{static_cast<uint32_t>(i)};
             const auto& decl = _package.declaration(id);
+
+            _verifySpan(decl.span, id);
+            if ( ! _package.isValid(decl.type) )
+                _emitter.emit("invalid-field-type", "field does not reference a valid type ID", id);
+            else
+                _verifyNonPlace(decl.type, id);
 
             if ( ! _package.isValid(decl.owner) ) {
                 _emitter.emit("declaration-invalid-owner",
@@ -305,8 +270,8 @@ public:
                 continue;
             }
 
-            auto it = membership_count.find(id.index);
-            auto count = it != membership_count.end() ? it->second : 0;
+            auto it = _field_memberships.find(id.index);
+            auto count = it != _field_memberships.end() ? it->second : 0;
 
             if ( count == 0 )
                 _emitter.emit("declaration-not-in-owner-membership",
@@ -372,6 +337,14 @@ private:
     }
 
     template<typename Anchor>
+    void _verifyNonPlace(TypeId type, Anchor id) {
+        if ( _package.type(type).kind == TypeKind::Place )
+            _emitter.emit("place-escapes",
+                          "a place may only be a parameter or an operand, not a function result, field, or element",
+                          id);
+    }
+
+    template<typename Anchor>
     void _verifySpan(SourceSpanId span, const Anchor& site) {
         if ( ! span.isSet() )
             return;
@@ -408,6 +381,11 @@ private:
             defined.insert(inst_id.index);
 
             const auto& inst = _package.inst(inst_id);
+            if ( owner.isSet() && (inst.opcode == Opcode::Phi || inst.opcode == Opcode::Upsilon) )
+                _emitter.emit("phi-outside-function-body",
+                              "core.phi and core.upsilon may only appear in a function's root region",
+                              inst_id);
+
             const auto flow = schemaFor(inst.opcode).state_flow;
             const bool state_in = ! inst.args.empty() && bounded_states.contains(inst.args[0].index);
 
@@ -459,15 +437,19 @@ private:
         else {
             const auto& blocks = _package.region(fn.root_region).blocks;
             if ( block_id == blocks.front() && block.parameters.size() != fn.parameters().size() )
-                _emitter.emit("missing-entry-parameters", "entry block does not bind all function parameters", function_id);
+                _emitter.emit("missing-entry-parameters",
+                              "entry block does not bind all function parameters",
+                              function_id);
 
             if ( block.terminator.isSet() && _package.inst(block.terminator).opcode == Opcode::Yield )
-                _emitter.emit("invalid-yield", "region yield does not match its owner's carried values", block.terminator);
+                _emitter.emit("invalid-yield",
+                              "region yield does not match its owner's carried values",
+                              block.terminator);
         }
 
         // A function's body checks affinity across all of its blocks at once.
         if ( owner.isSet() )
-            _verifyParserStateAffinity(function_id, block_id);
+            _verifyAffinity(Cfg{.blocks = {block_id}, .successors = {{}}});
     }
 
     void _verifyRegionYield(BlockId block_id, InstId owner_id, const std::unordered_set<uint32_t>& bounded_states) {
@@ -492,85 +474,6 @@ private:
             _emitter.emit("invalid-yield", "region yield does not match its owner's carried values", terminator);
     }
 
-    // Parser-state affinity. This only applies to the parser state, or tuples
-    // which use said parser state. Primarily ensures each `parser.state` value only reaches one `OperandRole::Consume`.
-    void _verifyParserStateAffinity(FunctionId /* function_id */, BlockId block_id) {
-        const auto& block = _package.block(block_id);
-
-        std::unordered_map<uint32_t, InstId> consumed_by;
-        std::unordered_map<uint64_t, InstId> projected_by;
-
-        for ( auto inst_id : block.instructions() ) {
-            if ( ! _package.isValid(inst_id) )
-                continue;
-
-            const auto& inst = _package.inst(inst_id);
-
-            // Ensure affine elements only projected by core.tuple_get at
-            // most once.
-            if ( inst.opcode == Opcode::TupleGet ) {
-                const auto* payload = std::get_if<TupleGetPayload>(&inst.payload);
-                if ( ! payload || inst.args.empty() || ! _package.isValid(inst.args[0]) )
-                    continue;
-
-                if ( typeDiscipline(_package, inst.result_type) != ValueDiscipline::Affine )
-                    continue;
-
-                auto [it, inserted] = projected_by.try_emplace(slotKey(inst.args[0], payload->index), inst_id);
-                if ( ! inserted )
-                    _emitter.emit("parser-state-reused",
-                                  "parser state value is consumed by more than one state-transforming operation",
-                                  inst_id);
-                continue;
-            }
-
-            // The operands are checked against the consumptions that came before them, so a value that this
-            // instruction consumes is not reported against itself.
-            for ( size_t a = 0; a < inst.args.size(); ++a ) {
-                auto arg = inst.args[a];
-                if ( ! _package.isValid(arg) )
-                    continue;
-
-                if ( typeDiscipline(_package, _package.inst(arg).result_type) != ValueDiscipline::Affine ) {
-                    // A place derived from a unit is an access to that unit.
-                    auto owner = _derivedOwner(arg);
-                    if ( owner.isSet() && consumed_by.contains(owner.index) )
-                        _emitter.emit("use-after-consume",
-                                      "operand %zu uses an affine value after an operation consumed it",
-                                      inst_id,
-                                      a);
-                    continue;
-                }
-
-                auto role = operandRole(_package, inst, a);
-                if ( role == OperandRole::Borrow && consumed_by.contains(arg.index) )
-                    _emitter.emit("use-after-consume",
-                                  "operand %zu uses an affine value after an operation consumed it",
-                                  inst_id,
-                                  a);
-            }
-
-            for ( size_t a = 0; a < inst.args.size(); ++a ) {
-                if ( operandRole(_package, inst, a) != OperandRole::Consume )
-                    continue;
-
-                auto arg = inst.args[a];
-                if ( ! _package.isValid(arg) )
-                    continue;
-
-                auto result_type = _package.inst(arg).result_type;
-                if ( typeDiscipline(_package, result_type) != ValueDiscipline::Affine )
-                    continue;
-
-                auto [it, inserted] = consumed_by.try_emplace(arg.index, inst_id);
-                if ( ! inserted )
-                    _emitter.emit("parser-state-reused",
-                                  "parser state value is consumed by more than one state-transforming operation",
-                                  inst_id);
-            }
-        }
-    }
-
     // A unit is published along each path from its `unit.create`, through publications and Phis. Every publication
     // and finish names a unit of this function, a Phi merges versions of one unit, and no path publishes a field twice.
     // A field that some path to a finish skips is conditional, which is not an error.
@@ -587,18 +490,15 @@ private:
         return false;
     }
 
-    void _verifyPublications(FunctionId function_id) {
-        auto publications = analyzePublications(_package, function_id);
+    void _verifyPublications() {
+        auto publications = analyzePublications(_package, _cfg);
         for ( auto phi : publications.mixed_phis )
             _emitter.emit("unit-phi-mixed-origin", "core.phi merges units of more than one unit.create", phi);
         for ( auto publish : publications.duplicates )
             _emitter.emit("duplicate-field-publication", "field is published more than once", publish);
 
-        auto cfg = buildCfg(_package, _package.function(function_id).root_region);
-        for ( auto block : cfg.blocks ) {
+        for ( auto block : _cfg.blocks ) {
             for ( auto id : _package.block(block).instructions() ) {
-                if ( ! _package.isValid(id) )
-                    continue;
                 const auto& inst = _package.inst(id);
                 if ( inst.opcode != Opcode::PublishField && inst.opcode != Opcode::Finish )
                     continue;
@@ -642,14 +542,13 @@ private:
             _verifyOperand(function_id, inst_id, block_id, constraint, a, inst.args[a], defined, function_result_type);
         }
 
-        if ( schema.parser_only && _package.isValid(function_id) &&
-             ! _package.function(function_id).parser() )
+        if ( schema.parser_only && _package.isValid(function_id) && ! _package.function(function_id).parser() )
             _emitter.emit("parser-only-in-normal-function",
                           "%s may only be used in a parser function",
                           inst_id,
                           schema.spelling.data());
 
-        _verifyOpcodeSpecific(function_id, inst_id, inst);
+        _verifyOpcodeSpecific(inst_id, inst);
         _verifyBorrows(function_id, inst_id, inst);
     }
 
@@ -793,7 +692,7 @@ private:
 
     // Result/operand construction that depends on payload content or on
     // the operand's actual structural type, which a static `TypeConstraint` cannot express.
-    void _verifyOpcodeSpecific(FunctionId function_id, InstId inst_id, const Inst& inst) {
+    void _verifyOpcodeSpecific(InstId inst_id, const Inst& inst) {
         switch ( inst.opcode ) {
             case Opcode::MatchRegExp: {
                 const auto* payload = std::get_if<RegExpPayload>(&inst.payload);
@@ -953,19 +852,19 @@ private:
                 return;
 
             case Opcode::Upsilon: {
-                const auto* payload = std::get_if<UpsilonPayload>(&inst.payload);
-                if ( ! payload )
+                if ( ! _cfg.contains(inst.parent) )
                     return;
 
-                if ( ! _package.isValid(payload->phi) || _package.inst(payload->phi).opcode != Opcode::Phi ) {
+                auto phi = _upsilonTarget(inst);
+                if ( ! phi.isSet() ) {
                     _emitter.emit("upsilon-target-invalid",
                                   "core.upsilon's target is not a core.phi of the same function body",
                                   inst_id);
                     return;
                 }
 
-                if ( inst.args.size() == 1 && _package.isValid(inst.args[0]) &&
-                     _package.inst(inst.args[0]).result_type != _package.inst(payload->phi).result_type )
+                if ( _package.isValid(inst.args[0]) &&
+                     _package.inst(inst.args[0]).result_type != _package.inst(phi).result_type )
                     _emitter.emit("upsilon-type-mismatch",
                                   "core.upsilon's value does not have its Phi's type",
                                   inst_id);
@@ -1218,8 +1117,7 @@ private:
                 return;
 
             case Opcode::RepeatToBound:
-                if ( ! _package.isValid(inst.args[0]) ||
-                     ! _package.isValid(_package.inst(inst.args[0]).result_type) ||
+                if ( ! _package.isValid(inst.args[0]) || ! _package.isValid(_package.inst(inst.args[0]).result_type) ||
                      _package.type(_package.inst(inst.args[0]).result_type).kind != TypeKind::ParserState )
                     _emitter.emit("invalid-parser-operation",
                                   "parser operation has inconsistent types, payload, or region signature",
@@ -1239,64 +1137,24 @@ private:
         }
     }
 
+    InstId _upsilonTarget(const Inst& inst) const {
+        auto target = std::get<UpsilonPayload>(inst.payload).phi;
+        if ( ! _package.isValid(target) || _package.isErased(target) )
+            return {};
+
+        const auto& phi = _package.inst(target);
+        if ( phi.opcode == Opcode::Phi && _cfg.contains(phi.parent) && _cfg.contains(inst.parent) )
+            return target;
+
+        return {};
+    }
+
     // Phis and Upsilons live in a function's body, the CFG of its root region. Every path to a Phi must write its
     // shadow after the Phi last ran, and no path may write the shadow twice without the Phi running in between. Both
     // are checked by a forward dataflow over the body: `must` holds the Phis whose shadow is written on every path,
     // `may` those whose shadow is written on some path. The worklist reaches a fixpoint on cyclic graphs too.
-    void _verifyShadows(const Function& fn) {
-        if ( ! _package.isValid(fn.root_region) )
-            return;
-
-        auto cfg = buildCfg(_package, fn.root_region);
-        std::unordered_set<uint32_t> in_body;
-        for ( auto block : cfg.blocks )
-            for ( auto id : _package.block(block).insts )
-                if ( _package.isValid(id) )
-                    in_body.insert(id.index);
-
-        // Anything a structured region holds is outside the body.
-        auto outside = [&](auto&& self, RegionId region) -> void {
-            if ( ! _package.isValid(region) )
-                return;
-            for ( auto block : _package.region(region).blocks ) {
-                if ( ! _package.isValid(block) )
-                    continue;
-                for ( auto id : _package.block(block).insts ) {
-                    if ( ! _package.isValid(id) )
-                        continue;
-                    const auto& inst = _package.inst(id);
-                    if ( inst.opcode == Opcode::Phi || inst.opcode == Opcode::Upsilon )
-                        _emitter.emit("phi-outside-function-body",
-                                      "core.phi and core.upsilon may only appear in a function's root region",
-                                      id);
-                    for ( auto child : inst.regions )
-                        self(self, child);
-                }
-            }
-        };
-        for ( auto id : in_body )
-            for ( auto child : _package.inst(InstId{id}).regions )
-                outside(outside, child);
-
-        // The Phi that an Upsilon of this body writes, if it is a Phi of the same body.
-        auto target = [&](const Inst& inst) -> std::optional<uint32_t> {
-            const auto* payload = std::get_if<UpsilonPayload>(&inst.payload);
-            if ( ! payload || ! in_body.contains(payload->phi.index) ||
-                 _package.inst(payload->phi).opcode != Opcode::Phi )
-                return std::nullopt;
-            return payload->phi.index;
-        };
-
-        for ( auto id : in_body ) {
-            const auto& inst = _package.inst(InstId{id});
-            if ( inst.opcode == Opcode::Upsilon && ! target(inst) && std::get_if<UpsilonPayload>(&inst.payload) &&
-                 _package.isValid(std::get<UpsilonPayload>(inst.payload).phi) &&
-                 _package.inst(std::get<UpsilonPayload>(inst.payload).phi).opcode == Opcode::Phi )
-                _emitter.emit("upsilon-target-invalid",
-                              "core.upsilon's target is not a core.phi of the same function body",
-                              InstId{id});
-        }
-
+    void _verifyShadows() {
+        const auto& cfg = _cfg;
         if ( cfg.blocks.empty() )
             return;
 
@@ -1308,20 +1166,18 @@ private:
 
         auto transfer = [&](BlockId block, Shadows& state, bool report) {
             for ( auto id : _package.block(block).insts ) {
-                if ( ! _package.isValid(id) )
-                    continue;
                 const auto& inst = _package.inst(id);
                 if ( inst.opcode == Opcode::Upsilon ) {
-                    auto phi = target(inst);
-                    if ( ! phi )
+                    auto phi = _upsilonTarget(inst);
+                    if ( ! phi.isSet() )
                         continue;
-                    if ( report && state.may.contains(*phi) )
+                    if ( report && state.may.contains(phi.index) )
                         _emitter.emit("phi-shadow-overwritten",
                                       "core.upsilon may write a Phi's shadow that an earlier Upsilon wrote and the Phi "
                                       "has not read yet",
                                       id);
-                    state.must.insert(*phi);
-                    state.may.insert(*phi);
+                    state.must.insert(phi.index);
+                    state.may.insert(phi.index);
                 }
                 else if ( inst.opcode == Opcode::Phi ) {
                     if ( report && ! state.must.contains(id.index) )
@@ -1388,7 +1244,7 @@ private:
 
     // A branch or jump may only target blocks of the same ordinary function body.
     void _verifySuccessor(InstId inst_id, const Inst& inst, BlockId target) {
-        if ( ! _in_body || ! _cfg.contains(inst.parent) ) {
+        if ( ! _cfg.contains(inst.parent) ) {
             _emitter.emit("control-flow-outside-function-body",
                           "branches, jumps, and switches are only allowed in the root region of a function",
                           inst_id);
@@ -1404,7 +1260,7 @@ private:
     // Whether a value defined in `def` is available in `use` by dominance. Blocks outside the body are never
     // available, and a use in a block unreachable from the entry is vacuously available.
     bool _availableFrom(BlockId def, BlockId use) const {
-        if ( ! _in_body || ! _cfg.contains(def) || ! _cfg.contains(use) )
+        if ( ! _cfg.contains(def) || ! _cfg.contains(use) )
             return false;
 
         auto use_position = _cfg.position.at(use.index);
@@ -1418,17 +1274,18 @@ private:
     // tracks the values that may already be consumed on some path: a definition clears its value, since a loop gives
     // the definition a fresh one per iteration, and a consumption adds it. Consuming or borrowing a value that is
     // already in the set is an error. A projected slot of a tuple is tracked like a value that the tuple defines.
-    void _verifyBodyAffinity() {
+    void _verifyAffinity(const Cfg& cfg) {
+        if ( cfg.blocks.empty() )
+            return;
+
         using Consumed = std::set<uint64_t>;
-        constexpr uint64_t slot_bit = uint64_t(1) << 63U;
+        constexpr uint64_t slot_bit = uint64_t{1} << 63U;
         auto slot_of = [](InstId tuple, uint32_t index) { return slot_bit | slotKey(tuple, index); };
 
         // Slots of each tuple, so that the tuple's definition can clear them.
         std::unordered_map<uint32_t, std::vector<uint64_t>> slots;
-        for ( auto block : _cfg.blocks )
+        for ( auto block : cfg.blocks )
             for ( auto id : _package.block(block).instructions() ) {
-                if ( ! _package.isValid(id) )
-                    continue;
                 const auto& inst = _package.inst(id);
                 const auto* payload =
                     inst.opcode == Opcode::TupleGet ? std::get_if<TupleGetPayload>(&inst.payload) : nullptr;
@@ -1453,9 +1310,6 @@ private:
             };
 
             for ( auto inst_id : _package.block(block).instructions() ) {
-                if ( ! _package.isValid(inst_id) )
-                    continue;
-
                 const auto& inst = _package.inst(inst_id);
                 if ( inst.opcode == Opcode::TupleGet ) {
                     const auto* payload = std::get_if<TupleGetPayload>(&inst.payload);
@@ -1497,15 +1351,21 @@ private:
             }
         };
 
-        std::vector<std::optional<Consumed>> in(_cfg.blocks.size());
+        if ( cfg.blocks.size() == 1 && cfg.successors[0].empty() ) {
+            Consumed consumed;
+            transfer(cfg.blocks[0], consumed, true);
+            return;
+        }
+
+        std::vector<std::optional<Consumed>> in(cfg.blocks.size());
         in[0] = Consumed{};
         std::vector<size_t> worklist = {0};
         while ( ! worklist.empty() ) {
             auto pos = worklist.back();
             worklist.pop_back();
             auto state = *in[pos];
-            transfer(_cfg.blocks[pos], state, false);
-            for ( auto next : _cfg.successors[pos] ) {
+            transfer(cfg.blocks[pos], state, false);
+            for ( auto next : cfg.successors[pos] ) {
                 if ( ! in[next] )
                     in[next] = state;
                 else {
@@ -1519,9 +1379,9 @@ private:
         }
 
         // Blocks that the entry does not reach are still checked, as if entered with nothing consumed.
-        for ( size_t pos = 0; pos < _cfg.blocks.size(); ++pos ) {
+        for ( size_t pos = 0; pos < cfg.blocks.size(); ++pos ) {
             auto state = in[pos].value_or(Consumed{});
-            transfer(_cfg.blocks[pos], state, true);
+            transfer(cfg.blocks[pos], state, true);
         }
     }
 
@@ -1585,9 +1445,8 @@ private:
     const Package& _package;
     InternalErrorEmitter _emitter;
     std::unordered_set<uint32_t> _active_regions;
-    std::unordered_set<uint32_t> _owned_regions;
+    std::unordered_map<uint32_t, size_t> _field_memberships;
     // The CFG and dominator tree of the ordinary function body being verified, if any.
-    bool _in_body = false;
     Cfg _cfg;
     std::vector<size_t> _idom;
 };

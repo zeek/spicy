@@ -41,11 +41,14 @@ Published merge(const Published& a, const Published& b) {
 } // namespace
 
 Publications analyzePublications(const Package& package, FunctionId function) {
-    Publications result;
     if ( ! package.isValid(function) || ! package.isValid(package.function(function).root_region) )
-        return result;
+        return {};
 
-    auto cfg = buildCfg(package, package.function(function).root_region);
+    return analyzePublications(package, buildCfg(package, package.function(function).root_region));
+}
+
+Publications analyzePublications(const Package& package, const Cfg& cfg) {
+    Publications result;
     if ( cfg.blocks.empty() )
         return result;
 
@@ -54,8 +57,7 @@ Publications analyzePublications(const Package& package, FunctionId function) {
     std::vector<InstId> body;
     for ( auto pos : postorder(cfg.successors, 0) )
         for ( auto id : package.block(cfg.blocks[pos]).instructions() )
-            if ( package.isValid(id) )
-                body.push_back(id);
+            body.push_back(id);
 
     std::unordered_map<uint32_t, std::set<uint32_t>> origins;
     for ( bool changed = true; changed; ) {
@@ -101,8 +103,6 @@ Publications analyzePublications(const Package& package, FunctionId function) {
 
     auto transfer = [&](BlockId block, Published& state, bool report) {
         for ( auto id : package.block(block).instructions() ) {
-            if ( ! package.isValid(id) )
-                continue;
             const auto& inst = package.inst(id);
             if ( inst.opcode == Opcode::PublishField && ! inst.args.empty() ) {
                 const auto* payload = std::get_if<FieldPayload>(&inst.payload);

@@ -28,5 +28,7 @@ struct Publications {
 
 /** Analyzes the publications of `function`. Unreachable blocks are ignored. */
 Publications analyzePublications(const Package& package, FunctionId function);
+struct Cfg;
+Publications analyzePublications(const Package& package, const Cfg& cfg);
 
 } // namespace spicy::detail::pir::ir

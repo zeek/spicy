@@ -218,7 +218,9 @@ TEST_CASE("parser repetition requires a byte-bounded state") {
     CHECK(hasInternalError(verify(package), "repeat-requires-bound"));
 
     package.replaceInst(yield, Opcode::Yield, {body_state, body_state});
-    CHECK(hasInternalError(verify(package), "invalid-yield"));
+    auto errors = verify(package);
+    CHECK(hasInternalError(errors, "invalid-yield"));
+    CHECK(hasInternalError(errors, "parser-state-reused"));
 }
 
 TEST_CASE("parser repetition rejects a body that yields a state after leaving its bound") {
