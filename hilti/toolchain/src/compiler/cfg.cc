@@ -1352,8 +1352,6 @@ CFG* cfg::Cache::get(statement::Block* block_) {
 }
 
 const cfg::Transfer* cfg::Cache::dataflow(const Expression* expr) {
-    // TODO: For now, appromixate dataflow for expressions by looking at the
-    // statement they are part of.
     auto* stmt = expr->parent<Statement>();
     if ( ! stmt )
         return nullptr;
@@ -1366,11 +1364,14 @@ const cfg::Transfer* cfg::Cache::dataflow(const Expression* expr) {
     if ( ! cfg )
         return nullptr;
 
-    const auto* node = cfg->graph().getNode(stmt->identity());
-    if ( ! node )
-        return nullptr;
+    // The expression itself may be a CFG node (e.g., an assign), try that first.
+    if ( const auto* node = cfg->graph().getNode(expr->identity()) )
+        return &cfg->dataflow().at(*node);
 
-    return &cfg->dataflow().at(*node);
+    if ( const auto* node = cfg->graph().getNode(stmt->identity()) )
+        return &cfg->dataflow().at(*node);
+
+    return nullptr;
 }
 
 bool cfg::Cache::mayHaveSideEffects(const Expression* expr) {
