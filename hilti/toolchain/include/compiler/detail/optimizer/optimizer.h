@@ -26,6 +26,7 @@ class Optimizer;
 
 namespace optimizer {
 
+struct CollectorCallers;
 struct PassInfo;
 
 namespace visitor {
@@ -316,13 +317,12 @@ public:
      * the function entirely, there's `mayRemove()` for that.
      *
      * @param f the function declaration to check
+     * @param callers collected call sites and function-value uses for the current AST
      */
-    bool mayModify(const declaration::Function* f) const {
-        if ( f->function()->attributes()->find(attribute::kind::Public) )
-            return false;
+    bool mayModify(const declaration::Function* f, const optimizer::CollectorCallers& callers) const;
 
-        return mayRemove(f);
-    }
+    /** Returns true if the optimizer may change the signature of a method declared as a struct field. */
+    bool mayModify(const declaration::Field* f, const optimizer::CollectorCallers& callers) const;
 
     /**
      * Returns true if the optimizer may modify a given struct field in ways that

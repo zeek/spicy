@@ -229,6 +229,13 @@ struct Collector : public optimizer::visitor::Collector {
 
         auto member_id = ID(type_id, n->id());
         used[member_id] = true;
+
+        // Accessing a method as a value still uses its definition.
+        if ( op->isA<operator_::struct_::MemberConst>() || op->isA<operator_::struct_::MemberNonConst>() ||
+             op->isA<operator_::struct_::TryMember>() ) {
+            if ( const auto* field = struct_->field(n->id()); field && field->type()->type()->isA<type::Function>() )
+                function_usage[optimizer()->functionID(field)].referenced = true;
+        }
     }
 
     void operator()(expression::Name* n) final {
