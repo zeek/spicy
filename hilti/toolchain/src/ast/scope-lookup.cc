@@ -14,7 +14,8 @@ using namespace hilti;
 
 std::pair<bool, Result<std::pair<Declaration*, ID>>> hilti::scope::detail::lookupID(const ID& id,
                                                                                     const Node* n,
-                                                                                    const Node* orig_node) {
+                                                                                    const Node* orig_node,
+                                                                                    bool allow_modules) {
     assert(n);
 
     if ( ! n->scope() ) {
@@ -40,6 +41,9 @@ std::pair<bool, Result<std::pair<Declaration*, ID>>> hilti::scope::detail::looku
         }
 
         if ( d->isA<declaration::Module>() || d->isA<declaration::ImportedModule>() ) {
+            if ( allow_modules )
+                return {true, std::make_pair(d, ID(r.qualified))};
+
             auto err = result::Error(util::fmt("cannot use module '%s' as an ID", id));
             return std::make_pair(true, std::move(err));
         }
