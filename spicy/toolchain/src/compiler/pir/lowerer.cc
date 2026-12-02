@@ -1,6 +1,7 @@
 // Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
 
 #include <algorithm>
+#include <iostream>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -293,6 +294,8 @@ struct SwitchSpec {
 };
 
 struct UnitSpec {
+    [[gnu::used]] void dump() const;
+
     hilti::declaration::Type* source = nullptr;
     type::Unit* unit = nullptr;
     std::string feature;
@@ -309,6 +312,12 @@ struct UnitSpec {
     std::vector<ir::FunctionId> hooks;      /**< run in order once the unit is complete */
 };
 
+void UnitSpec::dump() const {
+    std::cerr << fmt("%s, declaration %u, function %u\n", feature, declaration.index, function.index);
+    for ( const auto& field : fields )
+        std::cerr << fmt("  %s: field %u\n", field.source->id().local().str(), field.declaration.index);
+}
+
 class Lowerer {
 public:
     Lowerer(const RootDiscovery& discovery, ir::Package& package)
@@ -318,6 +327,8 @@ public:
 
 private:
     struct Body {
+        [[gnu::used]] void dump() const;
+
         ir::RegionId region;
         ir::BlockId block;
         std::string feature;
@@ -2172,6 +2183,22 @@ private:
     std::unordered_set<type::Unit*> _visiting;
     std::unordered_set<type::Unit*> _root_units;
 };
+
+void Lowerer::Body::dump() const {
+    std::cerr << fmt("%s, region %u, block %u%s\n", feature, region.index, block.index, open ? "" : " (closed)");
+    if ( self )
+        std::cerr << fmt("  self = %%%u\n", self->index);
+
+    if ( context )
+        std::cerr << fmt("  context = %%%u\n", context->index);
+
+    for ( const auto& [decl, variable] : variables )
+        std::cerr << fmt("  %s = %%%u%s%s\n",
+                         decl->id().str(),
+                         variable.value.index,
+                         variable.is_place ? " (place)" : "",
+                         moved.contains(decl) ? " (moved)" : "");
+}
 
 std::optional<Variable> Lowerer::_lookupGlobal(hilti::declaration::GlobalVariable* decl, const hilti::Location& loc) {
     auto id = _global(decl);

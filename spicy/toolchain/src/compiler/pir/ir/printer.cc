@@ -280,24 +280,68 @@ std::string typeName(const Package& package, TypeId type_id) {
     return "<unknown-type>";
 }
 
+static void printRegion(std::string& out, const Package& package, RegionId region_id, const std::string& indent) {
+    out += fmt("%sregion %%%u:\n", indent, region_id.index);
+    if ( ! package.isValid(region_id) ) {
+        out += indent + "  <invalid region>\n";
+        return;
+    }
+    for ( auto block_id : package.region(region_id).blocks ) {
+        out += fmt("%s  block %%%u:\n", indent, block_id.index);
+        for ( auto inst_id : package.block(block_id).instructions() ) {
+            out += indent + "    " + printInst(package, inst_id) + "\n";
+            for ( auto child : package.inst(inst_id).regions )
+                printRegion(out, package, child, indent + "      ");
+        }
+    }
+}
+
+std::string print(const Package& package, FunctionId function_id) {
+    if ( ! package.isValid(function_id) )
+        return fmt("<invalid function %%%u>\n", function_id.index);
+
+    std::string out;
+    const auto& fn = package.function(function_id);
+
+    // Only print a parameter list when there's one to show, so their exact
+    // canonical dump is unaffected.
+    std::string parameters;
+    for ( size_t p = 0; p < fn.parameters().size(); ++p )
+        parameters += (p == 0 ? "" : ", ") + parameterName(package, fn.parameters()[p]);
+
+    // Only append the kind/parser-unit suffix for a `Parser` function, so
+    // their exact canonical dump is unaffected.
+    std::string suffix;
+    if ( const auto* parser = fn.parser() ) {
+        auto unit = parser->unit();
+        suffix = fmt(" [parser, unit=@%%%u \"%s\"]", unit.index, package.typeDecl(unit).name);
+    }
+
+    if ( fn.parameters().empty() )
+        out += fmt("function %%%u \"%s\" -> %s%s:\n",
+                   function_id.index,
+                   fn.name,
+                   typeName(package, fn.result_type),
+                   suffix);
+    else
+        out += fmt("function %%%u \"%s\" (%s) -> %s%s:\n",
+                   function_id.index,
+                   fn.name,
+                   parameters,
+                   typeName(package, fn.result_type),
+                   suffix);
+
+    if ( ! package.isValid(fn.root_region) ) {
+        out += "  <invalid root region>\n";
+        return out;
+    }
+
+    printRegion(out, package, fn.root_region, "  ");
+    return out;
+}
+
 std::string print(const Package& package) {
     std::string out;
-
-    auto print_region = [&](auto&& self, RegionId region_id, const std::string& indent) -> void {
-        out += fmt("%sregion %%%u:\n", indent, region_id.index);
-        if ( ! package.isValid(region_id) ) {
-            out += indent + "  <invalid region>\n";
-            return;
-        }
-        for ( auto block_id : package.region(region_id).blocks ) {
-            out += fmt("%s  block %%%u:\n", indent, block_id.index);
-            for ( auto inst_id : package.block(block_id).instructions() ) {
-                out += indent + "    " + printInst(package, inst_id) + "\n";
-                for ( auto child : package.inst(inst_id).regions )
-                    self(self, child, indent + "      ");
-            }
-        }
-    };
 
     for ( size_t i = 0; i < package.types().size(); ++i )
         out += fmt("type %%%zu: %s\n", i, typeName(package, TypeId{static_cast<uint32_t>(i)}));
@@ -342,45 +386,8 @@ std::string print(const Package& package) {
                    typeName(package, fn.result_type));
     }
 
-    for ( size_t i = 0; i < package.functions().size(); ++i ) {
-        auto function_id = FunctionId{static_cast<uint32_t>(i)};
-        const auto& fn = package.function(function_id);
-
-        // Only print a parameter list when there's one to show, so their exact
-        // canonical dump is unaffected.
-        std::string parameters;
-        for ( size_t p = 0; p < fn.parameters().size(); ++p )
-            parameters += (p == 0 ? "" : ", ") + parameterName(package, fn.parameters()[p]);
-
-        // Only append the kind/parser-unit suffix for a `Parser` function, so
-        // their exact canonical dump is unaffected.
-        std::string suffix;
-        if ( const auto* parser = fn.parser() ) {
-            auto unit = parser->unit();
-            suffix = fmt(" [parser, unit=@%%%u \"%s\"]", unit.index, package.typeDecl(unit).name);
-        }
-
-        if ( fn.parameters().empty() )
-            out += fmt("function %%%u \"%s\" -> %s%s:\n",
-                       function_id.index,
-                       fn.name,
-                       typeName(package, fn.result_type),
-                       suffix);
-        else
-            out += fmt("function %%%u \"%s\" (%s) -> %s%s:\n",
-                       function_id.index,
-                       fn.name,
-                       parameters,
-                       typeName(package, fn.result_type),
-                       suffix);
-
-        if ( ! package.isValid(fn.root_region) ) {
-            out += "  <invalid root region>\n";
-            continue;
-        }
-
-        print_region(print_region, fn.root_region, "  ");
-    }
+    for ( size_t i = 0; i < package.functions().size(); ++i )
+        out += print(package, FunctionId{static_cast<uint32_t>(i)});
 
     for ( const auto& root : package.parserRoots() )
         out += fmt("parser root: unit %%%u -> function %%%u\n", root.unit.index, root.function.index);

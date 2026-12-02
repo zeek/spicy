@@ -1,6 +1,7 @@
 // Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
 
 #include <cassert>
+#include <iostream>
 #include <limits>
 #include <map>
 #include <memory>
@@ -449,6 +450,8 @@ class FunctionEmitter {
 public:
     FunctionEmitter(::hilti::Builder& b, const ir::Package& package, const NameMap& names, ir::FunctionId id)
         : _package(package), _names(names), _b(b), _id(id), _parser(package.function(id).parser() != nullptr) {}
+
+    [[gnu::used]] void dumpValues() const;
 
     ::hilti::Declaration* emit() {
         if ( _parser )
@@ -1791,6 +1794,17 @@ private:
     std::optional<::hilti::Location> _known_location;
     std::unordered_map<uint32_t, std::vector<std::string>> _tuples;
 };
+
+void FunctionEmitter::dumpValues() const {
+    for ( const auto& [id, name] : _values )
+        std::cerr << fmt("%%%u = %s\n", id, name);
+
+    for ( const auto& [id, field] : _fields )
+        std::cerr << fmt("%%%u = %s.%s\n", id, field.first, field.second);
+
+    for ( const auto& [id, tuple] : _tuples )
+        std::cerr << fmt("%%%u = (%s)\n", id, ::hilti::util::join(tuple, ", "));
+}
 
 } // namespace
 
