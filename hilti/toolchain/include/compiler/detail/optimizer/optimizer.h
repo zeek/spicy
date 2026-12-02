@@ -269,7 +269,7 @@ public:
      * @param t the type declaration to check
      */
     bool mayModifyOrRemove(const declaration::Type* t) const {
-        if ( t->linkage() == declaration::Linkage::Export )
+        if ( _exported_types.contains(t) )
             return false;
 
         if ( t->attributes()->find(attribute::kind::AlwaysEmit) )
@@ -443,6 +443,7 @@ private:
 
     Builder* _builder;
     optimizer::ASTState _state;
+    std::unordered_set<const declaration::Type*> _exported_types;
 };
 
 } // namespace hilti::detail
