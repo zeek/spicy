@@ -1,0 +1,19 @@
+# @TEST-EXEC: hiltic -p %INPUT >output
+# @TEST-EXEC: btest-diff output
+
+module Foo {
+type InVector = struct {
+    uint<64> x;
+    optional<value_ref<InVector>> next;
+};
+
+type InOptional = struct { uint<64> y; };
+type Unreachable = struct { uint<64> z; };
+
+public type Outer = struct {
+    vector<value_ref<InVector>> vec;
+    optional<InOptional> opt;
+};
+
+export Outer;
+}
