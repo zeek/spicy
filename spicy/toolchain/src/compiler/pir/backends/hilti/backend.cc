@@ -1,7 +1,6 @@
 // Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
 
 #include <cassert>
-#include <functional>
 #include <limits>
 #include <map>
 #include <memory>
@@ -66,7 +65,8 @@ struct ParserEntryNames {
 };
 
 // Names of the package's functions, plus the module-level names the backend generates for globals and parser entries.
-struct NameMap : std::unordered_map<uint32_t, FunctionNames> {
+struct NameMap {
+    std::unordered_map<uint32_t, FunctionNames> functions;
     std::vector<std::string> globals; /**< by global index */
     std::vector<std::string> regexps; /**< by regexp index */
     /** The distinct byte sets that scans use, and the module-level constant that holds each. */
@@ -102,21 +102,21 @@ NameMap makeNames(const ir::Package& package, const std::vector<TargetBinding>& 
         if ( roots.contains(id) )
             continue;
         if ( package.function(ir::FunctionId{id}).parser() )
-            names.emplace(id,
-                          FunctionNames{
-                              .function = fmt("parse_child_%zu", i),
-                              .result = fmt("ParseResultChild_%zu", i),
-                          });
+            names.functions.emplace(id,
+                                    FunctionNames{
+                                        .function = fmt("parse_child_%zu", i),
+                                        .result = fmt("ParseResultChild_%zu", i),
+                                    });
         else
-            names.emplace(id, FunctionNames{.function = fmt("proc_%zu", i)});
+            names.functions.emplace(id, FunctionNames{.function = fmt("proc_%zu", i)});
     }
     for ( size_t i = 0; i < package.parserRoots().size(); ++i ) {
-        auto& entry = names.at(package.parserRoots()[i].function.index);
+        auto& entry = names.functions.at(package.parserRoots()[i].function.index);
         entry = FunctionNames{.function = fmt("parse_root_%zu", i), .result = fmt("ParseResult_%zu", i), .root = true};
     }
 
     std::unordered_set<std::string> taken = {"OutcomeKind", "hilti", "spicy_rt", "exception_where"};
-    for ( const auto& [_, entry] : names ) {
+    for ( const auto& [_, entry] : names.functions ) {
         taken.insert(entry.function);
         if ( ! entry.result.empty() )
             taken.insert(entry.result);
@@ -132,7 +132,7 @@ NameMap makeNames(const ir::Package& package, const std::vector<TargetBinding>& 
         for ( size_t n = 1; taken.contains(name); ++n )
             name = fmt("%s_%zu", base, n);
         taken.insert(name);
-        names.emplace(root.index, FunctionNames{.function = name, .root = true});
+        names.functions.emplace(root.index, FunctionNames{.function = name, .root = true});
     }
 
     // Generated names avoid every name that a public function keeps, so that a public function's name is never changed
@@ -445,572 +445,23 @@ std::optional<::hilti::declaration::Linkage> initializerLinkage(const ir::Packag
     return std::nullopt;
 }
 
-// The PIR operations that ordinary function bodies consist of, and that parser byte bounds may compute their
-// length from. A value is a named HILTI local, parameter, or cursor, or a field of the unit being parsed, which is
-// addressed through its unit.
-class ProceduralOps {
-protected:
-    ProceduralOps(const ir::Package& package, const NameMap& names) : package_(package), names_(names) {}
-
-    ::hilti::Expression* _value(LocalBuilder& b, ir::InstId id) {
-        if ( auto field = fields_.find(id.index); field != fields_.end() )
-            return b.member(b.id(::hilti::ID(field->second.first)), field->second.second);
-        return b.id(::hilti::ID(values_.at(id.index)));
-    }
-
-    // The unit that a parser root creates is held through a reference, whereas a callee's parameter receives the unit
-    // itself. Dereferencing hands over the same object, so the callee's access is to the caller's unit, not a copy.
-    ::hilti::Expression* _argument(LocalBuilder& b, ir::InstId id) {
-        auto* value = _value(b, id);
-        return held_by_reference_.contains(id.index) ? b.deref(value) : value;
-    }
-
-    // A local of a value, unless the value is used across blocks: then its local is declared at function entry, and
-    // this assigns it.
-    void _local(LocalBuilder& b,
-                const std::string& name,
-                ::hilti::QualifiedType* type,
-                ::hilti::Expression* init,
-                const ::hilti::Meta& meta) {
-        if ( hoisted_.contains(name) ) {
-            if ( init )
-                b.addAssign(b.id(::hilti::ID(name)), init, meta);
-            return;
-        }
-
-        if ( init )
-            b.addLocal(::hilti::ID(name), type, init, meta);
-        else
-            b.addLocal(::hilti::ID(name), type, meta);
-    }
-
-    // The local that holds a value, and the instruction whose lowering declares it. A value that needs no declaration,
-    // such as the cursor or a parameter, has no owner.
-    struct Storage {
-        std::string name;
-        ir::InstId owner;
-        ir::TypeId type;
-    };
-
-    Storage _argumentStorage(uint32_t index) const {
-        if ( auto it = arguments_.find(index); it != arguments_.end() )
-            return it->second;
-        ::hilti::logger().internalError("unbound PIR function argument");
-    }
-
-    Storage _storage(ir::InstId id) {
-        const auto& inst = package_.inst(id);
-        Storage self{.name = fmt("v_%u", id.index), .owner = id, .type = inst.result_type};
-        Storage cursor{.name = "cursor"};
-        if ( const auto flow = ir::schemaFor(inst.opcode).state_flow;
-             flow == ir::StateFlow::Fresh || flow == ir::StateFlow::Keeps )
-            return cursor;
-
-        switch ( inst.opcode ) {
-            case ir::Opcode::Argument: {
-                return _argumentStorage(std::get<ir::ArgumentPayload>(inst.payload).index);
-            }
-            case ir::Opcode::TupleGet: {
-                auto tuple = inst.args[0];
-                auto index = std::get<ir::TupleGetPayload>(inst.payload).index;
-                const auto& producer = package_.inst(tuple);
-                if ( ir::schemaFor(producer.opcode).state_flow != ir::StateFlow::FirstOfTuple )
-                    return self;
-
-                if ( index == 0 )
-                    return cursor;
-
-                switch ( producer.opcode ) {
-                    case ir::Opcode::ParseSubunit:
-                        return Storage{.name = fmt("v_%u_unit", tuple.index), .owner = tuple, .type = inst.result_type};
-                    case ir::Opcode::RepeatToBound:
-                        return Storage{.name = fmt("carry_%u_%u", tuple.index, index),
-                                       .owner = tuple,
-                                       .type = inst.result_type};
-                    default: return Storage{.name = fmt("v_%u", tuple.index), .owner = tuple, .type = inst.result_type};
-                }
-            }
-            // These extend or address the storage of their first operand.
-            case ir::Opcode::PublishField:
-            case ir::Opcode::VectorAppend:
-            case ir::Opcode::SetInsert:
-            case ir::Opcode::FieldPlace: return _storage(inst.args[0]);
-            case ir::Opcode::GlobalPlace:
-                return Storage{.name = names_.globals.at(std::get<ir::GlobalPayload>(inst.payload).global.index)};
-            case ir::Opcode::ForeignConstant: return Storage{.name = std::get<ir::StringLiteral>(inst.payload).value};
-            case ir::Opcode::LocalPlace:
-                return Storage{.name = fmt("p_%u", id.index),
-                               .owner = id,
-                               .type = package_.type(inst.result_type).type_arguments[0]};
-            case ir::Opcode::Phi: {
-                if ( auto coalesced = _coalesced(id) )
-                    return *coalesced;
-                return self;
-            }
-            default: return self;
-        }
-    }
-
-    // The storage that a Phi shares with every value its Upsilons write, if they all have the same one. The Phi and
-    // its Upsilons then need no code. This always holds for the parser state, which is the cursor, and for a unit
-    // built from one `unit.create`.
-    std::optional<Storage> _coalesced(ir::InstId phi) {
-        if ( auto it = coalesced_.find(phi.index); it != coalesced_.end() )
-            return it->second;
-
-        // A Phi that its own Upsilon writes again names the same storage, so it does not decide.
-        coalesced_.emplace(phi.index, std::nullopt);
-        std::optional<Storage> shared;
-        bool same = true;
-        bool any = false;
-        for ( auto upsilon : upsilons_[phi.index] ) {
-            auto value = package_.inst(upsilon).args[0];
-            if ( value == phi )
-                continue;
-            auto storage = _storage(value);
-            if ( any && storage.name != shared->name )
-                same = false;
-            shared = storage;
-            any = true;
-        }
-
-        std::optional<Storage> result;
-        if ( any && same )
-            result = std::move(shared);
-        coalesced_[phi.index] = result;
-        return result;
-    }
-
-    // Lowers a body whose control flow is the CFG of `region`. One block is emitted inline. Otherwise each block in
-    // reverse postorder becomes a nested block, labeled if a goto targets it. The entry stays at function level, and
-    // values used across blocks are declared there, before any label, so no goto jumps into a local's scope.
-    template<typename LowerInst>
-    void _emitBody(LocalBuilder& fb, ir::RegionId region, LowerInst lower) {
-        auto cfg = ir::buildCfg(package_, region);
-        auto order = ir::postorder(cfg.successors, 0);
-        std::ranges::reverse(order);
-
-        // Unreachable blocks are not emitted, so their Upsilons neither write a shadow nor decide coalescing.
-        for ( auto pos : order )
-            for ( auto id : package_.block(cfg.blocks[pos]).insts )
-                if ( const auto* upsilon = std::get_if<ir::UpsilonPayload>(&package_.inst(id).payload) )
-                    upsilons_[upsilon->phi.index].push_back(id);
-
-        std::vector<std::pair<std::string, Storage>> hoisted;
-        auto hoist = [&](const Storage& storage) {
-            if ( hoisted_.insert(storage.name).second )
-                hoisted.emplace_back(storage.name, storage);
-        };
-
-        if ( order.size() == 1 ) {
-            // A shadow that the block's own Upsilons write still needs its declaration.
-            for ( auto id : package_.block(cfg.blocks[0]).insts )
-                if ( package_.inst(id).opcode == ir::Opcode::Phi && ! _coalesced(id) )
-                    hoist(Storage{.name = fmt("phi_%u", id.index), .owner = id, .type = package_.inst(id).result_type});
-            for ( const auto& [name, storage] : hoisted )
-                fb.addLocal(::hilti::ID(name), _storageType(fb, storage));
-            for ( auto id : package_.block(cfg.blocks[0]).instructions() )
-                lower(fb, id);
-            return;
-        }
-
-        for ( auto pos : order ) {
-            for ( auto id : package_.block(cfg.blocks[pos]).instructions() ) {
-                const auto& inst = package_.inst(id);
-                auto use = [&](const Storage& storage) {
-                    // The entry's locals are at function level already.
-                    auto owner_block = storage.owner.isSet() ? package_.inst(storage.owner).parent : ir::BlockId{};
-                    if ( storage.owner.isSet() && owner_block != inst.parent && owner_block != cfg.blocks[0] )
-                        hoist(storage);
-                };
-                // Parser results are virtual tuples: only their projected values have physical storage.
-                // In particular, parser.state is the existing cursor, never a tuple element to materialize.
-                if ( inst.opcode == ir::Opcode::TupleGet &&
-                     package_.type(package_.type(package_.inst(inst.args[0]).result_type).type_arguments[0]).kind ==
-                         ir::TypeKind::ParserState )
-                    use(_storage(id));
-                else
-                    for ( auto arg : inst.args )
-                        use(_storage(arg));
-                if ( inst.opcode == ir::Opcode::Phi && ! _coalesced(id) )
-                    hoist(Storage{.name = fmt("phi_%u", id.index), .owner = id, .type = inst.result_type});
-            }
-        }
-        for ( const auto& [name, storage] : hoisted )
-            fb.addLocal(::hilti::ID(name), _storageType(fb, storage));
-
-        std::vector<size_t> next(cfg.blocks.size(), ir::NoPosition);
-        for ( size_t k = 0; k + 1 < order.size(); ++k )
-            next[order[k]] = order[k + 1];
-
-        // A block needs a label only if some goto targets it, which falling through to it avoids.
-        auto position = [&](ir::BlockId block) { return cfg.position.at(block.index); };
-        std::unordered_set<size_t> targets;
-        for ( auto pos : order ) {
-            const auto& terminator = package_.inst(package_.block(cfg.blocks[pos]).terminator);
-            if ( terminator.opcode == ir::Opcode::Jump || terminator.opcode == ir::Opcode::Branch ) {
-                for ( auto successor : cfg.successors[pos] )
-                    if ( successor != next[pos] )
-                        targets.insert(successor);
-            }
-            else
-                targets.insert(cfg.successors[pos].begin(), cfg.successors[pos].end());
-        }
-
-        auto label = [&](size_t pos) { return ::hilti::ID(fmt("b%u", cfg.blocks[pos].index)); };
-        for ( size_t k = 0; k < order.size(); ++k ) {
-            auto pos = order[k];
-            const auto& block = package_.block(cfg.blocks[pos]);
-            const auto& terminator = package_.inst(block.terminator);
-            auto meta = metaFor(package_, terminator.span);
-            if ( k > 0 && targets.contains(pos) )
-                fb.addLabel(label(pos), meta);
-
-            std::shared_ptr<LocalBuilder> nested;
-            if ( k > 0 )
-                nested = fb.addBlock(meta);
-            auto& b = nested ? *nested : fb;
-
-            for ( auto id : block.parameters )
-                lower(b, id);
-
-            for ( auto id : block.insts )
-                lower(b, id);
-
-            switch ( terminator.opcode ) {
-                case ir::Opcode::Jump: {
-                    auto target = position(std::get<ir::JumpPayload>(terminator.payload).target);
-                    if ( target != next[pos] )
-                        b.addGoto(label(target), meta);
-                    break;
-                }
-                case ir::Opcode::Switch: {
-                    // Each case jumps to its target. Cases that share a target share a HILTI case.
-                    const auto& payload = std::get<ir::SwitchPayload>(terminator.payload);
-                    auto operand_type = package_.inst(terminator.args[0]).result_type;
-                    auto cases = b.addSwitch(_value(b, terminator.args[0]), meta);
-                    std::vector<std::pair<ir::BlockId, ::hilti::Expressions>> grouped;
-                    for ( const auto& c : payload.cases ) {
-                        auto it = std::ranges::find_if(grouped, [&](const auto& g) { return g.first == c.target; });
-                        if ( it == grouped.end() ) {
-                            grouped.emplace_back(c.target, ::hilti::Expressions{});
-                            it = std::prev(grouped.end());
-                        }
-                        it->second.push_back(integerLiteral(b, package_, operand_type, c.value.bits, meta));
-                    }
-                    for ( auto& [target, values] : grouped )
-                        cases.addCase(values, meta)->addGoto(label(position(target)), meta);
-                    cases.addDefault(meta)->addGoto(label(position(payload.default_target)), meta);
-                    break;
-                }
-                case ir::Opcode::Branch: {
-                    const auto& payload = std::get<ir::BranchPayload>(terminator.payload);
-                    auto then_ = position(payload.then_block);
-                    auto else_ = position(payload.else_block);
-                    auto* condition = _value(b, terminator.args[0]);
-                    if ( then_ == else_ ) {
-                        if ( then_ != next[pos] )
-                            b.addGoto(label(then_), meta);
-                    }
-                    else if ( else_ == next[pos] )
-                        b.addIf(condition, meta)->addGoto(label(then_), meta);
-                    else if ( then_ == next[pos] )
-                        b.addIf(b.not_(condition, meta), meta)->addGoto(label(else_), meta);
-                    else {
-                        auto arms = b.addIfElse(condition, meta);
-                        arms.first->addGoto(label(then_), meta);
-                        arms.second->addGoto(label(else_), meta);
-                    }
-                    break;
-                }
-                default: lower(b, block.terminator); break;
-            }
-        }
-    }
-
-    // The HILTI type of a local declared at function entry.
-    virtual ::hilti::QualifiedType* _storageType(LocalBuilder& b, const Storage& storage) {
-        return targetType(b, package_, storage.type);
-    }
-
-    // The value of an operand that the operation consumes. An affine value moves, since nothing uses it again.
-    ::hilti::Expression* _consumed(LocalBuilder& b, ir::InstId id, const ::hilti::Meta& meta) {
-        auto* value = _value(b, id);
-        if ( ir::typeDiscipline(package_, package_.inst(id).result_type) == ir::ValueDiscipline::Affine &&
-             ! held_by_reference_.contains(id.index) )
-            return b.move(value, meta);
-        return value;
-    }
-
-    // Lowers one procedural operation, returning false for an operation that is not procedural.
-    bool _lowerProcedural(LocalBuilder& b, ir::InstId id) {
-        const auto& inst = package_.inst(id);
-        auto meta = metaFor(package_, inst.span);
-        switch ( inst.opcode ) {
-            case ir::Opcode::Argument: values_[id.index] = _storage(id).name; return true;
-            case ir::Opcode::Add: {
-                auto name = fmt("v_%u", id.index);
-                _local(b,
-                       name,
-                       targetType(b, package_, inst.result_type),
-                       b.sum(_value(b, inst.args[0]), _value(b, inst.args[1]), meta),
-                       meta);
-                values_[id.index] = std::move(name);
-                return true;
-            }
-            case ir::Opcode::Return:
-                if ( inst.args.empty() )
-                    b.addReturn(meta);
-                else
-                    b.addReturn(_value(b, inst.args[0]), meta);
-                return true;
-            case ir::Opcode::Call:
-            case ir::Opcode::OpaqueOp: {
-                if ( inst.opcode == ir::Opcode::OpaqueOp ) {
-                    // A call to a function that the target realizes becomes the target's own expression.
-                    auto function = std::get<ir::ForeignFunctionPayload>(inst.payload).function;
-                    if ( auto bound = names_.bound.find(function.index); bound != names_.bound.end() ) {
-                        // The scope of the linked artifact is the only target binding so far.
-                        assert(bound->second == TargetBindingKind::LinkedArtifactScope);
-                        auto name = fmt("v_%u", id.index);
-                        _local(b, name, targetType(b, package_, inst.result_type), b.scope(meta), meta);
-                        values_[id.index] = std::move(name);
-                        return true;
-                    }
-                }
-
-                ::hilti::ID callee =
-                    inst.opcode == ir::Opcode::Call ?
-                        moduleLevel(names_.at(std::get<ir::FunctionPayload>(inst.payload).function.index).function) :
-                        moduleLevel(
-                            fmt("foreign_%u", std::get<ir::ForeignFunctionPayload>(inst.payload).function.index));
-                ::hilti::Expressions args;
-                for ( auto arg : inst.args )
-                    args.push_back(_argument(b, arg));
-                auto* call = b.call(callee, args, meta);
-                if ( inst.result_type == package_.voidType() ) {
-                    b.addExpression(call);
-                    return true;
-                }
-
-                auto name = fmt("v_%u", id.index);
-                _local(b, name, targetType(b, package_, inst.result_type), call, meta);
-                values_[id.index] = std::move(name);
-                return true;
-            }
-            case ir::Opcode::LocalPlace: {
-                auto name = fmt("p_%u", id.index);
-                auto element = package_.type(inst.result_type).type_arguments[0];
-                _local(b, name, targetType(b, package_, element), _value(b, inst.args[0]), meta);
-                values_[id.index] = std::move(name);
-                return true;
-            }
-            case ir::Opcode::Load: {
-                auto name = fmt("v_%u", id.index);
-                _local(b, name, targetType(b, package_, inst.result_type), _value(b, inst.args[0]), meta);
-                values_[id.index] = std::move(name);
-                return true;
-            }
-            case ir::Opcode::FieldPlace: {
-                auto field = std::get<ir::FieldPayload>(inst.payload).field;
-                fields_[id.index] = {values_.at(inst.args[0].index), fieldName(field)};
-                return true;
-            }
-            case ir::Opcode::GlobalPlace:
-                values_[id.index] = names_.globals.at(std::get<ir::GlobalPayload>(inst.payload).global.index);
-                return true;
-            case ir::Opcode::Store: b.addAssign(_value(b, inst.args[0]), _value(b, inst.args[1]), meta); return true;
-            case ir::Opcode::Equal: {
-                auto name = fmt("v_%u", id.index);
-                _local(b,
-                       name,
-                       targetType(b, package_, inst.result_type),
-                       b.equal(_value(b, inst.args[0]), _value(b, inst.args[1]), meta),
-                       meta);
-                values_[id.index] = std::move(name);
-                return true;
-            }
-            case ir::Opcode::VectorEmpty: {
-                auto name = fmt("v_%u", id.index);
-                auto* type = targetType(b, package_, inst.result_type);
-                _local(b, name, type, b.vector(type, {}, meta), meta);
-                values_[id.index] = std::move(name);
-                return true;
-            }
-            case ir::Opcode::VectorAppend:
-                // The vector is affine, so the append extends the storage its operand names.
-                b.addExpression(
-                    b.memberCall(_value(b, inst.args[0]), "push_back", {_consumed(b, inst.args[1], meta)}, meta));
-                values_[id.index] = values_.at(inst.args[0].index);
-                return true;
-            case ir::Opcode::SetEmpty: {
-                auto name = fmt("v_%u", id.index);
-                _local(b, name, targetType(b, package_, inst.result_type), nullptr, meta);
-                values_[id.index] = std::move(name);
-                return true;
-            }
-            case ir::Opcode::SetInsert:
-                // As for a vector, the insertion extends the storage its operand names.
-                b.addExpression(b.add(_value(b, inst.args[0]), _value(b, inst.args[1]), meta));
-                values_[id.index] = values_.at(inst.args[0].index);
-                return true;
-            case ir::Opcode::Tuple: {
-                ::hilti::Expressions elements;
-                for ( auto element : inst.args )
-                    elements.push_back(_value(b, element));
-                auto name = fmt("v_%u", id.index);
-                _local(b, name, targetType(b, package_, inst.result_type), b.tuple(elements, meta), meta);
-                values_[id.index] = std::move(name);
-                return true;
-            }
-            case ir::Opcode::TupleGet: {
-                auto name = fmt("v_%u", id.index);
-                _local(b,
-                       name,
-                       targetType(b, package_, inst.result_type),
-                       b.index(_value(b, inst.args[0]),
-                               b.integer(std::get<ir::TupleGetPayload>(inst.payload).index),
-                               meta),
-                       meta);
-                values_[id.index] = std::move(name);
-                return true;
-            }
-            case ir::Opcode::IntConstant: {
-                auto name = fmt("v_%u", id.index);
-                _local(b,
-                       name,
-                       targetType(b, package_, inst.result_type),
-                       integerLiteral(b,
-                                      package_,
-                                      inst.result_type,
-                                      std::get<ir::IntegerLiteral>(inst.payload).bits,
-                                      meta),
-                       meta);
-                values_[id.index] = std::move(name);
-                return true;
-            }
-            case ir::Opcode::Convert: {
-                auto name = fmt("v_%u", id.index);
-                auto* operand = _value(b, inst.args[0]);
-                ::hilti::Expression* converted = nullptr;
-                switch ( std::get<ir::ConversionPayload>(inst.payload).rule ) {
-                    case ir::ConversionRule::IntegerWiden:
-                        converted = b.cast(operand, targetType(b, package_, inst.result_type), meta);
-                        break;
-                    case ir::ConversionRule::IntegerToBool:
-                        converted =
-                            b.unequal(operand,
-                                      integerLiteral(b, package_, package_.inst(inst.args[0]).result_type, 0, meta),
-                                      meta);
-                        break;
-                }
-                _local(b, name, targetType(b, package_, inst.result_type), converted, meta);
-                values_[id.index] = std::move(name);
-                return true;
-            }
-            case ir::Opcode::Phi: {
-                // A coalesced Phi names the storage its Upsilons already wrote. Otherwise it reads its shadow into
-                // its own local, so that a later write of the shadow cannot change the value it read.
-                if ( auto shared = _coalesced(id) ) {
-                    auto upsilon = std::ranges::find_if(upsilons_[id.index],
-                                                        [&](auto u) { return package_.inst(u).args[0] != id; });
-                    auto value = package_.inst(*upsilon).args[0];
-                    values_[id.index] = values_.at(value.index);
-                    if ( held_by_reference_.contains(value.index) )
-                        held_by_reference_.insert(id.index);
-                    return true;
-                }
-
-                ::hilti::Expression* shadow = b.id(::hilti::ID(fmt("phi_%u", id.index)));
-                if ( ir::typeDiscipline(package_, inst.result_type) == ir::ValueDiscipline::Affine )
-                    shadow = b.move(shadow, meta);
-                auto name = fmt("v_%u", id.index);
-                _local(b, name, targetType(b, package_, inst.result_type), shadow, meta);
-                values_[id.index] = std::move(name);
-                return true;
-            }
-            case ir::Opcode::Upsilon: {
-                auto phi = std::get<ir::UpsilonPayload>(inst.payload).phi;
-                if ( _coalesced(phi) )
-                    return true;
-
-                auto shadow = fmt("phi_%u", phi.index);
-                if ( values_.at(inst.args[0].index) == shadow )
-                    return true;
-
-                // An affine value is consumed, so the shadow takes over its storage.
-                auto* value = _value(b, inst.args[0]);
-                if ( ir::typeDiscipline(package_, package_.inst(inst.args[0]).result_type) ==
-                     ir::ValueDiscipline::Affine )
-                    value = b.move(value, meta);
-                b.addAssign(b.id(::hilti::ID(shadow)), value, meta);
-                return true;
-            }
-            case ir::Opcode::ForeignConstant:
-                // A native constant is named where it is used, so it needs no local.
-                values_[id.index] = std::get<ir::StringLiteral>(inst.payload).value;
-                return true;
-            case ir::Opcode::PortConstant: {
-                auto name = fmt("v_%u", id.index);
-                const auto& port = std::get<ir::PortLiteral>(inst.payload);
-                ::hilti::rt::Protocol protocol = ::hilti::rt::Protocol::TCP;
-                if ( port.transport == ir::Transport::UDP )
-                    protocol = ::hilti::rt::Protocol::UDP;
-                else if ( port.transport == ir::Transport::ICMP )
-                    protocol = ::hilti::rt::Protocol::ICMP;
-                _local(b,
-                       name,
-                       targetType(b, package_, inst.result_type),
-                       b.port(::hilti::rt::Port(port.number, protocol), meta),
-                       meta);
-                values_[id.index] = std::move(name);
-                return true;
-            }
-            case ir::Opcode::BoolConstant:
-            case ir::Opcode::StringConstant:
-            case ir::Opcode::BytesConstant: {
-                auto name = fmt("v_%u", id.index);
-                ::hilti::Expression* value = nullptr;
-                if ( inst.opcode == ir::Opcode::BoolConstant )
-                    value = b.bool_(std::get<ir::BoolLiteral>(inst.payload).value, meta);
-                else if ( inst.opcode == ir::Opcode::StringConstant )
-                    value = b.stringLiteral(std::get<ir::StringLiteral>(inst.payload).value, meta);
-                else
-                    value = b.bytes(std::get<ir::BytesLiteral>(inst.payload).value, meta);
-                _local(b, name, targetType(b, package_, inst.result_type), value, meta);
-                values_[id.index] = std::move(name);
-                return true;
-            }
-            default: return false;
-        }
-
-        return true;
-    }
-
-    const ir::Package& package_;
-    const NameMap& names_;
-    /** Units that are held through a reference rather than by value, by instruction index. */
-    std::unordered_set<uint32_t> held_by_reference_;
-    /** Parameter storage, bound by the emitter before planning or lowering the function body. */
-    std::unordered_map<uint32_t, Storage> arguments_;
-    std::unordered_map<uint32_t, std::string> values_;
-    std::unordered_map<uint32_t, std::pair<std::string, std::string>> fields_;
-    /** Locals declared at function entry because blocks other than their own use them. */
-    std::unordered_set<std::string> hoisted_;
-    /** The Upsilons of each Phi, by Phi index. */
-    std::unordered_map<uint32_t, std::vector<ir::InstId>> upsilons_;
-    std::unordered_map<uint32_t, std::optional<Storage>> coalesced_;
-};
-
-class FunctionEmitter : public ProceduralOps {
+class FunctionEmitter {
 public:
     FunctionEmitter(::hilti::Builder& b, const ir::Package& package, const NameMap& names, ir::FunctionId id)
-        : ProceduralOps(package, names), _b(b), _id(id) {}
+        : _package(package), _names(names), _b(b), _id(id), _parser(package.function(id).parser() != nullptr) {}
 
     ::hilti::Declaration* emit() {
-        const auto& fn = package_.function(_id);
-        const auto& names = names_.at(_id.index);
-        auto meta = metaFor(package_, fn.span);
+        if ( _parser )
+            return _emitParser();
+
+        return _emitProcedure();
+    }
+
+private:
+    ::hilti::Declaration* _emitParser() {
+        const auto& fn = _package.function(_id);
+        const auto& names = _names.functions.at(_id.index);
+        auto meta = metaFor(_package, fn.span);
         auto* view_type = _b.qualifiedType(_b.typeStreamView(), ::hilti::Constness::Mutable);
         auto* data = _b.parameter(::hilti::ID("data"),
                                   _b.typeValueReference(_b.qualifiedType(_b.typeStream(), ::hilti::Constness::Mutable)),
@@ -1038,7 +489,7 @@ public:
         if ( fn.parser()->context().isSet() )
             params.push_back(
                 _b.parameter(::hilti::ID("context"),
-                             _b.typeName(::hilti::ID(names_.context_types[names_.root_context_type.at(_id.index)])),
+                             _b.typeName(::hilti::ID(_names.context_types[_names.root_context_type.at(_id.index)])),
                              ::hilti::parameter::Kind::InOut,
                              meta));
 
@@ -1066,10 +517,11 @@ public:
                         fb.qualifiedType(fb.typeName(::hilti::ID("spicy_rt::Filters")), ::hilti::Constness::Mutable)),
                     meta);
 
-        arguments_.emplace(0, Storage{.name = "cursor"});
+        _arguments.emplace(0, Storage{.name = "cursor"});
         if ( fn.parser()->context().isSet() )
-            arguments_.emplace(1, Storage{.name = "context"});
-        _emitBody(fb, fn.root_region, [this](LocalBuilder& b, ir::InstId id) { _lowerInst(b, id); });
+            _arguments.emplace(1, Storage{.name = "context"});
+
+        _emitBody(fb, fn.root_region);
 
         auto* function =
             _b.function(::hilti::ID(names.function),
@@ -1086,7 +538,563 @@ public:
         return function;
     }
 
-private:
+    ::hilti::Declaration* _emitProcedure() {
+        const auto& fn = _package.function(_id);
+        const auto& names = _names.functions.at(_id.index);
+        auto meta = metaFor(_package, fn.span);
+        ::hilti::declaration::Parameters params;
+        for ( size_t i = 0; i < fn.parameters().size(); ++i ) {
+            auto name = fmt("arg_%zu", i);
+            params.push_back(parameterFor(_b, _package, name, fn.parameters()[i], meta));
+            _arguments.emplace(i, Storage{.name = std::move(name)});
+        }
+
+        auto* body = _b.statementBlock(meta);
+        LocalBuilder fb(_b.context(), body);
+        _emitBody(fb, fn.root_region);
+
+        return _b.function(::hilti::ID(names.function),
+                           resultType(_b, _package, fn.result_type),
+                           params,
+                           body,
+                           ::hilti::type::function::Flavor::Function,
+                           initializerLinkage(_package, _id)
+                               .value_or(names.root ? ::hilti::declaration::Linkage::Public :
+                                                      ::hilti::declaration::Linkage::Private),
+                           names.root ? ::hilti::type::function::CallingConvention::Extern :
+                                        ::hilti::type::function::CallingConvention::Standard,
+                           {},
+                           meta);
+    }
+
+    ::hilti::Expression* _value(LocalBuilder& b, ir::InstId id) {
+        if ( auto field = _fields.find(id.index); field != _fields.end() )
+            return b.member(b.id(::hilti::ID(field->second.first)), field->second.second);
+        return b.id(::hilti::ID(_values.at(id.index)));
+    }
+
+    // The unit that a parser root creates is held through a reference, whereas a callee's parameter receives the unit
+    // itself. Dereferencing hands over the same object, so the callee's access is to the caller's unit, not a copy.
+    ::hilti::Expression* _argument(LocalBuilder& b, ir::InstId id) {
+        auto* value = _value(b, id);
+        return _held_by_reference.contains(id.index) ? b.deref(value) : value;
+    }
+
+    // A local of a value, unless the value is used across blocks: then its local is declared at function entry, and
+    // this assigns it.
+    void _local(LocalBuilder& b,
+                const std::string& name,
+                ::hilti::QualifiedType* type,
+                ::hilti::Expression* init,
+                const ::hilti::Meta& meta) {
+        if ( _hoisted.contains(name) ) {
+            if ( init )
+                b.addAssign(b.id(::hilti::ID(name)), init, meta);
+            return;
+        }
+
+        if ( init )
+            b.addLocal(::hilti::ID(name), type, init, meta);
+        else
+            b.addLocal(::hilti::ID(name), type, meta);
+    }
+
+    void _define(LocalBuilder& b,
+                 ir::InstId id,
+                 ::hilti::QualifiedType* type,
+                 ::hilti::Expression* init,
+                 const ::hilti::Meta& meta) {
+        auto name = fmt("v_%u", id.index);
+        _local(b, name, type, init, meta);
+        _values[id.index] = std::move(name);
+    }
+
+    // The local that holds a value, and the instruction whose lowering declares it. A value that needs no declaration,
+    // such as the cursor or a parameter, has no owner.
+    struct Storage {
+        std::string name;
+        ir::InstId owner;
+        ir::TypeId type;
+    };
+
+    Storage _argumentStorage(uint32_t index) const {
+        if ( auto it = _arguments.find(index); it != _arguments.end() )
+            return it->second;
+        ::hilti::logger().internalError("unbound PIR function argument");
+    }
+
+    Storage _storage(ir::InstId id) {
+        const auto& inst = _package.inst(id);
+        Storage self{.name = fmt("v_%u", id.index), .owner = id, .type = inst.result_type};
+        Storage cursor{.name = "cursor"};
+        if ( const auto flow = ir::schemaFor(inst.opcode).state_flow;
+             flow == ir::StateFlow::Fresh || flow == ir::StateFlow::Keeps )
+            return cursor;
+
+        switch ( inst.opcode ) {
+            case ir::Opcode::Argument: {
+                return _argumentStorage(std::get<ir::ArgumentPayload>(inst.payload).index);
+            }
+            case ir::Opcode::TupleGet: {
+                auto tuple = inst.args[0];
+                auto index = std::get<ir::TupleGetPayload>(inst.payload).index;
+                const auto& producer = _package.inst(tuple);
+                if ( ir::schemaFor(producer.opcode).state_flow != ir::StateFlow::FirstOfTuple )
+                    return self;
+
+                if ( index == 0 )
+                    return cursor;
+
+                switch ( producer.opcode ) {
+                    case ir::Opcode::ParseSubunit:
+                        return Storage{.name = fmt("v_%u_unit", tuple.index), .owner = tuple, .type = inst.result_type};
+                    case ir::Opcode::RepeatToBound:
+                        return Storage{.name = fmt("carry_%u_%u", tuple.index, index),
+                                       .owner = tuple,
+                                       .type = inst.result_type};
+                    default: return Storage{.name = fmt("v_%u", tuple.index), .owner = tuple, .type = inst.result_type};
+                }
+            }
+            // These extend or address the storage of their first operand.
+            case ir::Opcode::PublishField:
+            case ir::Opcode::VectorAppend:
+            case ir::Opcode::SetInsert:
+            case ir::Opcode::FieldPlace: return _storage(inst.args[0]);
+            case ir::Opcode::GlobalPlace:
+                return Storage{.name = _names.globals.at(std::get<ir::GlobalPayload>(inst.payload).global.index)};
+            case ir::Opcode::ForeignConstant: return Storage{.name = std::get<ir::StringLiteral>(inst.payload).value};
+            case ir::Opcode::LocalPlace:
+                return Storage{.name = fmt("p_%u", id.index),
+                               .owner = id,
+                               .type = _package.type(inst.result_type).type_arguments[0]};
+            case ir::Opcode::Phi: {
+                if ( auto coalesced = _coalesced(id) )
+                    return *coalesced;
+                return self;
+            }
+            default: return self;
+        }
+    }
+
+    // The storage that a Phi shares with every value its Upsilons write, if they all have the same one. The Phi and
+    // its Upsilons then need no code. This always holds for the parser state, which is the cursor, and for a unit
+    // built from one `unit.create`.
+    std::optional<Storage> _coalesced(ir::InstId phi) {
+        if ( auto it = _phi_storage.find(phi.index); it != _phi_storage.end() )
+            return it->second;
+
+        // A Phi that its own Upsilon writes again names the same storage, so it does not decide.
+        _phi_storage.emplace(phi.index, std::nullopt);
+        std::optional<Storage> shared;
+        bool same = true;
+        bool any = false;
+        for ( auto upsilon : _upsilons[phi.index] ) {
+            auto value = _package.inst(upsilon).args[0];
+            if ( value == phi )
+                continue;
+            auto storage = _storage(value);
+            if ( any && storage.name != shared->name )
+                same = false;
+            shared = storage;
+            any = true;
+        }
+
+        std::optional<Storage> result;
+        if ( any && same )
+            result = std::move(shared);
+
+        _phi_storage[phi.index] = result;
+        return result;
+    }
+
+    // Lowers a body whose control flow is the CFG of `region`. One block is emitted inline. Otherwise each block in
+    // reverse postorder becomes a nested block, labeled if a goto targets it. The entry stays at function level, and
+    // values used across blocks are declared there, before any label, so no goto jumps into a local's scope.
+    void _emitBody(LocalBuilder& fb, ir::RegionId region) {
+        auto cfg = ir::buildCfg(_package, region);
+        auto order = ir::postorder(cfg.successors, 0);
+        std::ranges::reverse(order);
+
+        // Unreachable blocks are not emitted, so their Upsilons neither write a shadow nor decide coalescing.
+        for ( auto pos : order )
+            for ( auto id : _package.block(cfg.blocks[pos]).insts )
+                if ( const auto* upsilon = std::get_if<ir::UpsilonPayload>(&_package.inst(id).payload) )
+                    _upsilons[upsilon->phi.index].push_back(id);
+
+        std::vector<std::pair<std::string, Storage>> hoisted;
+        auto hoist = [&](const Storage& storage) {
+            if ( _hoisted.insert(storage.name).second )
+                hoisted.emplace_back(storage.name, storage);
+        };
+
+        if ( order.size() == 1 ) {
+            // A shadow that the block's own Upsilons write still needs its declaration.
+            for ( auto id : _package.block(cfg.blocks[0]).insts )
+                if ( _package.inst(id).opcode == ir::Opcode::Phi && ! _coalesced(id) )
+                    hoist(Storage{.name = fmt("phi_%u", id.index), .owner = id, .type = _package.inst(id).result_type});
+
+            for ( const auto& [name, storage] : hoisted )
+                fb.addLocal(::hilti::ID(name), _storageType(fb, storage));
+            for ( auto id : _package.block(cfg.blocks[0]).instructions() )
+                _lowerInst(fb, id);
+            return;
+        }
+
+        for ( auto pos : order ) {
+            for ( auto id : _package.block(cfg.blocks[pos]).instructions() ) {
+                const auto& inst = _package.inst(id);
+                auto use = [&](const Storage& storage) {
+                    // The entry's locals are at function level already.
+                    auto owner_block = storage.owner.isSet() ? _package.inst(storage.owner).parent : ir::BlockId{};
+                    if ( storage.owner.isSet() && owner_block != inst.parent && owner_block != cfg.blocks[0] )
+                        hoist(storage);
+                };
+                // Parser results are virtual tuples: only their projected values have physical storage.
+                // In particular, parser.state is the existing cursor, never a tuple element to materialize.
+                if ( inst.opcode == ir::Opcode::TupleGet &&
+                     _package.type(_package.type(_package.inst(inst.args[0]).result_type).type_arguments[0]).kind ==
+                         ir::TypeKind::ParserState )
+                    use(_storage(id));
+                else
+                    for ( auto arg : inst.args )
+                        use(_storage(arg));
+                if ( inst.opcode == ir::Opcode::Phi && ! _coalesced(id) )
+                    hoist(Storage{.name = fmt("phi_%u", id.index), .owner = id, .type = inst.result_type});
+            }
+        }
+        for ( const auto& [name, storage] : hoisted )
+            fb.addLocal(::hilti::ID(name), _storageType(fb, storage));
+
+        std::vector<size_t> next(cfg.blocks.size(), ir::NoPosition);
+        for ( size_t k = 0; k + 1 < order.size(); ++k )
+            next[order[k]] = order[k + 1];
+
+        // A block needs a label only if some goto targets it, which falling through to it avoids.
+        auto position = [&](ir::BlockId block) { return cfg.position.at(block.index); };
+        std::unordered_set<size_t> targets;
+        for ( auto pos : order ) {
+            const auto& terminator = _package.inst(_package.block(cfg.blocks[pos]).terminator);
+            if ( terminator.opcode == ir::Opcode::Jump || terminator.opcode == ir::Opcode::Branch ) {
+                for ( auto successor : cfg.successors[pos] )
+                    if ( successor != next[pos] )
+                        targets.insert(successor);
+            }
+            else
+                targets.insert(cfg.successors[pos].begin(), cfg.successors[pos].end());
+        }
+
+        auto label = [&](size_t pos) { return ::hilti::ID(fmt("b%u", cfg.blocks[pos].index)); };
+        for ( size_t k = 0; k < order.size(); ++k ) {
+            auto pos = order[k];
+            const auto& block = _package.block(cfg.blocks[pos]);
+            const auto& terminator = _package.inst(block.terminator);
+            auto meta = metaFor(_package, terminator.span);
+            if ( k > 0 && targets.contains(pos) )
+                fb.addLabel(label(pos), meta);
+
+            std::shared_ptr<LocalBuilder> nested;
+            if ( k > 0 )
+                nested = fb.addBlock(meta);
+            auto& b = nested ? *nested : fb;
+
+            for ( auto id : block.parameters )
+                _lowerInst(b, id);
+
+            for ( auto id : block.insts )
+                _lowerInst(b, id);
+
+            switch ( terminator.opcode ) {
+                case ir::Opcode::Jump: {
+                    auto target = position(std::get<ir::JumpPayload>(terminator.payload).target);
+                    if ( target != next[pos] )
+                        b.addGoto(label(target), meta);
+                    break;
+                }
+                case ir::Opcode::Switch: {
+                    // Each case jumps to its target. Cases that share a target share a HILTI case.
+                    const auto& payload = std::get<ir::SwitchPayload>(terminator.payload);
+                    auto operand_type = _package.inst(terminator.args[0]).result_type;
+                    auto cases = b.addSwitch(_value(b, terminator.args[0]), meta);
+                    std::vector<std::pair<ir::BlockId, ::hilti::Expressions>> grouped;
+                    for ( const auto& c : payload.cases ) {
+                        auto it = std::ranges::find_if(grouped, [&](const auto& g) { return g.first == c.target; });
+                        if ( it == grouped.end() ) {
+                            grouped.emplace_back(c.target, ::hilti::Expressions{});
+                            it = std::prev(grouped.end());
+                        }
+                        it->second.push_back(integerLiteral(b, _package, operand_type, c.value.bits, meta));
+                    }
+                    for ( auto& [target, values] : grouped )
+                        cases.addCase(values, meta)->addGoto(label(position(target)), meta);
+                    cases.addDefault(meta)->addGoto(label(position(payload.default_target)), meta);
+                    break;
+                }
+                case ir::Opcode::Branch: {
+                    const auto& payload = std::get<ir::BranchPayload>(terminator.payload);
+                    auto then_ = position(payload.then_block);
+                    auto else_ = position(payload.else_block);
+                    auto* condition = _value(b, terminator.args[0]);
+                    if ( then_ == else_ ) {
+                        if ( then_ != next[pos] )
+                            b.addGoto(label(then_), meta);
+                    }
+                    else if ( else_ == next[pos] )
+                        b.addIf(condition, meta)->addGoto(label(then_), meta);
+                    else if ( then_ == next[pos] )
+                        b.addIf(b.not_(condition, meta), meta)->addGoto(label(else_), meta);
+                    else {
+                        auto arms = b.addIfElse(condition, meta);
+                        arms.first->addGoto(label(then_), meta);
+                        arms.second->addGoto(label(else_), meta);
+                    }
+                    break;
+                }
+                default: _lowerInst(b, block.terminator); break;
+            }
+        }
+    }
+
+    // The value of an operand that the operation consumes. An affine value moves, since nothing uses it again.
+    ::hilti::Expression* _consumed(LocalBuilder& b, ir::InstId id, const ::hilti::Meta& meta) {
+        auto* value = _value(b, id);
+        if ( ir::typeDiscipline(_package, _package.inst(id).result_type) == ir::ValueDiscipline::Affine &&
+             ! _held_by_reference.contains(id.index) )
+            return b.move(value, meta);
+        return value;
+    }
+
+    // Lowers one procedural operation, returning false for an operation that is not procedural.
+    bool _lowerProcedural(LocalBuilder& b, ir::InstId id) {
+        const auto& inst = _package.inst(id);
+        auto meta = metaFor(_package, inst.span);
+        switch ( inst.opcode ) {
+            case ir::Opcode::Argument: _values[id.index] = _storage(id).name; return true;
+            case ir::Opcode::Add: {
+                _define(b,
+                        id,
+                        targetType(b, _package, inst.result_type),
+                        b.sum(_value(b, inst.args[0]), _value(b, inst.args[1]), meta),
+                        meta);
+                return true;
+            }
+            case ir::Opcode::Return:
+                if ( inst.args.empty() )
+                    b.addReturn(meta);
+                else
+                    b.addReturn(_value(b, inst.args[0]), meta);
+                return true;
+            case ir::Opcode::Call:
+            case ir::Opcode::OpaqueOp: {
+                if ( inst.opcode == ir::Opcode::OpaqueOp ) {
+                    // A call to a function that the target realizes becomes the target's own expression.
+                    auto function = std::get<ir::ForeignFunctionPayload>(inst.payload).function;
+                    if ( auto bound = _names.bound.find(function.index); bound != _names.bound.end() ) {
+                        // The scope of the linked artifact is the only target binding so far.
+                        assert(bound->second == TargetBindingKind::LinkedArtifactScope);
+                        _define(b, id, targetType(b, _package, inst.result_type), b.scope(meta), meta);
+                        return true;
+                    }
+                }
+
+                ::hilti::ID callee =
+                    inst.opcode == ir::Opcode::Call ?
+                        moduleLevel(
+                            _names.functions.at(std::get<ir::FunctionPayload>(inst.payload).function.index).function) :
+                        moduleLevel(
+                            fmt("foreign_%u", std::get<ir::ForeignFunctionPayload>(inst.payload).function.index));
+                ::hilti::Expressions args;
+                for ( auto arg : inst.args )
+                    args.push_back(_argument(b, arg));
+                auto* call = b.call(callee, args, meta);
+                if ( inst.result_type == _package.voidType() ) {
+                    b.addExpression(call);
+                    return true;
+                }
+
+                _define(b, id, targetType(b, _package, inst.result_type), call, meta);
+                return true;
+            }
+            case ir::Opcode::LocalPlace: {
+                auto name = fmt("p_%u", id.index);
+                auto element = _package.type(inst.result_type).type_arguments[0];
+                _local(b, name, targetType(b, _package, element), _value(b, inst.args[0]), meta);
+                _values[id.index] = std::move(name);
+                return true;
+            }
+            case ir::Opcode::Load:
+                _define(b, id, targetType(b, _package, inst.result_type), _value(b, inst.args[0]), meta);
+                return true;
+            case ir::Opcode::FieldPlace: {
+                auto field = std::get<ir::FieldPayload>(inst.payload).field;
+                _fields[id.index] = {_values.at(inst.args[0].index), fieldName(field)};
+                return true;
+            }
+            case ir::Opcode::GlobalPlace:
+                _values[id.index] = _names.globals.at(std::get<ir::GlobalPayload>(inst.payload).global.index);
+                return true;
+            case ir::Opcode::Store: b.addAssign(_value(b, inst.args[0]), _value(b, inst.args[1]), meta); return true;
+            case ir::Opcode::Equal: {
+                _define(b,
+                        id,
+                        targetType(b, _package, inst.result_type),
+                        b.equal(_value(b, inst.args[0]), _value(b, inst.args[1]), meta),
+                        meta);
+                return true;
+            }
+            case ir::Opcode::VectorEmpty: {
+                auto* type = targetType(b, _package, inst.result_type);
+                _define(b, id, type, b.vector(type, {}, meta), meta);
+                return true;
+            }
+            case ir::Opcode::VectorAppend:
+                // The vector is affine, so the append extends the storage its operand names.
+                b.addExpression(
+                    b.memberCall(_value(b, inst.args[0]), "push_back", {_consumed(b, inst.args[1], meta)}, meta));
+                _values[id.index] = _values.at(inst.args[0].index);
+                return true;
+            case ir::Opcode::SetEmpty: {
+                _define(b, id, targetType(b, _package, inst.result_type), nullptr, meta);
+                return true;
+            }
+            case ir::Opcode::SetInsert:
+                // As for a vector, the insertion extends the storage its operand names.
+                b.addExpression(b.add(_value(b, inst.args[0]), _value(b, inst.args[1]), meta));
+                _values[id.index] = _values.at(inst.args[0].index);
+                return true;
+            case ir::Opcode::Tuple: {
+                ::hilti::Expressions elements;
+                for ( auto element : inst.args )
+                    elements.push_back(_value(b, element));
+                _define(b, id, targetType(b, _package, inst.result_type), b.tuple(elements, meta), meta);
+                return true;
+            }
+            case ir::Opcode::TupleGet: {
+                _define(b,
+                        id,
+                        targetType(b, _package, inst.result_type),
+                        b.index(_value(b, inst.args[0]),
+                                b.integer(std::get<ir::TupleGetPayload>(inst.payload).index),
+                                meta),
+                        meta);
+                return true;
+            }
+            case ir::Opcode::IntConstant: {
+                _define(b,
+                        id,
+                        targetType(b, _package, inst.result_type),
+                        integerLiteral(b,
+                                       _package,
+                                       inst.result_type,
+                                       std::get<ir::IntegerLiteral>(inst.payload).bits,
+                                       meta),
+                        meta);
+                return true;
+            }
+            case ir::Opcode::Convert: {
+                auto* operand = _value(b, inst.args[0]);
+                ::hilti::Expression* converted = nullptr;
+                switch ( std::get<ir::ConversionPayload>(inst.payload).rule ) {
+                    case ir::ConversionRule::IntegerWiden:
+                        converted = b.cast(operand, targetType(b, _package, inst.result_type), meta);
+                        break;
+                    case ir::ConversionRule::IntegerToBool:
+                        converted =
+                            b.unequal(operand,
+                                      integerLiteral(b, _package, _package.inst(inst.args[0]).result_type, 0, meta),
+                                      meta);
+                        break;
+                }
+                _define(b, id, targetType(b, _package, inst.result_type), converted, meta);
+                return true;
+            }
+            case ir::Opcode::Phi: {
+                // A coalesced Phi names the storage its Upsilons already wrote. Otherwise it reads its shadow into
+                // its own local, so that a later write of the shadow cannot change the value it read.
+                if ( auto shared = _coalesced(id) ) {
+                    auto upsilon = std::ranges::find_if(_upsilons[id.index],
+                                                        [&](auto u) { return _package.inst(u).args[0] != id; });
+                    auto value = _package.inst(*upsilon).args[0];
+                    _values[id.index] = _values.at(value.index);
+                    if ( _held_by_reference.contains(value.index) )
+                        _held_by_reference.insert(id.index);
+
+                    return true;
+                }
+
+                ::hilti::Expression* shadow = b.id(::hilti::ID(fmt("phi_%u", id.index)));
+                if ( ir::typeDiscipline(_package, inst.result_type) == ir::ValueDiscipline::Affine )
+                    shadow = b.move(shadow, meta);
+
+                _define(b, id, targetType(b, _package, inst.result_type), shadow, meta);
+                return true;
+            }
+            case ir::Opcode::Upsilon: {
+                auto phi = std::get<ir::UpsilonPayload>(inst.payload).phi;
+                if ( _coalesced(phi) )
+                    return true;
+
+                auto shadow = fmt("phi_%u", phi.index);
+                if ( _values.at(inst.args[0].index) == shadow )
+                    return true;
+
+                // An affine value is consumed, so the shadow takes over its storage.
+                auto* value = _value(b, inst.args[0]);
+                if ( ir::typeDiscipline(_package, _package.inst(inst.args[0]).result_type) ==
+                     ir::ValueDiscipline::Affine )
+                    value = b.move(value, meta);
+                b.addAssign(b.id(::hilti::ID(shadow)), value, meta);
+                return true;
+            }
+            case ir::Opcode::ForeignConstant:
+                // A native constant is named where it is used, so it needs no local.
+                _values[id.index] = std::get<ir::StringLiteral>(inst.payload).value;
+                return true;
+            case ir::Opcode::PortConstant: {
+                const auto& port = std::get<ir::PortLiteral>(inst.payload);
+                ::hilti::rt::Protocol protocol = ::hilti::rt::Protocol::TCP;
+                if ( port.transport == ir::Transport::UDP )
+                    protocol = ::hilti::rt::Protocol::UDP;
+                else if ( port.transport == ir::Transport::ICMP )
+                    protocol = ::hilti::rt::Protocol::ICMP;
+                _define(b,
+                        id,
+                        targetType(b, _package, inst.result_type),
+                        b.port(::hilti::rt::Port(port.number, protocol), meta),
+                        meta);
+                return true;
+            }
+            case ir::Opcode::BoolConstant:
+            case ir::Opcode::StringConstant:
+            case ir::Opcode::BytesConstant: {
+                ::hilti::Expression* value = nullptr;
+                if ( inst.opcode == ir::Opcode::BoolConstant )
+                    value = b.bool_(std::get<ir::BoolLiteral>(inst.payload).value, meta);
+                else if ( inst.opcode == ir::Opcode::StringConstant )
+                    value = b.stringLiteral(std::get<ir::StringLiteral>(inst.payload).value, meta);
+                else
+                    value = b.bytes(std::get<ir::BytesLiteral>(inst.payload).value, meta);
+                _define(b, id, targetType(b, _package, inst.result_type), value, meta);
+                return true;
+            }
+            default: return false;
+        }
+
+        return true;
+    }
+
+    const ir::Package& _package;
+    const NameMap& _names;
+    /** Units that are held through a reference rather than by value, by instruction index. */
+    std::unordered_set<uint32_t> _held_by_reference;
+    /** Parameter storage, bound by the emitter before planning or lowering the function body. */
+    std::unordered_map<uint32_t, Storage> _arguments;
+    std::unordered_map<uint32_t, std::string> _values;
+    std::unordered_map<uint32_t, std::pair<std::string, std::string>> _fields;
+    /** Locals declared at function entry because blocks other than their own use them. */
+    std::unordered_set<std::string> _hoisted;
+    /** The Upsilons of each Phi, by Phi index. */
+    std::unordered_map<uint32_t, std::vector<ir::InstId>> _upsilons;
+    std::unordered_map<uint32_t, std::optional<Storage>> _phi_storage;
     // Updates the runtime location unless it is known to be current already. The function opts out of
     // HILTI's automatic per-statement updates, so generated bookkeeping adds no writes.
     void _location(LocalBuilder& b, const ::hilti::Meta& meta) {
@@ -1098,10 +1106,12 @@ private:
     }
 
     // A root holds the unit it creates through a reference.
-    ::hilti::QualifiedType* _storageType(LocalBuilder& b, const Storage& storage) final {
-        if ( names_.at(_id.index).root && package_.inst(storage.owner).opcode == ir::Opcode::UnitCreate )
-            return unitReferenceType(b, package_.function(_id).parser()->unit());
-        return ProceduralOps::_storageType(b, storage);
+    ::hilti::QualifiedType* _storageType(LocalBuilder& b, const Storage& storage) {
+        if ( const auto* parser = _package.function(_id).parser();
+             parser && _names.functions.at(_id.index).root &&
+             _package.inst(storage.owner).opcode == ir::Opcode::UnitCreate )
+            return unitReferenceType(b, parser->unit());
+        return targetType(b, _package, storage.type);
     }
 
     ::hilti::Expression* _member(LocalBuilder& b, std::string_view base, std::string_view member) {
@@ -1127,12 +1137,6 @@ private:
                     meta);
     }
 
-    // An expression of a byte count. Each use needs its own expression node.
-    using ByteCount = std::function<::hilti::Expression*(LocalBuilder&)>;
-
-    // The description of a read that failed with `available` bytes left before the end of input or the bound.
-    using Describe = std::function<::hilti::Expression*(LocalBuilder&, const ByteCount& available)>;
-
     // `format % (values...)`, the HILTI formatting that legacy parsing uses for its messages.
     static ::hilti::Expression* _format(LocalBuilder& b,
                                         const std::string& format,
@@ -1140,31 +1144,58 @@ private:
         return b.modulo(b.stringLiteral(format), b.tuple(values));
     }
 
-    // A crossing read sees the bound as the end of input, as legacy does with its limited view. Its available count
-    // is measured to the bound.
-    void _checkBound(LocalBuilder& b, const ByteCount& bytes, const Describe& describe, const ::hilti::Meta& meta) {
-        auto inside = b.addIf(b.id(::hilti::ID("bound_end")), meta);
-        ByteCount to_bound = [](LocalBuilder& lb) {
-            return lb.difference(lb.deref(lb.id(::hilti::ID("bound_end"))),
-                                 lb.memberCall(lb.id(::hilti::ID("cursor")), "offset", ::hilti::Expressions{}));
-        };
-        auto over = inside->addIf(inside->greater(bytes(*inside), to_bound(*inside)), meta);
-        _return(*over, "ParseError", nullptr, meta, describe(*over, to_bound));
+    static ::hilti::Expression* _cursorOffset(LocalBuilder& b,
+                                              const ::hilti::Meta& meta = {},
+                                              const char* view = "cursor") {
+        return b.memberCall(b.id(::hilti::ID(view)), "offset", ::hilti::Expressions{}, meta);
     }
 
-    void _wait(LocalBuilder& b, const ByteCount& bytes, const Describe& describe, const ::hilti::Meta& meta) {
-        // Keep the common case in generated code, just like the runtime's inline waitForInput wrapper.
-        auto slow = b.addIf(b.greater(bytes(b), b.size(b.id(::hilti::ID("cursor")))), meta);
-        // EnterBound limits the cursor, and subunits inherit that limited view. Available bytes therefore also
-        // satisfy the bound. On insufficient input, check the bound before waiting to preserve failure outcomes.
-        _checkBound(*slow, bytes, describe, meta);
-        auto* call =
-            b.call(::hilti::ID("spicy_rt::waitForInputOrEod"),
-                   {b.id(::hilti::ID("data")), b.id(::hilti::ID("cursor")), bytes(b), b.id(::hilti::ID("filters_"))},
-                   meta);
+    // These build a new node for each use, since an expression node has one parent.
+    ::hilti::Expression* _readSize(LocalBuilder& b, const ir::Inst& inst) {
+        if ( const auto* integer = std::get_if<ir::ReadIntegerPayload>(&inst.payload) )
+            return b.integer(static_cast<uint64_t>(integer->width / 8));
+
+        return _value(b, inst.args[1]);
+    }
+
+    // Input that a read may use: all that is available, or what is left before the bound.
+    enum class Limit { Input, Bound };
+
+    static ::hilti::Expression* _available(LocalBuilder& b, Limit limit) {
+        if ( limit == Limit::Bound )
+            return b.difference(b.deref(b.id(::hilti::ID("bound_end"))), _cursorOffset(b));
+
+        return b.size(b.id(::hilti::ID("cursor")));
+    }
+
+    ::hilti::Expression* _readFailure(LocalBuilder& b, const ir::Inst& inst, Limit limit) {
+        if ( const auto* integer = std::get_if<ir::ReadIntegerPayload>(&inst.payload) )
+            return _format(b,
+                           fmt("expecting %u bytes for unpacking value (%%u byte%%s available)", integer->width / 8),
+                           {_available(b, limit),
+                            b.ternary(b.unequal(_available(b, limit), b.integer(1U)),
+                                      b.stringLiteral("s"),
+                                      b.stringLiteral(""))});
+
+        return _format(b, "expected %u bytes (%u available)", {_readSize(b, inst), _available(b, limit)});
+    }
+
+    void _wait(LocalBuilder& b, const ir::Inst& inst, const ::hilti::Meta& meta) {
+        auto slow = b.addIf(b.greater(_readSize(b, inst), _available(b, Limit::Input)), meta);
+
+        // The view already respects the bound. Check it before waiting on short input.
+        auto inside = slow->addIf(slow->id(::hilti::ID("bound_end")), meta);
+        auto over = inside->addIf(inside->greater(_readSize(*inside, inst), _available(*inside, Limit::Bound)), meta);
+        _return(*over, "ParseError", nullptr, meta, _readFailure(*over, inst, Limit::Bound));
+
+        auto* call = b.call(::hilti::ID("spicy_rt::waitForInputOrEod"),
+                            {b.id(::hilti::ID("data")),
+                             b.id(::hilti::ID("cursor")),
+                             _readSize(b, inst),
+                             b.id(::hilti::ID("filters_"))},
+                            meta);
         auto eod = slow->addIf(b.not_(call), meta);
-        ByteCount in_input = [](LocalBuilder& lb) { return lb.size(lb.id(::hilti::ID("cursor"))); };
-        _return(*eod, "UnexpectedEod", nullptr, meta, describe(*eod, in_input));
+        _return(*eod, "UnexpectedEod", nullptr, meta, _readFailure(*eod, inst, Limit::Input));
     }
 
     // Wraps `try_body` in a `try` that turns a gap into a gap outcome. `extra` are more catch clauses of that `try`.
@@ -1205,14 +1236,8 @@ private:
         cb.addLocal(::hilti::ID("full_probe"),
                     cb.memberCall(cb.id(::hilti::ID("retained")),
                                   "advance",
-                                  {cb.difference(cb.memberCall(cb.id(::hilti::ID("gap_probe")),
-                                                               "offset",
-                                                               ::hilti::Expressions{},
-                                                               meta),
-                                                 cb.memberCall(cb.id(::hilti::ID("retained")),
-                                                               "offset",
-                                                               ::hilti::Expressions{},
-                                                               meta))},
+                                  {cb.difference(_cursorOffset(cb, meta, "gap_probe"),
+                                                 _cursorOffset(cb, meta, "retained"))},
                                   meta),
                     meta);
         cb.addLocal(::hilti::ID("after_gap"),
@@ -1221,18 +1246,14 @@ private:
                                   ::hilti::Expressions{},
                                   meta),
                     meta);
-        auto* gap_start = cb.memberCall(cb.id(::hilti::ID("gap_probe")), "offset", ::hilti::Expressions{}, meta);
-        auto* gap_end = cb.memberCall(cb.id(::hilti::ID("after_gap")), "offset", ::hilti::Expressions{}, meta);
+        auto* gap_start = _cursorOffset(cb, meta, "gap_probe");
+        auto* gap_end = _cursorOffset(cb, meta, "after_gap");
         cb.addReturn(makeResult(cb,
                                 cb.id(::hilti::ID("OutcomeKind::Gap")),
                                 nullptr,
                                 cb.id(::hilti::ID("cursor")),
                                 gap_start,
-                                cb.difference(gap_end,
-                                              cb.memberCall(cb.id(::hilti::ID("gap_probe")),
-                                                            "offset",
-                                                            ::hilti::Expressions{},
-                                                            meta)),
+                                cb.difference(gap_end, _cursorOffset(cb, meta, "gap_probe")),
                                 meta,
                                 // The runtime's own description and location, as legacy reports them.
                                 makeFailure(cb,
@@ -1251,104 +1272,87 @@ private:
         b.block()->_add(b.context(), _b.statementTry(try_body, extra, meta));
     }
 
-    void _lowerRead(LocalBuilder& b, ir::InstId id, bool integer) {
-        const auto& inst = package_.inst(id);
-        auto meta = metaFor(package_, inst.span);
-        ByteCount bytes = [&](LocalBuilder& lb) {
-            return integer ?
-                       lb.integer(static_cast<uint64_t>(std::get<ir::ReadIntegerPayload>(inst.payload).width / 8)) :
-                       _value(lb, inst.args[1]);
-        };
-        // The descriptions of `waitForInput` and `extractBytes` in the runtime.
-        Describe describe = [&](LocalBuilder& lb, const ByteCount& available) {
-            if ( integer )
-                return _format(lb,
-                               fmt("expecting %u bytes for unpacking value (%%u byte%%s available)",
-                                   std::get<ir::ReadIntegerPayload>(inst.payload).width / 8),
-                               {available(lb),
-                                lb.ternary(lb.unequal(available(lb), lb.integer(1U)),
-                                           lb.stringLiteral("s"),
-                                           lb.stringLiteral(""))});
-            return _format(lb, "expected %u bytes (%u available)", {bytes(lb), available(lb)});
-        };
-        _wait(b, bytes, describe, meta);
+    // Emits a read's statements in a `try` that reports gaps, and records the read's cursor and value.
+    template<typename Body>
+    void _emitRead(LocalBuilder& b,
+                   ir::InstId id,
+                   std::string value_name,
+                   const ::hilti::Meta& meta,
+                   Body&& body,
+                   ::hilti::statement::try_::Catches catches = {}) {
+        auto* try_body = _b.statementBlock(meta);
+        LocalBuilder tb(_b.context(), try_body);
+        body(tb);
+        _gapCatch(b, try_body, meta, std::move(catches));
+        _tuples[id.index] = {"cursor", std::move(value_name)};
+    }
+
+    void _readBytesLocal(LocalBuilder& b,
+                         const std::string& name,
+                         const std::string& initial,
+                         const ::hilti::Meta& meta) {
+        _local(b, name, b.qualifiedType(b.typeBytes(), ::hilti::Constness::Mutable), b.bytes(initial, meta), meta);
+    }
+
+    void _lowerRead(LocalBuilder& b, ir::InstId id) {
+        const auto& inst = _package.inst(id);
+        auto meta = metaFor(_package, inst.span);
+        _wait(b, inst, meta);
         auto value_name = fmt("v_%u", id.index);
-        auto* value_type = targetType(b, package_, package_.type(inst.result_type).type_arguments[1]);
+        auto* value_type = targetType(b, _package, _package.type(inst.result_type).type_arguments[1]);
         // Keep the field location on the statement as well as its declaration, so this temporary does not
         // introduce a whole-unit location update between the availability check and the read.
-        if ( ! hoisted_.contains(value_name) ) {
+        if ( ! _hoisted.contains(value_name) ) {
             auto* declaration = b.declarationLocalVariable(::hilti::ID(value_name), value_type, {}, meta);
             b.block()->_add(b.context(), b.statementDeclaration(declaration, meta));
         }
-        auto* try_body = _b.statementBlock(meta);
-        LocalBuilder tb(_b.context(), try_body);
         const auto* read = std::get_if<ir::ReadIntegerPayload>(&inst.payload);
-        if ( read && read->width == 8 ) {
-            // Availability is established above; dereferencing still detects gaps. A byte needs neither
-            // byte-order handling nor unpack's temporary buffer, result tuple, and copied stream view.
-            // Iterator dereferences have HILTI type uint<64>. The constructors narrow to eight bits,
-            // preserving the signed bit pattern; a cast to int<8> would range-check it instead.
-            const auto* ctor = read->signedness == ir::Signedness::Signed ? "int8" : "uint8";
-            auto* value = tb.namedCtor(ctor, {tb.deref(tb.begin(tb.id(::hilti::ID("cursor"))))}, meta);
-            tb.addAssign(tb.id(::hilti::ID(value_name)), value, meta);
-            tb.addAssign(tb.id(::hilti::ID("cursor")),
-                         tb.memberCall(tb.id(::hilti::ID("cursor")), "advance", {tb.integer(1U)}, meta),
-                         meta);
-        }
-        else if ( integer ) {
-            auto* unpacked =
-                tb.deref(tb.unpack(value_type,
-                                   {tb.id(::hilti::ID("cursor")), tb.id(::hilti::ID("hilti::ByteOrder::Network"))},
-                                   meta));
-            tb.addAssign(tb.tuple({tb.id(::hilti::ID(value_name)), tb.id(::hilti::ID("cursor"))}), unpacked, meta);
-        }
-        else {
-            tb.addAssign(tb.id(::hilti::ID(value_name)),
-                         tb.call(::hilti::ID("spicy_rt::extractBytes"),
-                                 {tb.id(::hilti::ID("data")),
-                                  tb.id(::hilti::ID("cursor")),
-                                  _value(tb, inst.args[1]),
-                                  tb.bool_(false),
-                                  tb.stringLiteral(""),
-                                  tb.id(::hilti::ID("filters_"))},
-                                 meta),
-                         meta);
-            tb.addAssign(tb.id(::hilti::ID("cursor")),
-                         tb.memberCall(tb.id(::hilti::ID("cursor")), "advance", {_value(tb, inst.args[1])}, meta),
-                         meta);
-        }
-        _gapCatch(b, try_body, meta);
-        _tuples[id.index] = {"cursor", value_name};
+        _emitRead(b, id, value_name, meta, [&](LocalBuilder& tb) {
+            if ( read && read->width == 8 ) {
+                // Availability is established above; dereferencing still detects gaps. A byte needs neither
+                // byte-order handling nor unpack's temporary buffer, result tuple, and copied stream view.
+                // Iterator dereferences have HILTI type uint<64>. The constructors narrow to eight bits,
+                // preserving the signed bit pattern; a cast to int<8> would range-check it instead.
+                const auto* ctor = read->signedness == ir::Signedness::Signed ? "int8" : "uint8";
+                auto* value = tb.namedCtor(ctor, {tb.deref(tb.begin(tb.id(::hilti::ID("cursor"))))}, meta);
+                tb.addAssign(tb.id(::hilti::ID(value_name)), value, meta);
+                tb.addAssign(tb.id(::hilti::ID("cursor")),
+                             tb.memberCall(tb.id(::hilti::ID("cursor")), "advance", {tb.integer(1U)}, meta),
+                             meta);
+            }
+            else if ( read ) {
+                auto* unpacked =
+                    tb.deref(tb.unpack(value_type,
+                                       {tb.id(::hilti::ID("cursor")), tb.id(::hilti::ID("hilti::ByteOrder::Network"))},
+                                       meta));
+                tb.addAssign(tb.tuple({tb.id(::hilti::ID(value_name)), tb.id(::hilti::ID("cursor"))}), unpacked, meta);
+            }
+            else {
+                tb.addAssign(tb.id(::hilti::ID(value_name)),
+                             tb.call(::hilti::ID("spicy_rt::extractBytes"),
+                                     {tb.id(::hilti::ID("data")),
+                                      tb.id(::hilti::ID("cursor")),
+                                      _value(tb, inst.args[1]),
+                                      tb.bool_(false),
+                                      tb.stringLiteral(""),
+                                      tb.id(::hilti::ID("filters_"))},
+                                     meta),
+                             meta);
+                tb.addAssign(tb.id(::hilti::ID("cursor")),
+                             tb.memberCall(tb.id(::hilti::ID("cursor")), "advance", {_value(tb, inst.args[1])}, meta),
+                             meta);
+            }
+        });
     }
 
     // The runtime's literal check waits for input and formats mismatches exactly as legacy. Its parse error becomes
     // this parser's failure; a C++ exception costs nothing on success.
     void _lowerExpectBytes(LocalBuilder& b, ir::InstId id) {
-        const auto& inst = package_.inst(id);
-        auto meta = metaFor(package_, inst.span);
+        const auto& inst = _package.inst(id);
+        auto meta = metaFor(_package, inst.span);
         const auto& literal = std::get<ir::BytesLiteral>(inst.payload).value;
         auto value_name = fmt("v_%u", id.index);
-        _local(b,
-               value_name,
-               b.qualifiedType(b.typeBytes(), ::hilti::Constness::Mutable),
-               b.bytes(literal, meta),
-               meta);
-
-        auto* try_body = _b.statementBlock(meta);
-        LocalBuilder tb(_b.context(), try_body);
-        tb.addExpression(tb.call(::hilti::ID("spicy_rt::expectBytesLiteral"),
-                                 {tb.id(::hilti::ID("data")),
-                                  tb.id(::hilti::ID("cursor")),
-                                  tb.id(::hilti::ID(value_name)),
-                                  tb.stringLiteral(""),
-                                  tb.id(::hilti::ID("filters_"))},
-                                 meta));
-        tb.addAssign(tb.id(::hilti::ID("cursor")),
-                     tb.memberCall(tb.id(::hilti::ID("cursor")),
-                                   "advance",
-                                   {tb.integer(uint64_t{literal.size()})},
-                                   meta),
-                     meta);
+        _readBytesLocal(b, value_name, literal, meta);
 
         auto* mismatch_body = _b.statementBlock(meta);
         LocalBuilder mb(_b.context(), mismatch_body);
@@ -1360,96 +1364,117 @@ private:
         auto* parameter = _b.parameter(::hilti::ID("e"),
                                        _b.typeName(::hilti::ID("spicy_rt::ParseError")),
                                        ::hilti::parameter::Kind::In);
-        _gapCatch(b, try_body, meta, {_b.statementTryCatch(parameter, mismatch_body, meta)});
-        _tuples[id.index] = {"cursor", value_name};
+        _emitRead(b,
+                  id,
+                  value_name,
+                  meta,
+                  [&](LocalBuilder& tb) {
+                      tb.addExpression(tb.call(::hilti::ID("spicy_rt::expectBytesLiteral"),
+                                               {tb.id(::hilti::ID("data")),
+                                                tb.id(::hilti::ID("cursor")),
+                                                tb.id(::hilti::ID(value_name)),
+                                                tb.stringLiteral(""),
+                                                tb.id(::hilti::ID("filters_"))},
+                                               meta));
+                      tb.addAssign(tb.id(::hilti::ID("cursor")),
+                                   tb.memberCall(tb.id(::hilti::ID("cursor")),
+                                                 "advance",
+                                                 {tb.integer(uint64_t{literal.size()})},
+                                                 meta),
+                                   meta);
+                  },
+                  {_b.statementTryCatch(parameter, mismatch_body, meta)});
     }
 
     // The matcher keeps its progress across suspensions, so a wait continues the match where it stopped. As in legacy,
     // the cursor stays at the start until the match is complete, and its result is only the matcher's.
     void _lowerMatchRegExp(LocalBuilder& b, ir::InstId id) {
-        const auto& inst = package_.inst(id);
-        auto meta = metaFor(package_, inst.span);
+        const auto& inst = _package.inst(id);
+        auto meta = metaFor(_package, inst.span);
         auto value_name = fmt("v_%u", id.index);
         auto ncur = fmt("ncur_%u", id.index);
-        const auto& regexp_name = names_.regexps.at(std::get<ir::RegExpPayload>(inst.payload).regexp.index);
+        const auto& regexp_name = _names.regexps.at(std::get<ir::RegExpPayload>(inst.payload).regexp.index);
         auto view = [](LocalBuilder& lb) { return lb.qualifiedType(lb.typeStreamView(), ::hilti::Constness::Mutable); };
 
-        _local(b, value_name, b.qualifiedType(b.typeBytes(), ::hilti::Constness::Mutable), b.bytes("", meta), meta);
+        _readBytesLocal(b, value_name, "", meta);
         b.addLocal(::hilti::ID(ncur), view(b), b.id(::hilti::ID("cursor")), meta);
 
-        auto* try_body = _b.statementBlock(meta);
-        LocalBuilder tb(_b.context(), try_body);
-        auto ms = fmt("ms_%u", id.index);
-        auto rc = fmt("rc_%u", id.index);
-        tb.addLocal(::hilti::ID(ms),
-                    tb.memberCall(tb.id(::hilti::ID(regexp_name)), "token_matcher", ::hilti::Expressions{}, meta),
-                    meta);
-        tb.addLocal(::hilti::ID(rc), tb.qualifiedType(tb.typeSignedInteger(32), ::hilti::Constness::Mutable), meta);
-        auto loop = tb.addWhile(tb.bool_(true), meta);
-        loop->addAssign(loop->tuple({loop->id(::hilti::ID(rc)), loop->id(::hilti::ID(ncur))}),
-                        loop->memberCall(loop->id(::hilti::ID(ms)), "advance", {loop->id(::hilti::ID(ncur))}, meta),
+        _emitRead(b, id, value_name, meta, [&](LocalBuilder& tb) {
+            auto ms = fmt("ms_%u", id.index);
+            auto rc = fmt("rc_%u", id.index);
+            tb.addLocal(::hilti::ID(ms),
+                        tb.memberCall(tb.id(::hilti::ID(regexp_name)), "token_matcher", ::hilti::Expressions{}, meta),
                         meta);
-        loop->addIf(loop->greaterEqual(loop->id(::hilti::ID(rc)), loop->integer(0)), meta)->addBreak(meta);
-        // Legacy ignores the result: at the end of input the view is complete, and the next advance is final.
-        loop->addExpression(
-            loop->call(::hilti::ID("spicy_rt::waitForInputOrEod"),
-                       {loop->id(::hilti::ID("data")), loop->id(::hilti::ID(ncur)), loop->id(::hilti::ID("filters_"))},
-                       meta));
+            tb.addLocal(::hilti::ID(rc), tb.qualifiedType(tb.typeSignedInteger(32), ::hilti::Constness::Mutable), meta);
+            auto loop = tb.addWhile(tb.bool_(true), meta);
+            loop->addAssign(loop->tuple({loop->id(::hilti::ID(rc)), loop->id(::hilti::ID(ncur))}),
+                            loop->memberCall(loop->id(::hilti::ID(ms)), "advance", {loop->id(::hilti::ID(ncur))}, meta),
+                            meta);
+            loop->addIf(loop->greaterEqual(loop->id(::hilti::ID(rc)), loop->integer(0)), meta)->addBreak(meta);
+            // Legacy ignores the result: at the end of input the view is complete, and the next advance is final.
+            loop->addExpression(loop->call(::hilti::ID("spicy_rt::waitForInputOrEod"),
+                                           {loop->id(::hilti::ID("data")),
+                                            loop->id(::hilti::ID(ncur)),
+                                            loop->id(::hilti::ID("filters_"))},
+                                           meta));
 
-        auto no_match = tb.addIf(tb.equal(tb.id(::hilti::ID(rc)), tb.integer(0)), meta);
-        _return(*no_match, "ParseError", nullptr, meta, no_match->stringLiteral("failed to match regular expression"));
-        tb.addAssign(tb.id(::hilti::ID(value_name)),
-                     tb.memberCall(tb.id(::hilti::ID("cursor")), "sub", {tb.begin(tb.id(::hilti::ID(ncur)))}, meta),
-                     meta);
-        tb.addAssign(tb.id(::hilti::ID("cursor")), tb.id(::hilti::ID(ncur)), meta);
-
-        _gapCatch(b, try_body, meta);
-        _tuples[id.index] = {"cursor", value_name};
+            auto no_match = tb.addIf(tb.equal(tb.id(::hilti::ID(rc)), tb.integer(0)), meta);
+            _return(*no_match,
+                    "ParseError",
+                    nullptr,
+                    meta,
+                    no_match->stringLiteral("failed to match regular expression"));
+            tb.addAssign(tb.id(::hilti::ID(value_name)),
+                         tb.memberCall(tb.id(::hilti::ID("cursor")), "sub", {tb.begin(tb.id(::hilti::ID(ncur)))}, meta),
+                         meta);
+            tb.addAssign(tb.id(::hilti::ID("cursor")), tb.id(::hilti::ID(ncur)), meta);
+        });
     }
 
     // The run is found by the runtime, which waits for input while the run reaches the end of what is available, and
     // reports a gap as the matcher does. Nothing is consumed unless the scan succeeds.
     void _lowerScanBytes(LocalBuilder& b, ir::InstId id) {
-        const auto& inst = package_.inst(id);
-        auto meta = metaFor(package_, inst.span);
+        const auto& inst = _package.inst(id);
+        auto meta = metaFor(_package, inst.span);
         const auto& scan = std::get<ir::ScanBytesPayload>(inst.payload);
         auto value_name = fmt("v_%u", id.index);
 
-        _local(b, value_name, b.qualifiedType(b.typeBytes(), ::hilti::Constness::Mutable), b.bytes("", meta), meta);
+        _readBytesLocal(b, value_name, "", meta);
 
-        auto* try_body = _b.statementBlock(meta);
-        LocalBuilder tb(_b.context(), try_body);
-        auto length = fmt("run_%u", id.index);
-        auto next = fmt("next_%u", id.index);
-        tb.addLocal(::hilti::ID(length),
-                    tb.call(::hilti::ID("spicy_rt::scanBytes"),
-                            {tb.id(::hilti::ID("data")),
-                             tb.id(::hilti::ID("cursor")),
-                             tb.id(::hilti::ID(names_.scan_sets.at(scan.set))),
-                             tb.id(::hilti::ID("filters_"))},
-                            meta),
-                    meta);
-        if ( scan.at_least_one ) {
-            auto empty = tb.addIf(tb.equal(tb.id(::hilti::ID(length)), tb.integer(0U)), meta);
-            _return(*empty, "ParseError", nullptr, meta, empty->stringLiteral("failed to match regular expression"));
-        }
-        tb.addLocal(::hilti::ID(next),
-                    tb.memberCall(tb.id(::hilti::ID("cursor")), "advance", {tb.id(::hilti::ID(length))}, meta),
-                    meta);
-        tb.addAssign(tb.id(::hilti::ID(value_name)),
-                     tb.memberCall(tb.id(::hilti::ID("cursor")), "sub", {tb.begin(tb.id(::hilti::ID(next)))}, meta),
-                     meta);
-        tb.addAssign(tb.id(::hilti::ID("cursor")), tb.id(::hilti::ID(next)), meta);
-
-        _gapCatch(b, try_body, meta);
-        _tuples[id.index] = {"cursor", value_name};
+        _emitRead(b, id, value_name, meta, [&](LocalBuilder& tb) {
+            auto length = fmt("run_%u", id.index);
+            auto next = fmt("next_%u", id.index);
+            tb.addLocal(::hilti::ID(length),
+                        tb.call(::hilti::ID("spicy_rt::scanBytes"),
+                                {tb.id(::hilti::ID("data")),
+                                 tb.id(::hilti::ID("cursor")),
+                                 tb.id(::hilti::ID(_names.scan_sets.at(scan.set))),
+                                 tb.id(::hilti::ID("filters_"))},
+                                meta),
+                        meta);
+            if ( scan.at_least_one ) {
+                auto empty = tb.addIf(tb.equal(tb.id(::hilti::ID(length)), tb.integer(0U)), meta);
+                _return(*empty,
+                        "ParseError",
+                        nullptr,
+                        meta,
+                        empty->stringLiteral("failed to match regular expression"));
+            }
+            tb.addLocal(::hilti::ID(next),
+                        tb.memberCall(tb.id(::hilti::ID("cursor")), "advance", {tb.id(::hilti::ID(length))}, meta),
+                        meta);
+            tb.addAssign(tb.id(::hilti::ID(value_name)),
+                         tb.memberCall(tb.id(::hilti::ID("cursor")), "sub", {tb.begin(tb.id(::hilti::ID(next)))}, meta),
+                         meta);
+            tb.addAssign(tb.id(::hilti::ID("cursor")), tb.id(::hilti::ID(next)), meta);
+        });
     }
 
     // Waits as `expect_bytes` does and looks at the cursor without moving it, trying the longest literals first so that
     // the longest match wins. Equal-length literals are distinct, so at most one of them matches.
     void _lowerPeekLiterals(LocalBuilder& b, ir::InstId id) {
-        const auto& inst = package_.inst(id);
-        auto meta = metaFor(package_, inst.span);
+        const auto& inst = _package.inst(id);
+        auto meta = metaFor(_package, inst.span);
         const auto& literals = std::get<ir::LiteralSetPayload>(inst.payload).literals;
         auto name = fmt("v_%u", id.index);
 
@@ -1490,11 +1515,18 @@ private:
         assign(*arms.second, 0);
 
         _gapCatch(b, try_body, meta);
-        values_[id.index] = std::move(name);
+        _values[id.index] = std::move(name);
     }
 
     void _lowerInst(LocalBuilder& b, ir::InstId id) {
-        const auto& inst = package_.inst(id);
+        if ( ! _parser ) {
+            if ( ! _lowerProcedural(b, id) )
+                ::hilti::util::cannotBeReached();
+
+            return;
+        }
+
+        const auto& inst = _package.inst(id);
         if ( _location_block != inst.parent ) {
             _known_location.reset(); // Labels, branches, and loop backedges may enter with another location.
             _location_block = inst.parent;
@@ -1517,7 +1549,7 @@ private:
             case ir::Opcode::VectorEmpty:
             case ir::Opcode::SetEmpty:
             case ir::Opcode::Finish: break;
-            default: _location(b, metaFor(package_, inst.span)); break;
+            default: _location(b, metaFor(_package, inst.span)); break;
         }
         _lowerInstBody(b, id);
         // Callees set their own location, and a loop exits with its body's. Waiting for input does not change
@@ -1531,19 +1563,28 @@ private:
         }
     }
 
+    void _noProgress(LocalBuilder& b, const ::hilti::Meta& meta) {
+        _return(b,
+                "ParseError",
+                nullptr,
+                meta,
+                b.stringLiteral("loop body did not change input position, possible infinite loop"));
+    }
+
     void _lowerInstBody(LocalBuilder& b, ir::InstId id) {
-        const auto& inst = package_.inst(id);
-        auto meta = metaFor(package_, inst.span);
+        const auto& inst = _package.inst(id);
+        auto meta = metaFor(_package, inst.span);
         switch ( inst.opcode ) {
-            case ir::Opcode::Argument: values_[id.index] = _storage(id).name; return;
+            case ir::Opcode::Argument: _values[id.index] = _storage(id).name; return;
             case ir::Opcode::RegionArgument:
-                if ( ! values_.contains(id.index) )
-                    values_[id.index] = "cursor";
+                if ( ! _values.contains(id.index) )
+                    _values[id.index] = "cursor";
+
                 return;
             case ir::Opcode::TupleGet: {
                 auto index = std::get<ir::TupleGetPayload>(inst.payload).index;
                 if ( auto tuple = _tuples.find(inst.args[0].index); tuple != _tuples.end() )
-                    values_[id.index] = tuple->second.at(index);
+                    _values[id.index] = tuple->second.at(index);
                 else {
                     _location(b, meta);
                     _lowerProcedural(b, id);
@@ -1551,65 +1592,52 @@ private:
                 return;
             }
             case ir::Opcode::UnitCreate: {
-                auto name = fmt("v_%u", id.index);
                 auto unit = std::get<ir::UnitPayload>(inst.payload).unit;
-                if ( names_.at(_id.index).root ) {
-                    _local(b,
-                           name,
-                           unitReferenceType(b, unit),
-                           b.new_(b.typeName(::hilti::ID(unitName(unit))), meta),
-                           meta);
-                    held_by_reference_.insert(id.index);
+                if ( _names.functions.at(_id.index).root ) {
+                    _define(b,
+                            id,
+                            unitReferenceType(b, unit),
+                            b.new_(b.typeName(::hilti::ID(unitName(unit))), meta),
+                            meta);
+                    _held_by_reference.insert(id.index);
                 }
                 else
-                    _local(b,
-                           name,
-                           b.qualifiedType(b.typeName(::hilti::ID(unitName(unit))), ::hilti::Constness::Mutable),
-                           nullptr,
-                           meta);
-                values_[id.index] = std::move(name);
+                    _define(b,
+                            id,
+                            b.qualifiedType(b.typeName(::hilti::ID(unitName(unit))), ::hilti::Constness::Mutable),
+                            nullptr,
+                            meta);
+
                 return;
             }
             case ir::Opcode::PublishField: {
                 auto field = std::get<ir::FieldPayload>(inst.payload).field;
                 // Publishing consumes an affine value, so the field takes over its storage.
                 auto* published = _value(b, inst.args[1]);
-                if ( ir::typeDiscipline(package_, package_.inst(inst.args[1]).result_type) ==
+                if ( ir::typeDiscipline(_package, _package.inst(inst.args[1]).result_type) ==
                      ir::ValueDiscipline::Affine )
                     published = b.move(published, meta);
                 b.addAssign(b.member(_value(b, inst.args[0]), fieldName(field)), published, meta);
-                values_[id.index] = values_.at(inst.args[0].index);
-                if ( held_by_reference_.contains(inst.args[0].index) )
-                    held_by_reference_.insert(id.index);
+                _values[id.index] = _values.at(inst.args[0].index);
+                if ( _held_by_reference.contains(inst.args[0].index) )
+                    _held_by_reference.insert(id.index);
+
                 return;
             }
-            case ir::Opcode::ReadInteger: _lowerRead(b, id, true); return;
-            case ir::Opcode::ReadBytes: _lowerRead(b, id, false); return;
+            case ir::Opcode::ReadInteger:
+            case ir::Opcode::ReadBytes: _lowerRead(b, id); return;
             case ir::Opcode::ExpectBytes: _lowerExpectBytes(b, id); return;
             case ir::Opcode::MatchRegExp: _lowerMatchRegExp(b, id); return;
             case ir::Opcode::ScanBytes: _lowerScanBytes(b, id); return;
             case ir::Opcode::PeekLiterals: _lowerPeekLiterals(b, id); return;
             case ir::Opcode::Offset: {
-                auto name = fmt("v_%u", id.index);
-                _local(b,
-                       name,
-                       targetType(b, package_, inst.result_type),
-                       b.memberCall(b.id(::hilti::ID("cursor")), "offset", ::hilti::Expressions{}, meta),
-                       meta);
-                values_[id.index] = std::move(name);
+                _define(b, id, targetType(b, _package, inst.result_type), _cursorOffset(b, meta), meta);
                 return;
             }
             case ir::Opcode::RequireProgress: {
-                auto stalled =
-                    b.addIf(b.equal(b.memberCall(b.id(::hilti::ID("cursor")), "offset", ::hilti::Expressions{}, meta),
-                                    _value(b, inst.args[1])),
-                            meta);
-                _return(*stalled,
-                        "ParseError",
-                        nullptr,
-                        meta,
-                        stalled->stringLiteral("loop body did not change input position, possible infinite loop"));
-                values_[id.index] = "cursor";
+                auto stalled = b.addIf(b.equal(_cursorOffset(b, meta), _value(b, inst.args[1])), meta);
+                _noProgress(*stalled, meta);
+                _values[id.index] = "cursor";
                 return;
             }
             case ir::Opcode::Fail: _return(b, "ParseError", nullptr, meta, _value(b, inst.args[1])); return;
@@ -1617,10 +1645,7 @@ private:
                 auto* length = _value(b, inst.args[1]);
                 auto overflow = b.addIf(b.greater(length,
                                                   b.difference(b.integer(std::numeric_limits<uint64_t>::max()),
-                                                               b.memberCall(b.id(::hilti::ID("cursor")),
-                                                                            "offset",
-                                                                            ::hilti::Expressions{},
-                                                                            meta))),
+                                                               _cursorOffset(b, meta))),
                                         meta);
                 _return(*overflow,
                         "ParseError",
@@ -1631,23 +1656,17 @@ private:
                                 {_value(*overflow, inst.args[1])}));
                 b.addAssign(b.id(::hilti::ID("outer_cursor")), b.id(::hilti::ID("cursor")), meta);
                 b.addAssign(b.id(::hilti::ID("bound_end")),
-                            b.sum(b.memberCall(b.id(::hilti::ID("cursor")), "offset", ::hilti::Expressions{}, meta),
-                                  _value(b, inst.args[1])),
+                            b.sum(_cursorOffset(b, meta), _value(b, inst.args[1])),
                             meta);
                 b.addAssign(b.id(::hilti::ID("cursor")),
                             b.memberCall(b.id(::hilti::ID("cursor")), "limit", {length}, meta),
                             meta);
-                values_[id.index] = "cursor";
+                _values[id.index] = "cursor";
                 return;
             }
             case ir::Opcode::LeaveBound: {
                 auto incomplete =
-                    b.addIf(b.unequal(b.memberCall(b.id(::hilti::ID("cursor")), "offset", ::hilti::Expressions{}, meta),
-                                      b.deref(b.id(::hilti::ID("bound_end")))),
-                            meta);
-                auto offset = [&](LocalBuilder& lb, const char* view) {
-                    return lb.memberCall(lb.id(::hilti::ID(view)), "offset", ::hilti::Expressions{}, meta);
-                };
+                    b.addIf(b.unequal(_cursorOffset(b, meta), b.deref(b.id(::hilti::ID("bound_end")))), meta);
                 _return(*incomplete,
                         "ParseError",
                         nullptr,
@@ -1655,33 +1674,30 @@ private:
                         _format(*incomplete,
                                 "&size amount not consumed: expected %u bytes, but got %u bytes",
                                 {incomplete->difference(incomplete->deref(incomplete->id(::hilti::ID("bound_end"))),
-                                                        offset(*incomplete, "outer_cursor")),
-                                 incomplete->difference(offset(*incomplete, "cursor"),
-                                                        offset(*incomplete, "outer_cursor"))}));
+                                                        _cursorOffset(*incomplete, meta, "outer_cursor")),
+                                 incomplete->difference(_cursorOffset(*incomplete, meta),
+                                                        _cursorOffset(*incomplete, meta, "outer_cursor"))}));
                 b.addAssign(b.id(::hilti::ID("cursor")),
                             b.memberCall(b.id(::hilti::ID("outer_cursor")),
                                          "advance",
                                          {b.difference(b.deref(b.id(::hilti::ID("bound_end"))),
-                                                       b.memberCall(b.id(::hilti::ID("outer_cursor")),
-                                                                    "offset",
-                                                                    ::hilti::Expressions{},
-                                                                    meta))},
+                                                       _cursorOffset(b, meta, "outer_cursor"))},
                                          meta),
                             meta);
                 b.addAssign(b.id(::hilti::ID("bound_end")), b.null(), meta);
-                values_[id.index] = "cursor";
+                _values[id.index] = "cursor";
                 return;
             }
             case ir::Opcode::ReleaseInput: {
                 // The stream drops its chunks before the cursor. Views and extracted values keep their own storage.
                 b.addExpression(
                     b.memberCall(b.id(::hilti::ID("data")), "trim", {b.begin(b.id(::hilti::ID("cursor")))}, meta));
-                values_[id.index] = "cursor";
+                _values[id.index] = "cursor";
                 return;
             }
             case ir::Opcode::ParseSubunit: {
                 const auto child = std::get<ir::FunctionPayload>(inst.payload).function;
-                const auto& child_names = names_.at(child.index);
+                const auto& child_names = _names.functions.at(child.index);
                 auto name = fmt("v_%u", id.index);
                 b.addLocal(::hilti::ID(name),
                            b.call(moduleLevel(child_names.function),
@@ -1705,7 +1721,7 @@ private:
                 auto unit_value = fmt("v_%u_unit", id.index);
                 _local(b,
                        unit_value,
-                       targetType(b, package_, package_.type(inst.result_type).type_arguments[1]),
+                       targetType(b, _package, _package.type(inst.result_type).type_arguments[1]),
                        b.move(b.deref(_member(b, name, "unit")), meta),
                        meta);
                 _tuples[id.index] = {"cursor", unit_value};
@@ -1717,59 +1733,43 @@ private:
                     auto name = fmt("carry_%u_%zu", id.index, i);
                     _local(b,
                            name,
-                           targetType(b, package_, package_.inst(inst.args[i]).result_type),
+                           targetType(b, _package, _package.inst(inst.args[i]).result_type),
                            _value(b, inst.args[i]),
                            meta);
                     carried.push_back(std::move(name));
                 }
                 auto loop = b.addWhile(b.bool_(true), meta);
-                auto at_end = loop->addIf(loop->equal(loop->memberCall(loop->id(::hilti::ID("cursor")),
-                                                                       "offset",
-                                                                       ::hilti::Expressions{},
-                                                                       meta),
+                auto at_end = loop->addIf(loop->equal(_cursorOffset(*loop, meta),
                                                       loop->deref(loop->id(::hilti::ID("bound_end")))),
                                           meta);
                 at_end->addBreak(meta);
-                loop->addLocal(::hilti::ID("old_offset"),
-                               loop->memberCall(loop->id(::hilti::ID("cursor")),
-                                                "offset",
-                                                ::hilti::Expressions{},
-                                                meta),
-                               meta);
-                const auto& body = package_.block(package_.region(inst.regions[0]).blocks[0]);
+                loop->addLocal(::hilti::ID("old_offset"), _cursorOffset(*loop, meta), meta);
+                const auto& body = _package.block(_package.region(inst.regions[0]).blocks[0]);
                 for ( size_t i = 0; i < inst.args.size(); ++i )
-                    values_[body.parameters[i].index] = carried[i];
+                    _values[body.parameters[i].index] = carried[i];
                 for ( auto child_id : body.insts )
                     _lowerInst(*loop, child_id);
 
-                const auto& yielded = package_.inst(body.terminator);
+                const auto& yielded = _package.inst(body.terminator);
                 // Evaluate all new values before assigning any of them: a yield may read a carried value that an
                 // earlier assignment would already have overwritten.
                 std::vector<std::pair<size_t, std::string>> updates;
                 for ( size_t i = 1; i < carried.size(); ++i ) {
-                    if ( values_.at(yielded.args[i].index) == carried[i] )
+                    if ( _values.at(yielded.args[i].index) == carried[i] )
                         continue;
                     auto name = fmt("next_%u_%zu", id.index, i);
                     loop->addLocal(::hilti::ID(name),
-                                   targetType(*loop, package_, package_.inst(inst.args[i]).result_type),
+                                   targetType(*loop, _package, _package.inst(inst.args[i]).result_type),
                                    _value(*loop, yielded.args[i]),
                                    meta);
                     updates.emplace_back(i, std::move(name));
                 }
                 for ( const auto& [i, name] : updates )
                     loop->addAssign(loop->id(::hilti::ID(carried[i])), loop->id(::hilti::ID(name)), meta);
-                auto no_progress =
-                    loop->addIf(loop->not_(loop->greater(loop->memberCall(loop->id(::hilti::ID("cursor")),
-                                                                          "offset",
-                                                                          ::hilti::Expressions{},
-                                                                          meta),
-                                                         loop->id(::hilti::ID("old_offset")))),
-                                meta);
-                _return(*no_progress,
-                        "ParseError",
-                        nullptr,
-                        meta,
-                        no_progress->stringLiteral("loop body did not change input position, possible infinite loop"));
+                auto no_progress = loop->addIf(loop->not_(loop->greater(_cursorOffset(*loop, meta),
+                                                                        loop->id(::hilti::ID("old_offset")))),
+                                               meta);
+                _noProgress(*no_progress, meta);
                 _tuples[id.index] = std::move(carried);
                 return;
             }
@@ -1786,58 +1786,10 @@ private:
 
     ::hilti::Builder& _b;
     ir::FunctionId _id;
+    bool _parser;
     ir::BlockId _location_block;
     std::optional<::hilti::Location> _known_location;
     std::unordered_map<uint32_t, std::vector<std::string>> _tuples;
-};
-
-// Lowers an ordinary function body. Each value is a named HILTI local or parameter. A place is the
-// local (or `inout` parameter) it names, so a store assigns to that name and a native `inout` call
-// receives the name by reference.
-class ProcedureEmitter : public ProceduralOps {
-public:
-    ProcedureEmitter(::hilti::Builder& b,
-                     const ir::Package& package,
-                     const NameMap& names,
-                     ir::FunctionId id,
-                     std::optional<::hilti::declaration::Linkage> linkage = std::nullopt)
-        : ProceduralOps(package, names), _b(b), _id(id), _linkage(linkage) {}
-
-    ::hilti::Declaration* emit() {
-        const auto& fn = package_.function(_id);
-        const auto& names = names_.at(_id.index);
-        auto meta = metaFor(package_, fn.span);
-        ::hilti::declaration::Parameters params;
-        for ( size_t i = 0; i < fn.parameters().size(); ++i ) {
-            auto name = fmt("arg_%zu", i);
-            params.push_back(parameterFor(_b, package_, name, fn.parameters()[i], meta));
-            arguments_.emplace(i, Storage{.name = std::move(name)});
-        }
-
-        auto* body = _b.statementBlock(meta);
-        LocalBuilder fb(_b.context(), body);
-        _emitBody(fb, fn.root_region, [this](LocalBuilder& b, ir::InstId id) {
-            if ( ! _lowerProcedural(b, id) )
-                ::hilti::util::cannotBeReached();
-        });
-
-        return _b.function(::hilti::ID(names.function),
-                           resultType(_b, package_, fn.result_type),
-                           params,
-                           body,
-                           ::hilti::type::function::Flavor::Function,
-                           _linkage.value_or(names.root ? ::hilti::declaration::Linkage::Public :
-                                                          ::hilti::declaration::Linkage::Private),
-                           names.root ? ::hilti::type::function::CallingConvention::Extern :
-                                        ::hilti::type::function::CallingConvention::Standard,
-                           {},
-                           meta);
-    }
-
-private:
-    ::hilti::Builder& _b;
-    ir::FunctionId _id;
-    std::optional<::hilti::declaration::Linkage> _linkage;
 };
 
 } // namespace
@@ -1955,7 +1907,7 @@ static void lowerParserEntry(::hilti::Builder& builder,
                              size_t index,
                              ::hilti::Declarations& decls) {
     auto meta = metaFor(package, package.function(root.function).span);
-    const auto& names_root = names.at(root.function.index);
+    const auto& names_root = names.functions.at(root.function.index);
     const auto& entry = names.parser_entries.at(index);
     const auto& parse1 = entry.parse1;
     const auto& parser = entry.parser;
@@ -2197,7 +2149,7 @@ LoweringResult lower(::hilti::Builder& builder,
     for ( size_t i = 0; i < package.functions().size(); ++i ) {
         auto id = ir::FunctionId{static_cast<uint32_t>(i)};
         if ( package.function(id).parser() )
-            decls.push_back(lowerResultType(builder, package, id, names.at(id.index)));
+            decls.push_back(lowerResultType(builder, package, id, names.functions.at(id.index)));
     }
     // The location that a caught gap's exception carries, which the runtime's HILTI declaration only offers for other
     // exception types.
@@ -2220,16 +2172,13 @@ LoweringResult lower(::hilti::Builder& builder,
             decls.push_back(lowerForeignFunction(builder, package, ir::ForeignFunctionId{static_cast<uint32_t>(i)}));
     for ( size_t i = 0; i < package.functions().size(); ++i ) {
         auto id = ir::FunctionId{static_cast<uint32_t>(i)};
-        if ( package.function(id).parser() )
-            decls.push_back(FunctionEmitter(builder, package, names, id).emit());
-        else
-            decls.push_back(ProcedureEmitter(builder, package, names, id, initializerLinkage(package, id)).emit());
+        decls.push_back(FunctionEmitter(builder, package, names, id).emit());
     }
     for ( size_t i = 0; i < package.globals().size(); ++i ) {
         const auto id = ir::GlobalId{static_cast<uint32_t>(i)};
         const auto& global = package.global(id);
         auto meta = metaFor(package, global.span);
-        auto* init = builder.call(moduleLevel(names.at(global.initializer.index).function), {}, meta);
+        auto* init = builder.call(moduleLevel(names.functions.at(global.initializer.index).function), {}, meta);
         decls.push_back(builder.global(::hilti::ID(names.globals.at(id.index)),
                                        targetType(builder, package, global.type),
                                        init,
