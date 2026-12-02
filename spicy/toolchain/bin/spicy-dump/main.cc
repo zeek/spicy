@@ -116,8 +116,6 @@ void SpicyDump::usage() {
            "  -X | --debug-addl <addl>        Implies -d and adds selected additional instrumentation "
            "(comma-separated; see 'help' for list).\n"
            "  -Z | --enable-profiling         Report profiling statistics after execution.\n"
-           "       --strict-public-api        Skip optimizations that change the public C++ API of generated code.\n"
-           "       --no-strict-public-api     Allow optimizations that change the public C++ API of generated code.\n"
            "\n"
            "Environment variables:\n"
            "\n"
@@ -227,13 +225,9 @@ void SpicyDump::parseOptions(int argc, char** argv) {
                 driver_options.enable_profiling = true;
                 break;
 
-            case OptStrictPublicAPI:
-                hilti_compiler_options.public_api_mode = hilti::Options::PublicAPIMode::Strict;
-                break;
+            case OptStrictPublicAPI: warnDeprecatedPublicAPIOption("--strict-public-api"); break;
 
-            case OptNoStrictPublicAPI:
-                hilti_compiler_options.public_api_mode = hilti::Options::PublicAPIMode::NonStrict;
-                break;
+            case OptNoStrictPublicAPI: warnDeprecatedPublicAPIOption("--no-strict-public-api"); break;
 
             case 'h': usage(); exit(0);
 

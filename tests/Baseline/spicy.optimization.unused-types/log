@@ -185,6 +185,16 @@
 [debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_foo__Pub2_stage2
 [debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_foo__Pub2_stage2
 [debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_foo__Pub2_stage2
+[debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_foo__Pub2_stage2
+[debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_foo__Pub2_stage2
+[debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_foo__Pub2_stage2
+[debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_stage1
+[debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_stage1
+[debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_stage1
+[debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_stage1
+[debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_stage1
+[debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_stage1
+[debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_stage1
@@ -196,8 +206,20 @@
 [debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Pub2::parse1
 [debug/optimizer]       - deleting function state: foo::Pub2::parse1
+[debug/optimizer]       - deleting function state: foo::Pub2::parse1
+[debug/optimizer]       - deleting function state: foo::Pub2::parse1
+[debug/optimizer]       - deleting function state: foo::Pub2::parse1
+[debug/optimizer]       - deleting function state: foo::Pub2::parse1
 [debug/optimizer]       - deleting function state: foo::Pub2::parse2
 [debug/optimizer]       - deleting function state: foo::Pub2::parse2
+[debug/optimizer]       - deleting function state: foo::Pub2::parse2
+[debug/optimizer]       - deleting function state: foo::Pub2::parse2
+[debug/optimizer]       - deleting function state: foo::Pub2::parse2
+[debug/optimizer]       - deleting function state: foo::Pub2::parse2
+[debug/optimizer]       - deleting function state: foo::Pub2::parse3
+[debug/optimizer]       - deleting function state: foo::Pub2::parse3
+[debug/optimizer]       - deleting function state: foo::Pub2::parse3
+[debug/optimizer]       - deleting function state: foo::Pub2::parse3
 [debug/optimizer]       - deleting function state: foo::Pub2::parse3
 [debug/optimizer]       - deleting function state: foo::Pub2::parse3
 [debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_foo__Pub3_stage2
@@ -211,6 +233,19 @@
 [debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_foo__Pub3_stage2
 [debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_foo__Pub3_stage2
 [debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_foo__Pub3_stage2
+[debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_foo__Pub3_stage2
+[debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_foo__Pub3_stage2
+[debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_foo__Pub3_stage2
+[debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_foo__Pub3_stage2
+[debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_stage1
+[debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_stage1
+[debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_stage1
+[debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_stage1
+[debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_stage1
+[debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_stage1
+[debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_stage1
+[debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_stage1
+[debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_stage1
@@ -222,8 +257,20 @@
 [debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Pub3::parse1
 [debug/optimizer]       - deleting function state: foo::Pub3::parse1
+[debug/optimizer]       - deleting function state: foo::Pub3::parse1
+[debug/optimizer]       - deleting function state: foo::Pub3::parse1
+[debug/optimizer]       - deleting function state: foo::Pub3::parse1
+[debug/optimizer]       - deleting function state: foo::Pub3::parse1
 [debug/optimizer]       - deleting function state: foo::Pub3::parse2
 [debug/optimizer]       - deleting function state: foo::Pub3::parse2
+[debug/optimizer]       - deleting function state: foo::Pub3::parse2
+[debug/optimizer]       - deleting function state: foo::Pub3::parse2
+[debug/optimizer]       - deleting function state: foo::Pub3::parse2
+[debug/optimizer]       - deleting function state: foo::Pub3::parse2
+[debug/optimizer]       - deleting function state: foo::Pub3::parse3
+[debug/optimizer]       - deleting function state: foo::Pub3::parse3
+[debug/optimizer]       - deleting function state: foo::Pub3::parse3
+[debug/optimizer]       - deleting function state: foo::Pub3::parse3
 [debug/optimizer]       - deleting function state: foo::Pub3::parse3
 [debug/optimizer]       - deleting function state: foo::Pub3::parse3
 [debug/optimizer]       - deleting module state: foo
@@ -239,6 +286,9 @@
 [debug/optimizer]       - deleting module state: foo
 [debug/optimizer]       - deleting module state: foo
 [debug/optimizer]       - deleting module state: foo
+[debug/optimizer]       - deleting module state: foo
+[debug/optimizer]       - deleting module state: foo
+[debug/optimizer]       - deleting module state: foo
 [debug/optimizer]       - updating function: foo::Priv10::_t_parse_foo__Priv10_stage2
 [debug/optimizer]       - updating function: foo::Priv10::_t_parse_foo__Priv10_stage2
 [debug/optimizer]       - updating function: foo::Priv10::_t_parse_foo__Priv10_stage2
@@ -353,6 +403,10 @@
 [debug/optimizer]       - updating function: foo::Pub2::_t_parse_stage1
 [debug/optimizer]       - updating function: foo::Pub2::_t_parse_stage1
 [debug/optimizer]       - updating function: foo::Pub2::_t_parse_stage1
+[debug/optimizer]       - updating function: foo::Pub2::_t_parse_stage1
+[debug/optimizer]       - updating function: foo::Pub2::parse1
+[debug/optimizer]       - updating function: foo::Pub2::parse2
+[debug/optimizer]       - updating function: foo::Pub2::parse3
 [debug/optimizer]       - updating function: foo::Pub3::_t_parse_foo__Pub3_stage2
 [debug/optimizer]       - updating function: foo::Pub3::_t_parse_foo__Pub3_stage2
 [debug/optimizer]       - updating function: foo::Pub3::_t_parse_foo__Pub3_stage2
@@ -369,6 +423,11 @@
 [debug/optimizer]       - updating function: foo::Pub3::_t_parse_stage1
 [debug/optimizer]       - updating function: foo::Pub3::_t_parse_stage1
 [debug/optimizer]       - updating function: foo::Pub3::_t_parse_stage1
+[debug/optimizer]       - updating function: foo::Pub3::_t_parse_stage1
+[debug/optimizer]       - updating function: foo::Pub3::_t_parse_stage1
+[debug/optimizer]       - updating function: foo::Pub3::parse1
+[debug/optimizer]       - updating function: foo::Pub3::parse2
+[debug/optimizer]       - updating function: foo::Pub3::parse3
 [debug/optimizer]       - updating module: foo
 [debug/optimizer]       - updating module: foo
 [debug/optimizer]       - updating module: foo
@@ -384,6 +443,11 @@
 [debug/optimizer]       - updating module: foo
 [debug/optimizer]       - updating module: foo
 [debug/optimizer]       - updating module: foo
+[debug/optimizer]       - updating module: foo
+[debug/optimizer]       - updating module: foo
+[debug/optimizer]       - updating module: foo
+[debug/optimizer]       - updating module: foo
+[debug/optimizer]       - updating module: foo
 [debug/optimizer]     * computed CFGs
 [debug/optimizer]     * computed CFGs
 [debug/optimizer]     * computed CFGs
@@ -408,6 +472,14 @@
 [debug/optimizer]     * computed CFGs
 [debug/optimizer]     * computed CFGs
 [debug/optimizer]     * computed CFGs
+[debug/optimizer]     * computed CFGs
+[debug/optimizer]     * computed CFGs
+[debug/optimizer]     * computed CFGs
+[debug/optimizer]     * computed CFGs
+[debug/optimizer]     * computed CFGs
+[debug/optimizer]     * computed CFGs
+[debug/optimizer]     * computed CFGs
+[debug/optimizer]     * constant-folder
 [debug/optimizer]     * constant-folder
 [debug/optimizer]     * constant-folder
 [debug/optimizer]     * constant-folder
@@ -655,6 +727,20 @@
 [debug/optimizer]     * function changed: foo::Pub2::_t_parse_foo__Pub2_stage2
 [debug/optimizer]     * function changed: foo::Pub2::_t_parse_foo__Pub2_stage2
 [debug/optimizer]     * function changed: foo::Pub2::_t_parse_foo__Pub2_stage2
+[debug/optimizer]     * function changed: foo::Pub2::_t_parse_foo__Pub2_stage2
+[debug/optimizer]     * function changed: foo::Pub2::_t_parse_foo__Pub2_stage2
+[debug/optimizer]     * function changed: foo::Pub2::_t_parse_foo__Pub2_stage2
+[debug/optimizer]     * function changed: foo::Pub2::_t_parse_foo__Pub2_stage2
+[debug/optimizer]     * function changed: foo::Pub2::_t_parse_foo__Pub2_stage2
+[debug/optimizer]     * function changed: foo::Pub2::_t_parse_stage1
+[debug/optimizer]     * function changed: foo::Pub2::_t_parse_stage1
+[debug/optimizer]     * function changed: foo::Pub2::_t_parse_stage1
+[debug/optimizer]     * function changed: foo::Pub2::_t_parse_stage1
+[debug/optimizer]     * function changed: foo::Pub2::_t_parse_stage1
+[debug/optimizer]     * function changed: foo::Pub2::_t_parse_stage1
+[debug/optimizer]     * function changed: foo::Pub2::_t_parse_stage1
+[debug/optimizer]     * function changed: foo::Pub2::_t_parse_stage1
+[debug/optimizer]     * function changed: foo::Pub2::_t_parse_stage1
 [debug/optimizer]     * function changed: foo::Pub2::_t_parse_stage1
 [debug/optimizer]     * function changed: foo::Pub2::_t_parse_stage1
 [debug/optimizer]     * function changed: foo::Pub2::_t_parse_stage1
@@ -668,10 +754,31 @@
 [debug/optimizer]     * function changed: foo::Pub2::_t_parse_stage1
 [debug/optimizer]     * function changed: foo::Pub2::parse1
 [debug/optimizer]     * function changed: foo::Pub2::parse1
+[debug/optimizer]     * function changed: foo::Pub2::parse1
+[debug/optimizer]     * function changed: foo::Pub2::parse1
+[debug/optimizer]     * function changed: foo::Pub2::parse1
+[debug/optimizer]     * function changed: foo::Pub2::parse1
+[debug/optimizer]     * function changed: foo::Pub2::parse1
+[debug/optimizer]     * function changed: foo::Pub2::parse1
+[debug/optimizer]     * function changed: foo::Pub2::parse1
+[debug/optimizer]     * function changed: foo::Pub2::parse2
+[debug/optimizer]     * function changed: foo::Pub2::parse2
+[debug/optimizer]     * function changed: foo::Pub2::parse2
+[debug/optimizer]     * function changed: foo::Pub2::parse2
+[debug/optimizer]     * function changed: foo::Pub2::parse2
+[debug/optimizer]     * function changed: foo::Pub2::parse2
+[debug/optimizer]     * function changed: foo::Pub2::parse2
 [debug/optimizer]     * function changed: foo::Pub2::parse2
 [debug/optimizer]     * function changed: foo::Pub2::parse2
 [debug/optimizer]     * function changed: foo::Pub2::parse3
 [debug/optimizer]     * function changed: foo::Pub2::parse3
+[debug/optimizer]     * function changed: foo::Pub2::parse3
+[debug/optimizer]     * function changed: foo::Pub2::parse3
+[debug/optimizer]     * function changed: foo::Pub2::parse3
+[debug/optimizer]     * function changed: foo::Pub2::parse3
+[debug/optimizer]     * function changed: foo::Pub2::parse3
+[debug/optimizer]     * function changed: foo::Pub2::parse3
+[debug/optimizer]     * function changed: foo::Pub2::parse3
 [debug/optimizer]     * function changed: foo::Pub3::_t_parse_foo__Pub3_stage2
 [debug/optimizer]     * function changed: foo::Pub3::_t_parse_foo__Pub3_stage2
 [debug/optimizer]     * function changed: foo::Pub3::_t_parse_foo__Pub3_stage2
@@ -687,6 +794,20 @@
 [debug/optimizer]     * function changed: foo::Pub3::_t_parse_foo__Pub3_stage2
 [debug/optimizer]     * function changed: foo::Pub3::_t_parse_foo__Pub3_stage2
 [debug/optimizer]     * function changed: foo::Pub3::_t_parse_foo__Pub3_stage2
+[debug/optimizer]     * function changed: foo::Pub3::_t_parse_foo__Pub3_stage2
+[debug/optimizer]     * function changed: foo::Pub3::_t_parse_foo__Pub3_stage2
+[debug/optimizer]     * function changed: foo::Pub3::_t_parse_foo__Pub3_stage2
+[debug/optimizer]     * function changed: foo::Pub3::_t_parse_foo__Pub3_stage2
+[debug/optimizer]     * function changed: foo::Pub3::_t_parse_stage1
+[debug/optimizer]     * function changed: foo::Pub3::_t_parse_stage1
+[debug/optimizer]     * function changed: foo::Pub3::_t_parse_stage1
+[debug/optimizer]     * function changed: foo::Pub3::_t_parse_stage1
+[debug/optimizer]     * function changed: foo::Pub3::_t_parse_stage1
+[debug/optimizer]     * function changed: foo::Pub3::_t_parse_stage1
+[debug/optimizer]     * function changed: foo::Pub3::_t_parse_stage1
+[debug/optimizer]     * function changed: foo::Pub3::_t_parse_stage1
+[debug/optimizer]     * function changed: foo::Pub3::_t_parse_stage1
+[debug/optimizer]     * function changed: foo::Pub3::_t_parse_stage1
 [debug/optimizer]     * function changed: foo::Pub3::_t_parse_stage1
 [debug/optimizer]     * function changed: foo::Pub3::_t_parse_stage1
 [debug/optimizer]     * function changed: foo::Pub3::_t_parse_stage1
@@ -700,8 +821,26 @@
 [debug/optimizer]     * function changed: foo::Pub3::_t_parse_stage1
 [debug/optimizer]     * function changed: foo::Pub3::parse1
 [debug/optimizer]     * function changed: foo::Pub3::parse1
+[debug/optimizer]     * function changed: foo::Pub3::parse1
+[debug/optimizer]     * function changed: foo::Pub3::parse1
+[debug/optimizer]     * function changed: foo::Pub3::parse1
+[debug/optimizer]     * function changed: foo::Pub3::parse1
+[debug/optimizer]     * function changed: foo::Pub3::parse1
+[debug/optimizer]     * function changed: foo::Pub3::parse1
 [debug/optimizer]     * function changed: foo::Pub3::parse2
 [debug/optimizer]     * function changed: foo::Pub3::parse2
+[debug/optimizer]     * function changed: foo::Pub3::parse2
+[debug/optimizer]     * function changed: foo::Pub3::parse2
+[debug/optimizer]     * function changed: foo::Pub3::parse2
+[debug/optimizer]     * function changed: foo::Pub3::parse2
+[debug/optimizer]     * function changed: foo::Pub3::parse2
+[debug/optimizer]     * function changed: foo::Pub3::parse2
+[debug/optimizer]     * function changed: foo::Pub3::parse3
+[debug/optimizer]     * function changed: foo::Pub3::parse3
+[debug/optimizer]     * function changed: foo::Pub3::parse3
+[debug/optimizer]     * function changed: foo::Pub3::parse3
+[debug/optimizer]     * function changed: foo::Pub3::parse3
+[debug/optimizer]     * function changed: foo::Pub3::parse3
 [debug/optimizer]     * function changed: foo::Pub3::parse3
 [debug/optimizer]     * function changed: foo::Pub3::parse3
 [debug/optimizer]     * module changed: foo
@@ -719,6 +858,10 @@
 [debug/optimizer]     * module changed: foo
 [debug/optimizer]     * module changed: foo
 [debug/optimizer]     * module changed: foo
+[debug/optimizer]     * module changed: foo
+[debug/optimizer]     * module changed: foo
+[debug/optimizer]     * module changed: foo
+[debug/optimizer]     * module changed: foo
 [debug/optimizer]     * resolver
 [debug/optimizer]     * resolver
 [debug/optimizer]     * resolver
@@ -741,6 +884,20 @@
 [debug/optimizer]     * resolver
 [debug/optimizer]     * resolver
 [debug/optimizer]     * resolver
+[debug/optimizer]     * resolver
+[debug/optimizer]     * resolver
+[debug/optimizer]     * resolver
+[debug/optimizer]     * resolver
+[debug/optimizer]     * resolver
+[debug/optimizer]     * resolver
+[debug/optimizer]     * resolver
+[debug/optimizer]     -> modified
+[debug/optimizer]     -> modified
+[debug/optimizer]     -> modified
+[debug/optimizer]     -> modified
+[debug/optimizer]     -> modified
+[debug/optimizer]     -> modified
+[debug/optimizer]     -> modified
 [debug/optimizer]     -> modified
 [debug/optimizer]     -> modified
 [debug/optimizer]     -> modified
@@ -781,6 +938,22 @@
 [debug/optimizer]   [<no location>] QualifiedType "tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>>" -> QualifiedType "optional<hilti::RecoverableFailure>" (propagating return type to use)
 [debug/optimizer]   [<no location>] QualifiedType "tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>>" -> QualifiedType "optional<hilti::RecoverableFailure>" (propagating return type to use)
 [debug/optimizer]   [<no location>] QualifiedType "tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>>" -> QualifiedType "optional<hilti::RecoverableFailure>" (propagating return type to use)
+[debug/optimizer]   [<no location>] QualifiedType "tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>>" -> QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" (propagating new return type to corresponding field)
+[debug/optimizer]   [<no location>] QualifiedType "tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>>" -> QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" (propagating new return type to corresponding field)
+[debug/optimizer]   [<no location>] QualifiedType "tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>>" -> QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" (propagating new return type)
+[debug/optimizer]   [<no location>] QualifiedType "tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>>" -> QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" (propagating new return type)
+[debug/optimizer]   [<no location>] QualifiedType "tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>>" -> QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" (propagating new return type)
+[debug/optimizer]   [<no location>] QualifiedType "tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>>" -> QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" (propagating new return type)
+[debug/optimizer]   [<no location>] QualifiedType "tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>>" -> QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" (propagating return type to use)
+[debug/optimizer]   [<no location>] QualifiedType "tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>>" -> QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" (propagating return type to use)
+[debug/optimizer]   [<no location>] QualifiedType "tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>>" -> QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" (propagating return type to use)
+[debug/optimizer]   [<no location>] QualifiedType "tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>>" -> QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" (propagating return type to use)
+[debug/optimizer]   [<no location>] QualifiedType "tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>>" -> QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" (propagating return type to use)
+[debug/optimizer]   [<no location>] QualifiedType "tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>>" -> QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" (propagating return type to use)
+[debug/optimizer]   [<no location>] ctor::Coerced "(_t_cur, _t_lah, _t_lahe, _t_error)" -> ctor::Tuple "(_t_lah, _t_error)" (propagating return to smaller tuple)
+[debug/optimizer]   [<no location>] ctor::Coerced "(_t_cur, _t_lah, _t_lahe, _t_error)" -> ctor::Tuple "(_t_lah, _t_error)" (propagating return to smaller tuple)
+[debug/optimizer]   [<no location>] declaration::Field "iterator<stream> _t_begin &internal &needed-by-feature="uses_random_access";" -> null (removing unused member)
+[debug/optimizer]   [<no location>] declaration::Field "iterator<stream> _t_begin &internal &needed-by-feature="uses_random_access";" -> null (removing unused member)
 [debug/optimizer]   [<no location>] declaration::Field "iterator<stream> _t_begin &internal &needed-by-feature="uses_random_access";" -> null (removing unused member)
 [debug/optimizer]   [<no location>] declaration::Field "iterator<stream> _t_begin &internal &needed-by-feature="uses_random_access";" -> null (removing unused member)
 [debug/optimizer]   [<no location>] declaration::Field "iterator<stream> _t_begin &internal &needed-by-feature="uses_random_access";" -> null (removing unused member)
@@ -819,6 +992,8 @@
 [debug/optimizer]   [<no location>] declaration::Field "optional<iterator<stream>> _t_position_update &internal &needed-by-feature="uses_random_access";" -> null (removing unused member)
 [debug/optimizer]   [<no location>] declaration::Field "optional<iterator<stream>> _t_position_update &internal &needed-by-feature="uses_random_access";" -> null (removing unused member)
 [debug/optimizer]   [<no location>] declaration::Field "optional<iterator<stream>> _t_position_update &internal &needed-by-feature="uses_random_access";" -> null (removing unused member)
+[debug/optimizer]   [<no location>] declaration::Field "optional<iterator<stream>> _t_position_update &internal &needed-by-feature="uses_random_access";" -> null (removing unused member)
+[debug/optimizer]   [<no location>] declaration::Field "optional<iterator<stream>> _t_position_update &internal &needed-by-feature="uses_random_access";" -> null (removing unused member)
 [debug/optimizer]   [<no location>] declaration::Field "spicy_rt::Parser _t_parser &static &internal &needed-by-feature="supports_filters" &needed-by-feature="supports_sinks";" -> null (removing unused member)
 [debug/optimizer]   [<no location>] declaration::Field "spicy_rt::Parser _t_parser &static &internal &needed-by-feature="supports_filters" &needed-by-feature="supports_sinks";" -> null (removing unused member)
 [debug/optimizer]   [<no location>] declaration::Field "spicy_rt::Parser _t_parser &static &internal &needed-by-feature="supports_filters" &needed-by-feature="supports_sinks";" -> null (removing unused member)
@@ -831,6 +1006,10 @@
 [debug/optimizer]   [<no location>] declaration::Field "spicy_rt::SinkState _t_sink &internal &needed-by-feature="supports_sinks";" -> null (removing unused member)
 [debug/optimizer]   [<no location>] declaration::Field "spicy_rt::SinkState _t_sink &internal &needed-by-feature="supports_sinks";" -> null (removing unused member)
 [debug/optimizer]   [<no location>] declaration::Field "spicy_rt::SinkState _t_sink &internal &needed-by-feature="supports_sinks";" -> null (removing unused member)
+[debug/optimizer]   [<no location>] declaration::Field "spicy_rt::SinkState _t_sink &internal &needed-by-feature="supports_sinks";" -> null (removing unused member)
+[debug/optimizer]   [<no location>] declaration::Field "spicy_rt::SinkState _t_sink &internal &needed-by-feature="supports_sinks";" -> null (removing unused member)
+[debug/optimizer]   [<no location>] declaration::Field "strong_ref<spicy_rt::Filters> _t_filters &internal &needed-by-feature="supports_filters";" -> null (removing unused member)
+[debug/optimizer]   [<no location>] declaration::Field "strong_ref<spicy_rt::Filters> _t_filters &internal &needed-by-feature="supports_filters";" -> null (removing unused member)
 [debug/optimizer]   [<no location>] declaration::Field "strong_ref<spicy_rt::Filters> _t_filters &internal &needed-by-feature="supports_filters";" -> null (removing unused member)
 [debug/optimizer]   [<no location>] declaration::Field "strong_ref<spicy_rt::Filters> _t_filters &internal &needed-by-feature="supports_filters";" -> null (removing unused member)
 [debug/optimizer]   [<no location>] declaration::Field "strong_ref<spicy_rt::Filters> _t_filters &internal &needed-by-feature="supports_filters";" -> null (removing unused member)
@@ -843,6 +1022,10 @@
 [debug/optimizer]   [<no location>] declaration::Field "uint<64> _t_offset &internal &needed-by-feature="uses_offset";" -> null (removing unused member)
 [debug/optimizer]   [<no location>] declaration::Field "uint<64> _t_offset &internal &needed-by-feature="uses_offset";" -> null (removing unused member)
 [debug/optimizer]   [<no location>] declaration::Field "uint<64> _t_offset &internal &needed-by-feature="uses_offset";" -> null (removing unused member)
+[debug/optimizer]   [<no location>] declaration::Field "uint<64> _t_offset &internal &needed-by-feature="uses_offset";" -> null (removing unused member)
+[debug/optimizer]   [<no location>] declaration::Field "uint<64> _t_offset &internal &needed-by-feature="uses_offset";" -> null (removing unused member)
+[debug/optimizer]   [<no location>] declaration::Field "weak_ref<const stream> _t_stream &internal &needed-by-feature="uses_stream";" -> null (removing unused member)
+[debug/optimizer]   [<no location>] declaration::Field "weak_ref<const stream> _t_stream &internal &needed-by-feature="uses_stream";" -> null (removing unused member)
 [debug/optimizer]   [<no location>] declaration::Field "weak_ref<const stream> _t_stream &internal &needed-by-feature="uses_stream";" -> null (removing unused member)
 [debug/optimizer]   [<no location>] declaration::Field "weak_ref<const stream> _t_stream &internal &needed-by-feature="uses_stream";" -> null (removing unused member)
 [debug/optimizer]   [<no location>] declaration::Field "weak_ref<const stream> _t_stream &internal &needed-by-feature="uses_stream";" -> null (removing unused member)
@@ -874,7 +1057,7 @@
 [debug/optimizer]   [<no location>] expression::Coerced "_t_result" -> operator_::struct_::MemberCall "(*self)._t_parse_foo__Priv4_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error)"
 [debug/optimizer]   [<no location>] expression::Coerced "_t_result" -> operator_::struct_::MemberCall "(*self)._t_parse_foo__Priv5_stage2(_t_cur, _t_lah, _t_lahe, _t_error)"
 [debug/optimizer]   [<no location>] expression::Coerced "_t_result" -> operator_::struct_::MemberCall "(*self)._t_parse_foo__Priv6_stage2(_t_cur, _t_lah, _t_lahe, _t_error)"
-[debug/optimizer]   [<no location>] expression::Coerced "_t_result" -> operator_::struct_::MemberCall "(*self)._t_parse_foo__Pub2_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error)"
+[debug/optimizer]   [<no location>] expression::Coerced "_t_result" -> operator_::struct_::MemberCall "(*self)._t_parse_foo__Pub2_stage2(_t_cur, _t_lah, _t_lahe, _t_error)"
 [debug/optimizer]   [<no location>] expression::Coerced "_t_result" -> operator_::struct_::MemberCall "(*self)._t_parse_foo__Pub3_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error)"
 [debug/optimizer]   [<no location>] expression::Coerced "filtered" -> expression::Ctor "Null" (propagating constant value)
 [debug/optimizer]   [<no location>] expression::Coerced "filtered" -> expression::Ctor "Null" (propagating constant value)
@@ -887,16 +1070,20 @@
 [debug/optimizer]   [<no location>] expression::Coerced "filtered" -> expression::Ctor "Null" (propagating constant value)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_cur, _t_error)" -> expression::Ctor "(_t_error)" (removing unused arguments from method call)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_cur, _t_error)" -> expression::Ctor "(_t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_cur, _t_lah, _t_error)" -> expression::Ctor "(_t_lah, _t_error)" (removing unused arguments from method call)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_cur, _t_error)" (removing unused arguments from method call)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_cur, _t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_cur, _t_lah, _t_error)" (removing unused arguments from method call)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_error)" (removing unused arguments from method call)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_error)" (removing unused arguments from method call)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_error)" (removing unused arguments from method call)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_lah, _t_error)" (removing unused arguments from method call)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" -> expression::Name "_t_error" (propagating return to single element)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" -> expression::Name "_t_error" (propagating return to single element)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" -> expression::Name "_t_error" (propagating return to single element)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" -> expression::Name "_t_error" (propagating return to single element)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" (removing unused arguments from method call)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" (removing unused arguments from method call)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" (removing unused arguments from method call)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" (removing unused arguments from method call)
@@ -907,10 +1094,18 @@
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_data, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error)" (removing unused arguments from method call)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_data, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error)" (removing unused arguments from method call)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_data, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_data, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error)" (removing unused arguments from method call)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_data, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" (removing unused arguments from method call)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_data, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" (removing unused arguments from method call)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_data, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" (removing unused arguments from method call)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_data, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_data, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error)" -> expression::Ctor "(_t_cur, _t_lah, _t_lahe, _t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" (removing unused arguments from method call)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_data, begin(_t_ncur), _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" (removing unused arguments from method call)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_data, begin(_t_ncur), _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" (removing unused arguments from method call)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_data, begin(_t_ncur), _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" (removing unused arguments from method call)
@@ -929,7 +1124,26 @@
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_data, begin(_t_ncur), _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" (removing unused arguments from method call)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_data, begin(_t_ncur), _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" (removing unused arguments from method call)
 [debug/optimizer]   [<no location>] expression::Ctor "(_t_data, begin(_t_ncur), _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" (removing unused arguments from method call)
-[debug/optimizer]   [<no location>] expression::Name "_t_begin" -> renaming reference "_t_begin" -> "_t_begin_"
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_data, begin(_t_ncur), _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_data, begin(_t_ncur), _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_data, begin(_t_ncur), _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_data, begin(_t_ncur), _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_data, begin(_t_ncur), _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_data, begin(_t_ncur), _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_lah, _t_error)" -> expression::Ctor "(_t_lah)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_lah, _t_error)" -> expression::Name "_t_lah" (propagating return to single element)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_ncur, move(_t_lahead), _t_error)" -> expression::Ctor "(move(_t_lahead))" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_ncur, move(_t_lahead), _t_error)" -> expression::Ctor "(move(_t_lahead))" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_ncur, move(_t_lahead), _t_error)" -> expression::Ctor "(move(_t_lahead))" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_ncur, move(_t_lahead), _t_error)" -> expression::Ctor "(move(_t_lahead), _t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_ncur, move(_t_lahead), _t_error)" -> expression::Ctor "(move(_t_lahead), _t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_ncur, move(_t_lahead), _t_error)" -> expression::Ctor "(move(_t_lahead), _t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_ncur, move(_t_lahead), _t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_ncur, move(_t_lahead), _t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_ncur, move(_t_lahead), _t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_ncur, move(_t_lahead), _t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_ncur, move(_t_lahead), _t_error)" (removing unused arguments from method call)
+[debug/optimizer]   [<no location>] expression::Ctor "(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Ctor "(_t_ncur, move(_t_lahead), _t_error)" (removing unused arguments from method call)
 [debug/optimizer]   [<no location>] expression::Name "_t_begin" -> renaming reference "_t_begin" -> "_t_begin_"
 [debug/optimizer]   [<no location>] expression::Name "_t_begin" -> renaming reference "_t_begin" -> "_t_begin_"
 [debug/optimizer]   [<no location>] expression::Name "_t_begin" -> renaming reference "_t_begin" -> "_t_begin_"
@@ -984,14 +1198,23 @@
 [debug/optimizer]   [<no location>] operator_::tuple::CustomAssign "(_t_cur, _t_lah, _t_lahe, _t_error) = (*self).x._t_parse_stage1(_t_cur, _t_lah, _t_lahe, _t_error)" -> expression::Assign "_t_error = (*self).x._t_parse_stage1(_t_cur, _t_lah, _t_lahe, _t_error)" (removing tuple from propagated return)
 [debug/optimizer]   [<no location>] operator_::tuple::CustomAssign "(_t_cur, _t_lah, _t_lahe, _t_error) = move(_t_transient__anon)._t_parse_stage1(_t_cur, _t_lah, _t_lahe, _t_error)" -> expression::Assign "_t_error = move(_t_transient__anon)._t_parse_stage1(_t_cur, _t_lah, _t_lahe, _t_error)" (removing tuple from propagated return)
 [debug/optimizer]   [<no location>] operator_::tuple::CustomAssign "(_t_cur, _t_lah, _t_lahe, _t_error) = move(_t_transient__anon_2)._t_parse_stage1(_t_cur, _t_lah, _t_lahe, _t_error)" -> expression::Assign "_t_error = move(_t_transient__anon_2)._t_parse_stage1(_t_cur, _t_lah, _t_lahe, _t_error)" (removing tuple from propagated return)
+[debug/optimizer]   [<no location>] operator_::tuple::CustomAssign "(_t_lahead, _t_error) = (*_t_unit)._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Assign "_t_lahead = (*_t_unit)._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" (removing tuple from propagated return)
+[debug/optimizer]   [<no location>] operator_::tuple::CustomAssign "(_t_lahead, _t_error) = (*move(_t_unit))._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Assign "_t_lahead = (*move(_t_unit))._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" (removing tuple from propagated return)
+[debug/optimizer]   [<no location>] operator_::tuple::CustomAssign "(_t_lahead, _t_error) = (*move(_t_unit))._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Assign "_t_lahead = (*move(_t_unit))._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" (removing tuple from propagated return)
+[debug/optimizer]   [<no location>] operator_::tuple::CustomAssign "(_t_ncur, _t_lahead, _t_lahead_end, _t_error) = (*_t_unit)._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Assign "(_t_lahead, _t_error) = (*_t_unit)._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" (removing elements from propagated tuple)
+[debug/optimizer]   [<no location>] operator_::tuple::CustomAssign "(_t_ncur, _t_lahead, _t_lahead_end, _t_error) = (*_t_unit)._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Assign "(_t_lahead, _t_error) = (*_t_unit)._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" (removing elements from propagated tuple)
+[debug/optimizer]   [<no location>] operator_::tuple::CustomAssign "(_t_ncur, _t_lahead, _t_lahead_end, _t_error) = (*move(_t_unit))._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Assign "(_t_lahead, _t_error) = (*move(_t_unit))._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" (removing elements from propagated tuple)
+[debug/optimizer]   [<no location>] operator_::tuple::CustomAssign "(_t_ncur, _t_lahead, _t_lahead_end, _t_error) = (*move(_t_unit))._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Assign "(_t_lahead, _t_error) = (*move(_t_unit))._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" (removing elements from propagated tuple)
+[debug/optimizer]   [<no location>] operator_::tuple::CustomAssign "(_t_ncur, _t_lahead, _t_lahead_end, _t_error) = (*move(_t_unit))._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Assign "(_t_lahead, _t_error) = (*move(_t_unit))._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" (removing elements from propagated tuple)
+[debug/optimizer]   [<no location>] operator_::tuple::CustomAssign "(_t_ncur, _t_lahead, _t_lahead_end, _t_error) = (*move(_t_unit))._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Assign "(_t_lahead, _t_error) = (*move(_t_unit))._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" (removing elements from propagated tuple)
 [debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:13:14-13:20" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); hilti::debugDedent("spicy"); _t_result = (_t_cur, _t_lah, _t_lahe, _t_error); return (_t_cur, _t_lah, _t_lahe, _t_error); }" -> constant propagation
 [debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:13:14-13:20" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); hilti::debugIndent("spicy"); local iterator<stream> _t_begin_ = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Priv1_stage2(_t_cur, _t_lah, _t_lahe, _t_error); return _t_result; }" -> inlining child block
 [debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:13:14-13:20" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); try { hilti::debugIndent("spicy"); local iterator<stream> _t_begin = begin(_t_cur); local strong_ref<stream> filtered = Null; if ( ! Null ) _t_result = (*self)._t_parse_foo__Priv1_stage2(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); } catch ( hilti::SystemException _t_except ) throw; return _t_result; }" -> constant propagation
 [debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:13:14-13:20" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); { hilti::debugIndent("spicy"); local iterator<stream> _t_begin_ = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Priv1_stage2(_t_cur, _t_lah, _t_lahe, _t_error); } return _t_result; }" -> inlining child block
 [debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:16:20-16:26" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); hilti::debugDedent("spicy"); _t_result = (_t_cur, _t_lah, _t_lahe, _t_error); return (_t_cur, _t_lah, _t_lahe, _t_error); }" -> constant propagation
-[debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:16:20-16:26" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); hilti::debugIndent("spicy"); local iterator<stream> _t_begin_ = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Pub2_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); return _t_result; }" -> inlining child block
+[debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:16:20-16:26" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); hilti::debugIndent("spicy"); local iterator<stream> _t_begin_ = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Pub2_stage2(_t_cur, _t_lah, _t_lahe, _t_error); return _t_result; }" -> inlining child block
 [debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:16:20-16:26" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); try { hilti::debugIndent("spicy"); local iterator<stream> _t_begin = begin(_t_cur); local strong_ref<stream> filtered = Null; if ( ! Null ) _t_result = (*self)._t_parse_foo__Pub2_stage2(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); } catch ( hilti::SystemException _t_except ) throw; return _t_result; }" -> constant propagation
-[debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:16:20-16:26" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); { hilti::debugIndent("spicy"); local iterator<stream> _t_begin_ = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Pub2_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); } return _t_result; }" -> inlining child block
+[debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:16:20-16:26" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); { hilti::debugIndent("spicy"); local iterator<stream> _t_begin_ = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Pub2_stage2(_t_cur, _t_lah, _t_lahe, _t_error); } return _t_result; }" -> inlining child block
 [debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:19:14-19:20" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); hilti::debugDedent("spicy"); _t_result = (_t_cur, _t_lah, _t_lahe, _t_error); return (_t_cur, _t_lah, _t_lahe, _t_error); }" -> constant propagation
 [debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:19:14-19:20" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); hilti::debugIndent("spicy"); local iterator<stream> _t_begin_ = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Priv2_stage2(_t_cur, _t_lah, _t_lahe, _t_error); return _t_result; }" -> inlining child block
 [debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:19:14-19:20" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); try { hilti::debugIndent("spicy"); local iterator<stream> _t_begin = begin(_t_cur); local strong_ref<stream> filtered = Null; if ( ! Null ) _t_result = (*self)._t_parse_foo__Priv2_stage2(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); } catch ( hilti::SystemException _t_except ) throw; return _t_result; }" -> constant propagation
@@ -1020,10 +1243,10 @@
 [debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:29:20-32:1" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); local Priv5 _t_transient__anon_2; # "<...>/unused-types.spicy:27:14-27:20" # Begin parsing production: Unit: foo__Priv5_2 -> _t_transient__anon_2 = default<foo::Priv5>(); (_t_cur, _t_lah, _t_lahe, _t_error) = move(_t_transient__anon_2)._t_parse_stage1(_t_data, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); # End parsing production: Unit: foo__Priv5_2 -> { # "<...>/unused-types.spicy:28:14-28:20" # Begin parsing production: Unit: foo__Priv6_2 -> (*self).x = default<foo::Priv6>(); (_t_cur, _t_lah, _t_lahe, _t_error) = (*self).x._t_parse_stage1(_t_data, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); # End parsing production: Unit: foo__Priv6_2 -> } hilti::debugDedent("spicy"); _t_result = (_t_cur, _t_lah, _t_lahe, _t_error); return (_t_cur, _t_lah, _t_lahe, _t_error); }" -> inlining child block
 [debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:29:20-32:1" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); try { hilti::debugIndent("spicy"); local iterator<stream> _t_begin = begin(_t_cur); local strong_ref<stream> filtered = Null; if ( ! Null ) _t_result = (*self)._t_parse_foo__Pub3_stage2(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); } catch ( hilti::SystemException _t_except ) throw; return _t_result; }" -> constant propagation
 [debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:29:20-32:1" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); { hilti::debugIndent("spicy"); local iterator<stream> _t_begin_ = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Pub3_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); } return _t_result; }" -> inlining child block
-[debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:43:22-46:1" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); hilti::debugDedent("spicy"); _t_result = (_t_cur, _t_lah, _t_lahe, _t_error); return (_t_cur, _t_lah, _t_lahe, _t_error); }" -> constant propagation
-[debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:43:22-46:1" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); hilti::debugIndent("spicy"); local iterator<stream> _t_begin_ = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Priv10_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); return _t_result; }" -> inlining child block
-[debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:43:22-46:1" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); try { hilti::debugIndent("spicy"); local iterator<stream> _t_begin = begin(_t_cur); local strong_ref<stream> filtered = Null; if ( ! Null ) _t_result = (*self)._t_parse_foo__Priv10_stage2(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); } catch ( hilti::SystemException _t_except ) throw; return _t_result; }" -> constant propagation
-[debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:43:22-46:1" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); { hilti::debugIndent("spicy"); local iterator<stream> _t_begin_ = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Priv10_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); } return _t_result; }" -> inlining child block
+[debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:47:22-50:1" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); hilti::debugDedent("spicy"); _t_result = (_t_cur, _t_lah, _t_lahe, _t_error); return (_t_cur, _t_lah, _t_lahe, _t_error); }" -> constant propagation
+[debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:47:22-50:1" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); hilti::debugIndent("spicy"); local iterator<stream> _t_begin_ = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Priv10_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); return _t_result; }" -> inlining child block
+[debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:47:22-50:1" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); try { hilti::debugIndent("spicy"); local iterator<stream> _t_begin = begin(_t_cur); local strong_ref<stream> filtered = Null; if ( ! Null ) _t_result = (*self)._t_parse_foo__Priv10_stage2(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); } catch ( hilti::SystemException _t_except ) throw; return _t_result; }" -> constant propagation
+[debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-types.spicy:47:22-50:1" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); { hilti::debugIndent("spicy"); local iterator<stream> _t_begin_ = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Priv10_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); } return _t_result; }" -> inlining child block
 [debug/optimizer]   [<no location>] statement::Block "{ _t_result = (*self)._t_parse_foo__Priv10_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); }" -> inlining block
 [debug/optimizer]   [<no location>] statement::Block "{ _t_result = (*self)._t_parse_foo__Priv1_stage2(_t_cur, _t_lah, _t_lahe, _t_error); }" -> inlining block
 [debug/optimizer]   [<no location>] statement::Block "{ _t_result = (*self)._t_parse_foo__Priv2_stage2(_t_cur, _t_lah, _t_lahe, _t_error); }" -> inlining block
@@ -1031,7 +1254,7 @@
 [debug/optimizer]   [<no location>] statement::Block "{ _t_result = (*self)._t_parse_foo__Priv4_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); }" -> inlining block
 [debug/optimizer]   [<no location>] statement::Block "{ _t_result = (*self)._t_parse_foo__Priv5_stage2(_t_cur, _t_lah, _t_lahe, _t_error); }" -> inlining block
 [debug/optimizer]   [<no location>] statement::Block "{ _t_result = (*self)._t_parse_foo__Priv6_stage2(_t_cur, _t_lah, _t_lahe, _t_error); }" -> inlining block
-[debug/optimizer]   [<no location>] statement::Block "{ _t_result = (*self)._t_parse_foo__Pub2_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); }" -> inlining block
+[debug/optimizer]   [<no location>] statement::Block "{ _t_result = (*self)._t_parse_foo__Pub2_stage2(_t_cur, _t_lah, _t_lahe, _t_error); }" -> inlining block
 [debug/optimizer]   [<no location>] statement::Block "{ _t_result = (*self)._t_parse_foo__Pub3_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); }" -> inlining block
 [debug/optimizer]   [<no location>] statement::Block "{ hilti::debugIndent("spicy"); local iterator<stream> _t_begin_ = begin(_t_cur); local stream& filtered = Null; _t_result = (*self)._t_parse_foo__Priv10_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); }" -> inlining block
 [debug/optimizer]   [<no location>] statement::Block "{ hilti::debugIndent("spicy"); local iterator<stream> _t_begin_ = begin(_t_cur); local stream& filtered = Null; _t_result = (*self)._t_parse_foo__Priv1_stage2(_t_cur, _t_lah, _t_lahe, _t_error); }" -> inlining block
@@ -1040,10 +1263,18 @@
 [debug/optimizer]   [<no location>] statement::Block "{ hilti::debugIndent("spicy"); local iterator<stream> _t_begin_ = begin(_t_cur); local stream& filtered = Null; _t_result = (*self)._t_parse_foo__Priv4_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); }" -> inlining block
 [debug/optimizer]   [<no location>] statement::Block "{ hilti::debugIndent("spicy"); local iterator<stream> _t_begin_ = begin(_t_cur); local stream& filtered = Null; _t_result = (*self)._t_parse_foo__Priv5_stage2(_t_cur, _t_lah, _t_lahe, _t_error); }" -> inlining block
 [debug/optimizer]   [<no location>] statement::Block "{ hilti::debugIndent("spicy"); local iterator<stream> _t_begin_ = begin(_t_cur); local stream& filtered = Null; _t_result = (*self)._t_parse_foo__Priv6_stage2(_t_cur, _t_lah, _t_lahe, _t_error); }" -> inlining block
-[debug/optimizer]   [<no location>] statement::Block "{ hilti::debugIndent("spicy"); local iterator<stream> _t_begin_ = begin(_t_cur); local stream& filtered = Null; _t_result = (*self)._t_parse_foo__Pub2_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); }" -> inlining block
+[debug/optimizer]   [<no location>] statement::Block "{ hilti::debugIndent("spicy"); local iterator<stream> _t_begin_ = begin(_t_cur); local stream& filtered = Null; _t_result = (*self)._t_parse_foo__Pub2_stage2(_t_cur, _t_lah, _t_lahe, _t_error); }" -> inlining block
 [debug/optimizer]   [<no location>] statement::Block "{ hilti::debugIndent("spicy"); local iterator<stream> _t_begin_ = begin(_t_cur); local stream& filtered = Null; _t_result = (*self)._t_parse_foo__Pub3_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); }" -> inlining block
 [debug/optimizer]   [<no location>] statement::Declaration "local iterator<stream> _t_begin_ = begin(_t_cur);" -> statement::Expression "begin(_t_cur);" (statement result unused)
 [debug/optimizer]   [<no location>] statement::Declaration "local iterator<stream> _t_begin_ = begin(_t_cur);" -> statement::Expression "begin(_t_cur);" (statement result unused)
+[debug/optimizer]   [<no location>] statement::Declaration "local iterator<stream> _t_begin_ = begin(_t_cur);" -> statement::Expression "begin(_t_cur);" (statement result unused)
+[debug/optimizer]   [<no location>] statement::Declaration "local iterator<stream> _t_begin_ = begin(_t_cur);" -> statement::Expression "begin(_t_cur);" (statement result unused)
+[debug/optimizer]   [<no location>] statement::Declaration "local iterator<stream> _t_lahead_end;" -> null (statement result unused)
+[debug/optimizer]   [<no location>] statement::Declaration "local iterator<stream> _t_lahead_end;" -> null (statement result unused)
+[debug/optimizer]   [<no location>] statement::Declaration "local iterator<stream> _t_lahead_end;" -> null (statement result unused)
+[debug/optimizer]   [<no location>] statement::Declaration "local iterator<stream> _t_lahead_end;" -> null (statement result unused)
+[debug/optimizer]   [<no location>] statement::Declaration "local iterator<stream> _t_lahead_end;" -> null (statement result unused)
+[debug/optimizer]   [<no location>] statement::Declaration "local iterator<stream> _t_lahead_end;" -> null (statement result unused)
 [debug/optimizer]   [<no location>] statement::Declaration "local strong_ref<stream> filtered = Null;" -> statement::Expression "Null;" (statement result unused)
 [debug/optimizer]   [<no location>] statement::Declaration "local strong_ref<stream> filtered = Null;" -> statement::Expression "Null;" (statement result unused)
 [debug/optimizer]   [<no location>] statement::Declaration "local strong_ref<stream> filtered = Null;" -> statement::Expression "Null;" (statement result unused)
@@ -1146,7 +1377,7 @@
 [debug/optimizer]   [<no location>] statement::Expression "_t_result = (*self)._t_parse_foo__Priv4_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error);" -> null (Removing variable propagated to return)
 [debug/optimizer]   [<no location>] statement::Expression "_t_result = (*self)._t_parse_foo__Priv5_stage2(_t_cur, _t_lah, _t_lahe, _t_error);" -> null (Removing variable propagated to return)
 [debug/optimizer]   [<no location>] statement::Expression "_t_result = (*self)._t_parse_foo__Priv6_stage2(_t_cur, _t_lah, _t_lahe, _t_error);" -> null (Removing variable propagated to return)
-[debug/optimizer]   [<no location>] statement::Expression "_t_result = (*self)._t_parse_foo__Pub2_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error);" -> null (Removing variable propagated to return)
+[debug/optimizer]   [<no location>] statement::Expression "_t_result = (*self)._t_parse_foo__Pub2_stage2(_t_cur, _t_lah, _t_lahe, _t_error);" -> null (Removing variable propagated to return)
 [debug/optimizer]   [<no location>] statement::Expression "_t_result = (*self)._t_parse_foo__Pub3_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error);" -> null (Removing variable propagated to return)
 [debug/optimizer]   [<no location>] statement::Expression "_t_result = (_t_cur, _t_lah, _t_lahe, _t_error);" -> statement::Expression "(_t_cur, _t_lah, _t_lahe, _t_error);" (statement result unused)
 [debug/optimizer]   [<no location>] statement::Expression "_t_result = (_t_cur, _t_lah, _t_lahe, _t_error);" -> statement::Expression "(_t_cur, _t_lah, _t_lahe, _t_error);" (statement result unused)
@@ -1157,6 +1388,8 @@
 [debug/optimizer]   [<no location>] statement::Expression "_t_result = (_t_cur, _t_lah, _t_lahe, _t_error);" -> statement::Expression "(_t_cur, _t_lah, _t_lahe, _t_error);" (statement result unused)
 [debug/optimizer]   [<no location>] statement::Expression "_t_result = (_t_cur, _t_lah, _t_lahe, _t_error);" -> statement::Expression "(_t_cur, _t_lah, _t_lahe, _t_error);" (statement result unused)
 [debug/optimizer]   [<no location>] statement::Expression "_t_result = (_t_cur, _t_lah, _t_lahe, _t_error);" -> statement::Expression "(_t_cur, _t_lah, _t_lahe, _t_error);" (statement result unused)
+[debug/optimizer]   [<no location>] statement::Expression "begin(_t_cur);" -> null (removing unused expression result)
+[debug/optimizer]   [<no location>] statement::Expression "begin(_t_cur);" -> null (removing unused expression result)
 [debug/optimizer]   [<no location>] statement::Expression "begin(_t_cur);" -> null (removing unused expression result)
 [debug/optimizer]   [<no location>] statement::Expression "begin(_t_cur);" -> null (removing unused expression result)
 [debug/optimizer]   [<no location>] statement::If "if ( False ) { (*_t_unit)._t_begin = begin(_t_ncur); }" -> null (removing if statement with always-false condition)
@@ -1427,7 +1660,7 @@
 [debug/optimizer]   [<no location>] statement::If "if ( True ) { _t_result = (*self)._t_parse_foo__Priv4_stage2(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); }" -> statement::Block "{ _t_result = (*self)._t_parse_foo__Priv4_stage2(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); }" (replacing if statement with true block)
 [debug/optimizer]   [<no location>] statement::If "if ( True ) { _t_result = (*self)._t_parse_foo__Priv5_stage2(_t_cur, _t_lah, _t_lahe, _t_error); }" -> statement::Block "{ _t_result = (*self)._t_parse_foo__Priv5_stage2(_t_cur, _t_lah, _t_lahe, _t_error); }" (replacing if statement with true block)
 [debug/optimizer]   [<no location>] statement::If "if ( True ) { _t_result = (*self)._t_parse_foo__Priv6_stage2(_t_cur, _t_lah, _t_lahe, _t_error); }" -> statement::Block "{ _t_result = (*self)._t_parse_foo__Priv6_stage2(_t_cur, _t_lah, _t_lahe, _t_error); }" (replacing if statement with true block)
-[debug/optimizer]   [<no location>] statement::If "if ( True ) { _t_result = (*self)._t_parse_foo__Pub2_stage2(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); }" -> statement::Block "{ _t_result = (*self)._t_parse_foo__Pub2_stage2(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); }" (replacing if statement with true block)
+[debug/optimizer]   [<no location>] statement::If "if ( True ) { _t_result = (*self)._t_parse_foo__Pub2_stage2(_t_cur, _t_lah, _t_lahe, _t_error); }" -> statement::Block "{ _t_result = (*self)._t_parse_foo__Pub2_stage2(_t_cur, _t_lah, _t_lahe, _t_error); }" (replacing if statement with true block)
 [debug/optimizer]   [<no location>] statement::If "if ( True ) { _t_result = (*self)._t_parse_foo__Pub3_stage2(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); }" -> statement::Block "{ _t_result = (*self)._t_parse_foo__Pub3_stage2(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); }" (replacing if statement with true block)
 [debug/optimizer]   [<no location>] statement::Try "try { # "<...>/unused-types.spicy:20:14-20:20" # Begin parsing production: Unit: foo__Priv3_2 -> (*self).x = default<foo::Priv3>(); (_t_cur, _t_lah, _t_lahe, _t_error) = (*self).x._t_parse_stage1(_t_data, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); # End parsing production: Unit: foo__Priv3_2 -> } catch ( hilti::SystemException _t_except ) { throw; }" -> statement::Block "{ # "<...>/unused-types.spicy:20:14-20:20" # Begin parsing production: Unit: foo__Priv3_2 -> (*self).x = default<foo::Priv3>(); (_t_cur, _t_lah, _t_lahe, _t_error) = (*self).x._t_parse_stage1(_t_data, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); # End parsing production: Unit: foo__Priv3_2 -> }" (replacing rethrowing try/catch with just the block)
 [debug/optimizer]   [<no location>] statement::Try "try { # "<...>/unused-types.spicy:28:14-28:20" # Begin parsing production: Unit: foo__Priv6_2 -> (*self).x = default<foo::Priv6>(); (_t_cur, _t_lah, _t_lahe, _t_error) = (*self).x._t_parse_stage1(_t_data, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); # End parsing production: Unit: foo__Priv6_2 -> } catch ( hilti::SystemException _t_except ) { throw; }" -> statement::Block "{ # "<...>/unused-types.spicy:28:14-28:20" # Begin parsing production: Unit: foo__Priv6_2 -> (*self).x = default<foo::Priv6>(); (_t_cur, _t_lah, _t_lahe, _t_error) = (*self).x._t_parse_stage1(_t_data, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); # End parsing production: Unit: foo__Priv6_2 -> }" (replacing rethrowing try/catch with just the block)
@@ -1438,71 +1671,71 @@
 [debug/optimizer]   [<no location>] statement::Try "try { hilti::debugIndent("spicy"); local iterator<stream> _t_begin = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Priv4_stage2(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); } catch ( hilti::SystemException _t_except ) { throw; }" -> statement::Block "{ hilti::debugIndent("spicy"); local iterator<stream> _t_begin = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Priv4_stage2(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); }" (replacing rethrowing try/catch with just the block)
 [debug/optimizer]   [<no location>] statement::Try "try { hilti::debugIndent("spicy"); local iterator<stream> _t_begin = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Priv5_stage2(_t_cur, _t_lah, _t_lahe, _t_error); } catch ( hilti::SystemException _t_except ) { throw; }" -> statement::Block "{ hilti::debugIndent("spicy"); local iterator<stream> _t_begin = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Priv5_stage2(_t_cur, _t_lah, _t_lahe, _t_error); }" (replacing rethrowing try/catch with just the block)
 [debug/optimizer]   [<no location>] statement::Try "try { hilti::debugIndent("spicy"); local iterator<stream> _t_begin = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Priv6_stage2(_t_cur, _t_lah, _t_lahe, _t_error); } catch ( hilti::SystemException _t_except ) { throw; }" -> statement::Block "{ hilti::debugIndent("spicy"); local iterator<stream> _t_begin = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Priv6_stage2(_t_cur, _t_lah, _t_lahe, _t_error); }" (replacing rethrowing try/catch with just the block)
-[debug/optimizer]   [<no location>] statement::Try "try { hilti::debugIndent("spicy"); local iterator<stream> _t_begin = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Pub2_stage2(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); } catch ( hilti::SystemException _t_except ) { throw; }" -> statement::Block "{ hilti::debugIndent("spicy"); local iterator<stream> _t_begin = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Pub2_stage2(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); }" (replacing rethrowing try/catch with just the block)
+[debug/optimizer]   [<no location>] statement::Try "try { hilti::debugIndent("spicy"); local iterator<stream> _t_begin = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Pub2_stage2(_t_cur, _t_lah, _t_lahe, _t_error); } catch ( hilti::SystemException _t_except ) { throw; }" -> statement::Block "{ hilti::debugIndent("spicy"); local iterator<stream> _t_begin = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Pub2_stage2(_t_cur, _t_lah, _t_lahe, _t_error); }" (replacing rethrowing try/catch with just the block)
 [debug/optimizer]   [<no location>] statement::Try "try { hilti::debugIndent("spicy"); local iterator<stream> _t_begin = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Pub3_stage2(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); } catch ( hilti::SystemException _t_except ) { throw; }" -> statement::Block "{ hilti::debugIndent("spicy"); local iterator<stream> _t_begin = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__Pub3_stage2(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); }" (replacing rethrowing try/catch with just the block)
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv1%supports_filters = True;" -> disabling feature 'supports_filters' of type 'foo::Priv1' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv1%supports_sinks = True;" -> disabling feature 'supports_sinks' of type 'foo::Priv1' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv1%synchronization = True;" -> disabling feature 'synchronization' of type 'foo::Priv1' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv1%uses_offset = True;" -> disabling feature 'uses_offset' of type 'foo::Priv1' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv1%uses_random_access = True;" -> disabling feature 'uses_random_access' of type 'foo::Priv1' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv1%uses_stream = True;" -> disabling feature 'uses_stream' of type 'foo::Priv1' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv1%uses_sync_advance = True;" -> disabling feature 'uses_sync_advance' of type 'foo::Priv1' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv10%supports_filters = True;" -> disabling feature 'supports_filters' of type 'foo::Priv10' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv10%supports_sinks = True;" -> disabling feature 'supports_sinks' of type 'foo::Priv10' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv10%synchronization = True;" -> disabling feature 'synchronization' of type 'foo::Priv10' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv10%uses_offset = True;" -> disabling feature 'uses_offset' of type 'foo::Priv10' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv10%uses_random_access = True;" -> disabling feature 'uses_random_access' of type 'foo::Priv10' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv10%uses_stream = True;" -> disabling feature 'uses_stream' of type 'foo::Priv10' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv10%uses_sync_advance = True;" -> disabling feature 'uses_sync_advance' of type 'foo::Priv10' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv2%supports_filters = True;" -> disabling feature 'supports_filters' of type 'foo::Priv2' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv2%supports_sinks = True;" -> disabling feature 'supports_sinks' of type 'foo::Priv2' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv2%synchronization = True;" -> disabling feature 'synchronization' of type 'foo::Priv2' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv2%uses_offset = True;" -> disabling feature 'uses_offset' of type 'foo::Priv2' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv2%uses_random_access = True;" -> disabling feature 'uses_random_access' of type 'foo::Priv2' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv2%uses_stream = True;" -> disabling feature 'uses_stream' of type 'foo::Priv2' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv2%uses_sync_advance = True;" -> disabling feature 'uses_sync_advance' of type 'foo::Priv2' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv3%supports_filters = True;" -> disabling feature 'supports_filters' of type 'foo::Priv3' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv3%supports_sinks = True;" -> disabling feature 'supports_sinks' of type 'foo::Priv3' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv3%synchronization = True;" -> disabling feature 'synchronization' of type 'foo::Priv3' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv3%uses_offset = True;" -> disabling feature 'uses_offset' of type 'foo::Priv3' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv3%uses_random_access = True;" -> disabling feature 'uses_random_access' of type 'foo::Priv3' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv3%uses_stream = True;" -> disabling feature 'uses_stream' of type 'foo::Priv3' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv3%uses_sync_advance = True;" -> disabling feature 'uses_sync_advance' of type 'foo::Priv3' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv4%supports_filters = True;" -> disabling feature 'supports_filters' of type 'foo::Priv4' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv4%supports_sinks = True;" -> disabling feature 'supports_sinks' of type 'foo::Priv4' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv4%synchronization = True;" -> disabling feature 'synchronization' of type 'foo::Priv4' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv4%uses_offset = True;" -> disabling feature 'uses_offset' of type 'foo::Priv4' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv4%uses_random_access = True;" -> disabling feature 'uses_random_access' of type 'foo::Priv4' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv4%uses_stream = True;" -> disabling feature 'uses_stream' of type 'foo::Priv4' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv4%uses_sync_advance = True;" -> disabling feature 'uses_sync_advance' of type 'foo::Priv4' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv5%supports_filters = True;" -> disabling feature 'supports_filters' of type 'foo::Priv5' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv5%supports_sinks = True;" -> disabling feature 'supports_sinks' of type 'foo::Priv5' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv5%synchronization = True;" -> disabling feature 'synchronization' of type 'foo::Priv5' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv5%uses_offset = True;" -> disabling feature 'uses_offset' of type 'foo::Priv5' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv5%uses_random_access = True;" -> disabling feature 'uses_random_access' of type 'foo::Priv5' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv5%uses_stream = True;" -> disabling feature 'uses_stream' of type 'foo::Priv5' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv5%uses_sync_advance = True;" -> disabling feature 'uses_sync_advance' of type 'foo::Priv5' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv6%supports_filters = True;" -> disabling feature 'supports_filters' of type 'foo::Priv6' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv6%supports_sinks = True;" -> disabling feature 'supports_sinks' of type 'foo::Priv6' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv6%synchronization = True;" -> disabling feature 'synchronization' of type 'foo::Priv6' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv6%uses_offset = True;" -> disabling feature 'uses_offset' of type 'foo::Priv6' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv6%uses_random_access = True;" -> disabling feature 'uses_random_access' of type 'foo::Priv6' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv6%uses_stream = True;" -> disabling feature 'uses_stream' of type 'foo::Priv6' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Priv6%uses_sync_advance = True;" -> disabling feature 'uses_sync_advance' of type 'foo::Priv6' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Pub2%supports_filters = True;" -> disabling feature 'supports_filters' of type 'foo::Pub2' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Pub2%supports_sinks = True;" -> disabling feature 'supports_sinks' of type 'foo::Pub2' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Pub2%synchronization = True;" -> disabling feature 'synchronization' of type 'foo::Pub2' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Pub2%uses_offset = True;" -> disabling feature 'uses_offset' of type 'foo::Pub2' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Pub2%uses_random_access = True;" -> disabling feature 'uses_random_access' of type 'foo::Pub2' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Pub2%uses_stream = True;" -> disabling feature 'uses_stream' of type 'foo::Pub2' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Pub2%uses_sync_advance = True;" -> disabling feature 'uses_sync_advance' of type 'foo::Pub2' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Pub3%supports_filters = True;" -> disabling feature 'supports_filters' of type 'foo::Pub3' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Pub3%supports_sinks = True;" -> disabling feature 'supports_sinks' of type 'foo::Pub3' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Pub3%synchronization = True;" -> disabling feature 'synchronization' of type 'foo::Pub3' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Pub3%uses_offset = True;" -> disabling feature 'uses_offset' of type 'foo::Pub3' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Pub3%uses_random_access = True;" -> disabling feature 'uses_random_access' of type 'foo::Pub3' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Pub3%uses_stream = True;" -> disabling feature 'uses_stream' of type 'foo::Pub3' since it is not used
-[debug/optimizer]   [unused-types.spicy:10:1-53:30] declaration::Constant "const bool _t_feat%foo@@Pub3%uses_sync_advance = True;" -> disabling feature 'uses_sync_advance' of type 'foo::Pub3' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv1%supports_filters = True;" -> disabling feature 'supports_filters' of type 'foo::Priv1' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv1%supports_sinks = True;" -> disabling feature 'supports_sinks' of type 'foo::Priv1' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv1%synchronization = True;" -> disabling feature 'synchronization' of type 'foo::Priv1' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv1%uses_offset = True;" -> disabling feature 'uses_offset' of type 'foo::Priv1' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv1%uses_random_access = True;" -> disabling feature 'uses_random_access' of type 'foo::Priv1' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv1%uses_stream = True;" -> disabling feature 'uses_stream' of type 'foo::Priv1' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv1%uses_sync_advance = True;" -> disabling feature 'uses_sync_advance' of type 'foo::Priv1' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv10%supports_filters = True;" -> disabling feature 'supports_filters' of type 'foo::Priv10' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv10%supports_sinks = True;" -> disabling feature 'supports_sinks' of type 'foo::Priv10' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv10%synchronization = True;" -> disabling feature 'synchronization' of type 'foo::Priv10' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv10%uses_offset = True;" -> disabling feature 'uses_offset' of type 'foo::Priv10' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv10%uses_random_access = True;" -> disabling feature 'uses_random_access' of type 'foo::Priv10' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv10%uses_stream = True;" -> disabling feature 'uses_stream' of type 'foo::Priv10' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv10%uses_sync_advance = True;" -> disabling feature 'uses_sync_advance' of type 'foo::Priv10' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv2%supports_filters = True;" -> disabling feature 'supports_filters' of type 'foo::Priv2' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv2%supports_sinks = True;" -> disabling feature 'supports_sinks' of type 'foo::Priv2' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv2%synchronization = True;" -> disabling feature 'synchronization' of type 'foo::Priv2' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv2%uses_offset = True;" -> disabling feature 'uses_offset' of type 'foo::Priv2' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv2%uses_random_access = True;" -> disabling feature 'uses_random_access' of type 'foo::Priv2' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv2%uses_stream = True;" -> disabling feature 'uses_stream' of type 'foo::Priv2' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv2%uses_sync_advance = True;" -> disabling feature 'uses_sync_advance' of type 'foo::Priv2' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv3%supports_filters = True;" -> disabling feature 'supports_filters' of type 'foo::Priv3' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv3%supports_sinks = True;" -> disabling feature 'supports_sinks' of type 'foo::Priv3' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv3%synchronization = True;" -> disabling feature 'synchronization' of type 'foo::Priv3' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv3%uses_offset = True;" -> disabling feature 'uses_offset' of type 'foo::Priv3' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv3%uses_random_access = True;" -> disabling feature 'uses_random_access' of type 'foo::Priv3' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv3%uses_stream = True;" -> disabling feature 'uses_stream' of type 'foo::Priv3' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv3%uses_sync_advance = True;" -> disabling feature 'uses_sync_advance' of type 'foo::Priv3' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv4%supports_filters = True;" -> disabling feature 'supports_filters' of type 'foo::Priv4' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv4%supports_sinks = True;" -> disabling feature 'supports_sinks' of type 'foo::Priv4' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv4%synchronization = True;" -> disabling feature 'synchronization' of type 'foo::Priv4' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv4%uses_offset = True;" -> disabling feature 'uses_offset' of type 'foo::Priv4' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv4%uses_random_access = True;" -> disabling feature 'uses_random_access' of type 'foo::Priv4' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv4%uses_stream = True;" -> disabling feature 'uses_stream' of type 'foo::Priv4' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv4%uses_sync_advance = True;" -> disabling feature 'uses_sync_advance' of type 'foo::Priv4' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv5%supports_filters = True;" -> disabling feature 'supports_filters' of type 'foo::Priv5' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv5%supports_sinks = True;" -> disabling feature 'supports_sinks' of type 'foo::Priv5' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv5%synchronization = True;" -> disabling feature 'synchronization' of type 'foo::Priv5' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv5%uses_offset = True;" -> disabling feature 'uses_offset' of type 'foo::Priv5' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv5%uses_random_access = True;" -> disabling feature 'uses_random_access' of type 'foo::Priv5' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv5%uses_stream = True;" -> disabling feature 'uses_stream' of type 'foo::Priv5' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv5%uses_sync_advance = True;" -> disabling feature 'uses_sync_advance' of type 'foo::Priv5' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv6%supports_filters = True;" -> disabling feature 'supports_filters' of type 'foo::Priv6' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv6%supports_sinks = True;" -> disabling feature 'supports_sinks' of type 'foo::Priv6' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv6%synchronization = True;" -> disabling feature 'synchronization' of type 'foo::Priv6' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv6%uses_offset = True;" -> disabling feature 'uses_offset' of type 'foo::Priv6' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv6%uses_random_access = True;" -> disabling feature 'uses_random_access' of type 'foo::Priv6' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv6%uses_stream = True;" -> disabling feature 'uses_stream' of type 'foo::Priv6' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Priv6%uses_sync_advance = True;" -> disabling feature 'uses_sync_advance' of type 'foo::Priv6' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Pub2%supports_filters = True;" -> disabling feature 'supports_filters' of type 'foo::Pub2' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Pub2%supports_sinks = True;" -> disabling feature 'supports_sinks' of type 'foo::Pub2' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Pub2%synchronization = True;" -> disabling feature 'synchronization' of type 'foo::Pub2' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Pub2%uses_offset = True;" -> disabling feature 'uses_offset' of type 'foo::Pub2' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Pub2%uses_random_access = True;" -> disabling feature 'uses_random_access' of type 'foo::Pub2' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Pub2%uses_stream = True;" -> disabling feature 'uses_stream' of type 'foo::Pub2' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Pub2%uses_sync_advance = True;" -> disabling feature 'uses_sync_advance' of type 'foo::Pub2' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Pub3%supports_filters = True;" -> disabling feature 'supports_filters' of type 'foo::Pub3' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Pub3%supports_sinks = True;" -> disabling feature 'supports_sinks' of type 'foo::Pub3' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Pub3%synchronization = True;" -> disabling feature 'synchronization' of type 'foo::Pub3' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Pub3%uses_offset = True;" -> disabling feature 'uses_offset' of type 'foo::Pub3' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Pub3%uses_random_access = True;" -> disabling feature 'uses_random_access' of type 'foo::Pub3' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Pub3%uses_stream = True;" -> disabling feature 'uses_stream' of type 'foo::Pub3' since it is not used
+[debug/optimizer]   [unused-types.spicy:10:1-58:30] declaration::Constant "const bool _t_feat%foo@@Pub3%uses_sync_advance = True;" -> disabling feature 'uses_sync_advance' of type 'foo::Pub3' since it is not used
 [debug/optimizer]   [unused-types.spicy:13:1-13:21] declaration::Type "type Priv1 = struct { optional<hilti::RecoverableFailure> _t_error &always-emit &internal; };" -> null (removing unused type)
 [debug/optimizer]   [unused-types.spicy:13:14-13:20] declaration::Field "hook optional<string> _t_hook_to_string();" -> null (removing declaration for unused method)
 [debug/optimizer]   [unused-types.spicy:13:14-13:20] declaration::Field "hook void _t_on_0x25_confirmed() &needed-by-feature="synchronization";" -> null (removing declaration for unused method)
@@ -1560,10 +1793,20 @@
 [debug/optimizer]   [unused-types.spicy:13:14-13:20] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, iterator<stream> _t_begin, copy view<stream> _t_cur, copy bool _t_trim, copy int<64> _t_lah, copy iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
 [debug/optimizer]   [unused-types.spicy:13:14-13:20] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, view<stream> _t_cur, bool _t_trim, int<64> _t_lah, iterator<stream> _t_lahe, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
 [debug/optimizer]   [unused-types.spicy:13:14-13:20] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, view<stream> _t_cur, bool _t_trim, int<64> _t_lah, iterator<stream> _t_lahe, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] QualifiedType "tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>>" -> QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" (propagating new return type to corresponding field)
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] QualifiedType "tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>>" -> QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" (propagating return type to use)
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" -> QualifiedType "int<64>" (propagating new return type to corresponding field)
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" -> QualifiedType "int<64>" (propagating new return type to corresponding field)
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" -> QualifiedType "int<64>" (propagating new return type)
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" -> QualifiedType "int<64>" (propagating new return type)
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" -> QualifiedType "int<64>" (propagating return type to use)
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" -> QualifiedType "int<64>" (propagating return type to use)
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" -> QualifiedType "int<64>" (propagating return type to use)
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" -> QualifiedType "int<64>" (propagating return type to use)
 [debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Field "hook optional<string> _t_hook_to_string();" -> null (removing declaration for unused method)
 [debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Field "hook void _t_on_0x25_confirmed() &needed-by-feature="synchronization";" -> null (removing declaration for unused method)
 [debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Field "hook void _t_on_0x25_done();" -> null (removing declaration for unused method)
-[debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Field "hook void _t_on_0x25_error(string _t_except);" -> null (removing declaration for unused method)
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Field "hook void _t_on_0x25_error();" -> null (removing declaration for unused method)
 [debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Field "hook void _t_on_0x25_finally();" -> null (removing declaration for unused method)
 [debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Field "hook void _t_on_0x25_gap(uint<64> seq, uint<64> len);" -> null (removing declaration for unused method)
 [debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Field "hook void _t_on_0x25_init();" -> null (removing declaration for unused method)
@@ -1576,6 +1819,24 @@
 [debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Field "method extern view<stream> parse1(inout value_ref<stream> _t_data, optional<view<stream>> _t_cur = Null, optional<spicy_rt::UnitContext> _t_context);" -> null (removing declaration for unused method)
 [debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Field "method extern view<stream> parse2(inout value_ref<foo::Pub2> _t_unit, inout value_ref<stream> _t_data, optional<view<stream>> _t_cur = Null, optional<spicy_rt::UnitContext> _t_context);" -> null (removing declaration for unused method)
 [debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Field "method extern view<stream> parse3(inout value_ref<spicy_rt::ParsedUnit> _t_gunit, inout value_ref<stream> _t_data, optional<view<stream>> _t_cur = Null, optional<spicy_rt::UnitContext> _t_context);" -> null (removing declaration for unused method)
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Parameter "copy bool _t_trim" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Parameter "copy bool _t_trim" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Parameter "copy int<64> _t_lah" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Parameter "copy int<64> _t_lah" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Parameter "copy int<64> _t_lah" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Parameter "copy int<64> _t_lah" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Parameter "copy iterator<stream> _t_lahe" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Parameter "copy iterator<stream> _t_lahe" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Parameter "copy iterator<stream> _t_lahe" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Parameter "copy iterator<stream> _t_lahe" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Parameter "copy optional<hilti::RecoverableFailure> _t_error" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Parameter "copy optional<hilti::RecoverableFailure> _t_error" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Parameter "copy optional<hilti::RecoverableFailure> _t_error" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Parameter "copy optional<hilti::RecoverableFailure> _t_error" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Parameter "copy view<stream> _t_cur" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Parameter "copy view<stream> _t_cur" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Parameter "copy view<stream> _t_cur" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] declaration::Parameter "copy view<stream> _t_cur" -> promoting unmodified 'copy' parameter to 'in'
 [debug/optimizer]   [unused-types.spicy:16:20-16:26] operator_::struct_::MemberCall "(*self)._t_on_0x25_done()" -> expression::Ctor "default<void>()" (replacing call to unimplemented method with default value)
 [debug/optimizer]   [unused-types.spicy:16:20-16:26] operator_::struct_::MemberCall "(*self)._t_on_0x25_error(hilti::exception_what(_t_except))" -> expression::Ctor "default<void>()" (replacing call to unimplemented method with default value)
 [debug/optimizer]   [unused-types.spicy:16:20-16:26] operator_::struct_::MemberCall "(*self)._t_on_0x25_finally()" -> expression::Ctor "default<void>()" (replacing call to unimplemented method with default value)
@@ -1586,6 +1847,21 @@
 [debug/optimizer]   [unused-types.spicy:16:20-16:26] statement::Expression "default<void>();" -> removing default<void> statement
 [debug/optimizer]   [unused-types.spicy:16:20-16:26] statement::Expression "default<void>();" -> removing default<void> statement
 [debug/optimizer]   [unused-types.spicy:16:20-16:26] statement::Expression "default<void>();" -> removing default<void> statement
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] type::Function "hook void (string _t_except)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] type::Function "method int<64> (int<64> _t_lah, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] type::Function "method int<64> (int<64> _t_lah, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] type::Function "method int<64> (view<stream> _t_cur, int<64> _t_lah, iterator<stream> _t_lahe, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] type::Function "method int<64> (view<stream> _t_cur, int<64> _t_lah, iterator<stream> _t_lahe, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] type::Function "method int<64> (view<stream> _t_cur, int<64> _t_lah, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] type::Function "method int<64> (view<stream> _t_cur, int<64> _t_lah, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, iterator<stream> _t_begin, copy view<stream> _t_cur, copy bool _t_trim, copy int<64> _t_lah, copy iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, iterator<stream> _t_begin, copy view<stream> _t_cur, copy bool _t_trim, copy int<64> _t_lah, copy iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, iterator<stream> _t_begin, copy view<stream> _t_cur, copy bool _t_trim, copy int<64> _t_lah, copy iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, iterator<stream> _t_begin, copy view<stream> _t_cur, copy bool _t_trim, copy int<64> _t_lah, copy iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, view<stream> _t_cur, bool _t_trim, int<64> _t_lah, iterator<stream> _t_lahe, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, view<stream> _t_cur, bool _t_trim, int<64> _t_lah, iterator<stream> _t_lahe, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] type::Function "method tuple<int<64>, optional<hilti::RecoverableFailure>> (view<stream> _t_cur, int<64> _t_lah, iterator<stream> _t_lahe, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:16:20-16:26] type::Function "method tuple<int<64>, optional<hilti::RecoverableFailure>> (view<stream> _t_cur, int<64> _t_lah, iterator<stream> _t_lahe, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
 [debug/optimizer]   [unused-types.spicy:19:1-19:21] declaration::Type "type Priv2 = struct { optional<hilti::RecoverableFailure> _t_error &always-emit &internal; };" -> null (removing unused type)
 [debug/optimizer]   [unused-types.spicy:19:14-19:20] QualifiedType "tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>>" -> QualifiedType "optional<hilti::RecoverableFailure>" (propagating new return type to corresponding field)
 [debug/optimizer]   [unused-types.spicy:19:14-19:20] QualifiedType "tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>>" -> QualifiedType "optional<hilti::RecoverableFailure>" (propagating return type to use)
@@ -1708,7 +1984,7 @@
 [debug/optimizer]   [unused-types.spicy:20:14-20:20] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, iterator<stream> _t_begin, copy view<stream> _t_cur, copy bool _t_trim, copy int<64> _t_lah, copy iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
 [debug/optimizer]   [unused-types.spicy:20:14-20:20] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, view<stream> _t_cur, bool _t_trim, int<64> _t_lah, iterator<stream> _t_lahe, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
 [debug/optimizer]   [unused-types.spicy:20:14-20:20] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, view<stream> _t_cur, bool _t_trim, int<64> _t_lah, iterator<stream> _t_lahe, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
-[debug/optimizer]   [unused-types.spicy:21:1-24:2] declaration::Type "type Priv4 = struct { Priv2 _anon &optional &anonymous &no-emit="private"; Priv3 x &optional; optional<hilti::RecoverableFailure> _t_error &always-emit &internal; };" -> null (removing unused type)
+[debug/optimizer]   [unused-types.spicy:21:1-24:2] declaration::Type "type Priv4 = struct { Priv2 _anon &optional &anonymous &no-emit="private"; Priv3 x &optional &no-emit="optimized"; optional<hilti::RecoverableFailure> _t_error &always-emit &internal; };" -> null (removing unused type)
 [debug/optimizer]   [unused-types.spicy:21:14-24:1] declaration::Field "hook optional<string> _t_hook_to_string();" -> null (removing declaration for unused method)
 [debug/optimizer]   [unused-types.spicy:21:14-24:1] declaration::Field "hook void _t_on_0x25_confirmed() &needed-by-feature="synchronization";" -> null (removing declaration for unused method)
 [debug/optimizer]   [unused-types.spicy:21:14-24:1] declaration::Field "hook void _t_on_0x25_done();" -> null (removing declaration for unused method)
@@ -1757,6 +2033,7 @@
 [debug/optimizer]   [unused-types.spicy:21:14-24:1] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, iterator<stream> _t_begin, copy view<stream> _t_cur, copy bool _t_trim, copy int<64> _t_lah, copy iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
 [debug/optimizer]   [unused-types.spicy:21:14-24:1] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, iterator<stream> _t_begin, copy view<stream> _t_cur, copy bool _t_trim, copy int<64> _t_lah, copy iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
 [debug/optimizer]   [unused-types.spicy:21:14-24:1] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, iterator<stream> _t_begin, copy view<stream> _t_cur, copy bool _t_trim, copy int<64> _t_lah, copy iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:23:5-23:13] declaration::Field "Priv3 x &optional;" -> field unused, setting to &noemit
 [debug/optimizer]   [unused-types.spicy:23:5-23:13] declaration::Field "hook void _t_on_x();" -> null (removing declaration for unused method)
 [debug/optimizer]   [unused-types.spicy:23:5-23:13] declaration::Field "hook void _t_on_x_error();" -> null (removing declaration for unused method)
 [debug/optimizer]   [unused-types.spicy:23:5-23:13] operator_::struct_::MemberCall "(*self)._t_on_x((*self).x)" -> expression::Ctor "default<void>()" (replacing call to unimplemented method with default value)
@@ -1889,10 +2166,12 @@
 [debug/optimizer]   [unused-types.spicy:28:14-28:20] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, iterator<stream> _t_begin, copy view<stream> _t_cur, copy bool _t_trim, copy int<64> _t_lah, copy iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
 [debug/optimizer]   [unused-types.spicy:28:14-28:20] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, view<stream> _t_cur, bool _t_trim, int<64> _t_lah, iterator<stream> _t_lahe, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
 [debug/optimizer]   [unused-types.spicy:28:14-28:20] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, view<stream> _t_cur, bool _t_trim, int<64> _t_lah, iterator<stream> _t_lahe, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] QualifiedType "tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>>" -> QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" (propagating new return type to corresponding field)
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] QualifiedType "tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>>" -> QualifiedType "tuple<int<64>, optional<hilti::RecoverableFailure>>" (propagating return type to use)
 [debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Field "hook optional<string> _t_hook_to_string();" -> null (removing declaration for unused method)
 [debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Field "hook void _t_on_0x25_confirmed() &needed-by-feature="synchronization";" -> null (removing declaration for unused method)
 [debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Field "hook void _t_on_0x25_done();" -> null (removing declaration for unused method)
-[debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Field "hook void _t_on_0x25_error(string _t_except);" -> null (removing declaration for unused method)
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Field "hook void _t_on_0x25_error();" -> null (removing declaration for unused method)
 [debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Field "hook void _t_on_0x25_finally();" -> null (removing declaration for unused method)
 [debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Field "hook void _t_on_0x25_gap(uint<64> seq, uint<64> len);" -> null (removing declaration for unused method)
 [debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Field "hook void _t_on_0x25_init();" -> null (removing declaration for unused method)
@@ -1905,6 +2184,22 @@
 [debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Field "method extern view<stream> parse1(inout value_ref<stream> _t_data, optional<view<stream>> _t_cur = Null, optional<spicy_rt::UnitContext> _t_context);" -> null (removing declaration for unused method)
 [debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Field "method extern view<stream> parse2(inout value_ref<foo::Pub3> _t_unit, inout value_ref<stream> _t_data, optional<view<stream>> _t_cur = Null, optional<spicy_rt::UnitContext> _t_context);" -> null (removing declaration for unused method)
 [debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Field "method extern view<stream> parse3(inout value_ref<spicy_rt::ParsedUnit> _t_gunit, inout value_ref<stream> _t_data, optional<view<stream>> _t_cur = Null, optional<spicy_rt::UnitContext> _t_context);" -> null (removing declaration for unused method)
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Parameter "copy bool _t_trim" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Parameter "copy bool _t_trim" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Parameter "copy int<64> _t_lah" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Parameter "copy int<64> _t_lah" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Parameter "copy int<64> _t_lah" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Parameter "copy int<64> _t_lah" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Parameter "copy iterator<stream> _t_lahe" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Parameter "copy iterator<stream> _t_lahe" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Parameter "copy iterator<stream> _t_lahe" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Parameter "copy iterator<stream> _t_lahe" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Parameter "copy optional<hilti::RecoverableFailure> _t_error" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Parameter "copy optional<hilti::RecoverableFailure> _t_error" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Parameter "copy view<stream> _t_cur" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Parameter "copy view<stream> _t_cur" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Parameter "copy view<stream> _t_cur" -> promoting unmodified 'copy' parameter to 'in'
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] declaration::Parameter "copy view<stream> _t_cur" -> promoting unmodified 'copy' parameter to 'in'
 [debug/optimizer]   [unused-types.spicy:29:20-32:1] operator_::struct_::MemberCall "(*self)._t_on_0x25_done()" -> expression::Ctor "default<void>()" (replacing call to unimplemented method with default value)
 [debug/optimizer]   [unused-types.spicy:29:20-32:1] operator_::struct_::MemberCall "(*self)._t_on_0x25_error(hilti::exception_what(_t_except))" -> expression::Ctor "default<void>()" (replacing call to unimplemented method with default value)
 [debug/optimizer]   [unused-types.spicy:29:20-32:1] operator_::struct_::MemberCall "(*self)._t_on_0x25_finally()" -> expression::Ctor "default<void>()" (replacing call to unimplemented method with default value)
@@ -1915,39 +2210,66 @@
 [debug/optimizer]   [unused-types.spicy:29:20-32:1] statement::Expression "default<void>();" -> removing default<void> statement
 [debug/optimizer]   [unused-types.spicy:29:20-32:1] statement::Expression "default<void>();" -> removing default<void> statement
 [debug/optimizer]   [unused-types.spicy:29:20-32:1] statement::Expression "default<void>();" -> removing default<void> statement
-[debug/optimizer]   [unused-types.spicy:31:5-31:13] declaration::Field "hook void _t_on_x(foo::Priv6 _t_dd);" -> null (removing declaration for unused method)
-[debug/optimizer]   [unused-types.spicy:31:5-31:13] declaration::Field "hook void _t_on_x_error(string _t_except);" -> null (removing declaration for unused method)
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] type::Function "hook void (string _t_except)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, copy view<stream> _t_cur, copy bool _t_trim, copy int<64> _t_lah, copy iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, copy view<stream> _t_cur, copy bool _t_trim, copy int<64> _t_lah, copy iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, iterator<stream> _t_begin, copy view<stream> _t_cur, copy bool _t_trim, copy int<64> _t_lah, copy iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, iterator<stream> _t_begin, copy view<stream> _t_cur, copy bool _t_trim, copy int<64> _t_lah, copy iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, iterator<stream> _t_begin, copy view<stream> _t_cur, copy bool _t_trim, copy int<64> _t_lah, copy iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, iterator<stream> _t_begin, copy view<stream> _t_cur, copy bool _t_trim, copy int<64> _t_lah, copy iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, view<stream> _t_cur, bool _t_trim, int<64> _t_lah, iterator<stream> _t_lahe, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, view<stream> _t_cur, bool _t_trim, int<64> _t_lah, iterator<stream> _t_lahe, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] type::Function "method tuple<int<64>, optional<hilti::RecoverableFailure>> (view<stream> _t_cur, int<64> _t_lah, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] type::Function "method tuple<int<64>, optional<hilti::RecoverableFailure>> (view<stream> _t_cur, int<64> _t_lah, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] type::Function "method tuple<int<64>, optional<hilti::RecoverableFailure>> (view<stream> _t_cur, int<64> _t_lah, iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] type::Function "method tuple<int<64>, optional<hilti::RecoverableFailure>> (view<stream> _t_cur, int<64> _t_lah, iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] type::Function "method tuple<int<64>, optional<hilti::RecoverableFailure>> (view<stream> _t_cur, int<64> _t_lah, iterator<stream> _t_lahe, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] type::Function "method tuple<int<64>, optional<hilti::RecoverableFailure>> (view<stream> _t_cur, int<64> _t_lah, iterator<stream> _t_lahe, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] type::Function "method tuple<int<64>, optional<hilti::RecoverableFailure>> (view<stream> _t_cur, int<64> _t_lah, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:29:20-32:1] type::Function "method tuple<int<64>, optional<hilti::RecoverableFailure>> (view<stream> _t_cur, int<64> _t_lah, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:31:5-31:13] declaration::Field "hook void _t_on_x();" -> null (removing declaration for unused method)
+[debug/optimizer]   [unused-types.spicy:31:5-31:13] declaration::Field "hook void _t_on_x_error();" -> null (removing declaration for unused method)
 [debug/optimizer]   [unused-types.spicy:31:5-31:13] operator_::struct_::MemberCall "(*self)._t_on_x((*self).x)" -> expression::Ctor "default<void>()" (replacing call to unimplemented method with default value)
 [debug/optimizer]   [unused-types.spicy:31:5-31:13] operator_::struct_::MemberCall "(*self)._t_on_x_error(hilti::exception_what(_t_except))" -> expression::Ctor "default<void>()" (replacing call to unimplemented method with default value)
 [debug/optimizer]   [unused-types.spicy:31:5-31:13] statement::Expression "default<void>();" -> removing default<void> statement
 [debug/optimizer]   [unused-types.spicy:31:5-31:13] statement::Expression "default<void>();" -> removing default<void> statement
+[debug/optimizer]   [unused-types.spicy:31:5-31:13] type::Function "hook void (foo::Priv6 _t_dd)" -> removing unused function parameters
+[debug/optimizer]   [unused-types.spicy:31:5-31:13] type::Function "hook void (string _t_except)" -> removing unused function parameters
 [debug/optimizer]   [unused-types.spicy:35:1-35:30] declaration::Type "type Priv7 = enum { A = 0, B = 1, C = 2 };" -> null (removing unused type)
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] declaration::Field "hook optional<string> _t_hook_to_string();" -> null (removing declaration for unused method)
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] declaration::Field "hook void _t_on_0x25_confirmed() &needed-by-feature="synchronization";" -> null (removing declaration for unused method)
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] declaration::Field "hook void _t_on_0x25_done();" -> null (removing declaration for unused method)
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] declaration::Field "hook void _t_on_0x25_error(string _t_except);" -> null (removing declaration for unused method)
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] declaration::Field "hook void _t_on_0x25_finally();" -> null (removing declaration for unused method)
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] declaration::Field "hook void _t_on_0x25_gap(uint<64> seq, uint<64> len);" -> null (removing declaration for unused method)
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] declaration::Field "hook void _t_on_0x25_init();" -> null (removing declaration for unused method)
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] declaration::Field "hook void _t_on_0x25_overlap(uint<64> seq, bytes old, bytes new_);" -> null (removing declaration for unused method)
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] declaration::Field "hook void _t_on_0x25_rejected() &needed-by-feature="synchronization";" -> null (removing declaration for unused method)
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] declaration::Field "hook void _t_on_0x25_skipped(uint<64> seq);" -> null (removing declaration for unused method)
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] declaration::Field "hook void _t_on_0x25_sync_advance(uint<64> offset) &needed-by-feature="uses_sync_advance";" -> null (removing declaration for unused method)
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] declaration::Field "hook void _t_on_0x25_synced() &needed-by-feature="synchronization";" -> null (removing declaration for unused method)
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] declaration::Field "hook void _t_on_0x25_undelivered(uint<64> seq, bytes data);" -> null (removing declaration for unused method)
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] declaration::Field "method extern view<stream> parse1(inout value_ref<stream> _t_data, optional<view<stream>> _t_cur = Null, optional<spicy_rt::UnitContext> _t_context);" -> null (removing declaration for unused method)
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] declaration::Field "method extern view<stream> parse2(inout value_ref<foo::Priv10> _t_unit, inout value_ref<stream> _t_data, optional<view<stream>> _t_cur = Null, optional<spicy_rt::UnitContext> _t_context);" -> null (removing declaration for unused method)
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] declaration::Field "method extern view<stream> parse3(inout value_ref<spicy_rt::ParsedUnit> _t_gunit, inout value_ref<stream> _t_data, optional<view<stream>> _t_cur = Null, optional<spicy_rt::UnitContext> _t_context);" -> null (removing declaration for unused method)
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] operator_::struct_::MemberCall "(*self)._t_on_0x25_done()" -> expression::Ctor "default<void>()" (replacing call to unimplemented method with default value)
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] operator_::struct_::MemberCall "(*self)._t_on_0x25_error(hilti::exception_what(_t_except))" -> expression::Ctor "default<void>()" (replacing call to unimplemented method with default value)
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] operator_::struct_::MemberCall "(*self)._t_on_0x25_finally()" -> expression::Ctor "default<void>()" (replacing call to unimplemented method with default value)
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] operator_::struct_::MemberCall "(*self)._t_on_0x25_finally()" -> expression::Ctor "default<void>()" (replacing call to unimplemented method with default value)
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] operator_::struct_::MemberCall "(*self)._t_on_0x25_init()" -> expression::Ctor "default<void>()" (replacing call to unimplemented method with default value)
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] statement::Expression "default<void>();" -> removing default<void> statement
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] statement::Expression "default<void>();" -> removing default<void> statement
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] statement::Expression "default<void>();" -> removing default<void> statement
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] statement::Expression "default<void>();" -> removing default<void> statement
-[debug/optimizer]   [unused-types.spicy:43:22-46:1] statement::Expression "default<void>();" -> removing default<void> statement
+[debug/optimizer]   [unused-types.spicy:42:1-42:36] declaration::Type "public type Pub5 = enum { A = 0, B = 1, C = 2 };" -> null (removing unused type)
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] declaration::Field "hook optional<string> _t_hook_to_string();" -> null (removing declaration for unused method)
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] declaration::Field "hook void _t_on_0x25_confirmed() &needed-by-feature="synchronization";" -> null (removing declaration for unused method)
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] declaration::Field "hook void _t_on_0x25_done();" -> null (removing declaration for unused method)
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] declaration::Field "hook void _t_on_0x25_error(string _t_except);" -> null (removing declaration for unused method)
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] declaration::Field "hook void _t_on_0x25_finally();" -> null (removing declaration for unused method)
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] declaration::Field "hook void _t_on_0x25_gap(uint<64> seq, uint<64> len);" -> null (removing declaration for unused method)
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] declaration::Field "hook void _t_on_0x25_init();" -> null (removing declaration for unused method)
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] declaration::Field "hook void _t_on_0x25_overlap(uint<64> seq, bytes old, bytes new_);" -> null (removing declaration for unused method)
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] declaration::Field "hook void _t_on_0x25_rejected() &needed-by-feature="synchronization";" -> null (removing declaration for unused method)
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] declaration::Field "hook void _t_on_0x25_skipped(uint<64> seq);" -> null (removing declaration for unused method)
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] declaration::Field "hook void _t_on_0x25_sync_advance(uint<64> offset) &needed-by-feature="uses_sync_advance";" -> null (removing declaration for unused method)
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] declaration::Field "hook void _t_on_0x25_synced() &needed-by-feature="synchronization";" -> null (removing declaration for unused method)
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] declaration::Field "hook void _t_on_0x25_undelivered(uint<64> seq, bytes data);" -> null (removing declaration for unused method)
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] declaration::Field "method extern view<stream> parse1(inout value_ref<stream> _t_data, optional<view<stream>> _t_cur = Null, optional<spicy_rt::UnitContext> _t_context);" -> null (removing declaration for unused method)
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] declaration::Field "method extern view<stream> parse2(inout value_ref<foo::Priv10> _t_unit, inout value_ref<stream> _t_data, optional<view<stream>> _t_cur = Null, optional<spicy_rt::UnitContext> _t_context);" -> null (removing declaration for unused method)
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] declaration::Field "method extern view<stream> parse3(inout value_ref<spicy_rt::ParsedUnit> _t_gunit, inout value_ref<stream> _t_data, optional<view<stream>> _t_cur = Null, optional<spicy_rt::UnitContext> _t_context);" -> null (removing declaration for unused method)
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] operator_::struct_::MemberCall "(*self)._t_on_0x25_done()" -> expression::Ctor "default<void>()" (replacing call to unimplemented method with default value)
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] operator_::struct_::MemberCall "(*self)._t_on_0x25_error(hilti::exception_what(_t_except))" -> expression::Ctor "default<void>()" (replacing call to unimplemented method with default value)
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] operator_::struct_::MemberCall "(*self)._t_on_0x25_finally()" -> expression::Ctor "default<void>()" (replacing call to unimplemented method with default value)
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] operator_::struct_::MemberCall "(*self)._t_on_0x25_finally()" -> expression::Ctor "default<void>()" (replacing call to unimplemented method with default value)
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] operator_::struct_::MemberCall "(*self)._t_on_0x25_init()" -> expression::Ctor "default<void>()" (replacing call to unimplemented method with default value)
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] statement::Expression "default<void>();" -> removing default<void> statement
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] statement::Expression "default<void>();" -> removing default<void> statement
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] statement::Expression "default<void>();" -> removing default<void> statement
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] statement::Expression "default<void>();" -> removing default<void> statement
+[debug/optimizer]   [unused-types.spicy:47:22-50:1] statement::Expression "default<void>();" -> removing default<void> statement
+[debug/optimizer]   re-processing AST, round 1
+[debug/optimizer]   re-processing AST, round 1
+[debug/optimizer]   re-processing AST, round 1
+[debug/optimizer]   re-processing AST, round 1
+[debug/optimizer]   re-processing AST, round 1
+[debug/optimizer]   re-processing AST, round 1
+[debug/optimizer]   re-processing AST, round 1
 [debug/optimizer]   re-processing AST, round 1
 [debug/optimizer]   re-processing AST, round 1
 [debug/optimizer]   re-processing AST, round 1
@@ -1993,10 +2315,18 @@
 [debug/optimizer]   re-resolving AST assuming guarantees <constants-folded>
 [debug/optimizer]   re-resolving AST assuming guarantees <constants-folded>
 [debug/optimizer]   re-resolving AST assuming guarantees <constants-folded>
+[debug/optimizer]   re-resolving AST assuming guarantees <constants-folded>
+[debug/optimizer]   re-resolving AST assuming guarantees <constants-folded>
+[debug/optimizer]   re-resolving AST assuming guarantees <constants-folded>
+[debug/optimizer]   re-resolving AST assuming guarantees <constants-folded>
+[debug/optimizer]   re-resolving AST assuming guarantees <constants-folded>
+[debug/optimizer]   re-resolving AST assuming guarantees <constants-folded>
+[debug/optimizer]   re-resolving AST assuming guarantees <none>
 [debug/optimizer]   re-resolving AST assuming guarantees <none>
 [debug/optimizer]   re-resolving AST assuming guarantees <none>
 [debug/optimizer]   re-resolving AST assuming guarantees <resolved>
 [debug/optimizer] pass: dead-code-cfg (round 1, pass iteration 1)
+[debug/optimizer] pass: dead-code-cfg (round 10, pass iteration 1)
 [debug/optimizer] pass: dead-code-cfg (round 2, pass iteration 1)
 [debug/optimizer] pass: dead-code-cfg (round 3, pass iteration 1)
 [debug/optimizer] pass: dead-code-cfg (round 4, pass iteration 1)
@@ -2004,7 +2334,9 @@
 [debug/optimizer] pass: dead-code-cfg (round 6, pass iteration 1)
 [debug/optimizer] pass: dead-code-cfg (round 7, pass iteration 1)
 [debug/optimizer] pass: dead-code-cfg (round 8, pass iteration 1)
+[debug/optimizer] pass: dead-code-cfg (round 9, pass iteration 1)
 [debug/optimizer] pass: dead-code-static (round 1, pass iteration 1)
+[debug/optimizer] pass: dead-code-static (round 10, pass iteration 1)
 [debug/optimizer] pass: dead-code-static (round 2, pass iteration 1)
 [debug/optimizer] pass: dead-code-static (round 3, pass iteration 1)
 [debug/optimizer] pass: dead-code-static (round 4, pass iteration 1)
@@ -2012,8 +2344,10 @@
 [debug/optimizer] pass: dead-code-static (round 6, pass iteration 1)
 [debug/optimizer] pass: dead-code-static (round 7, pass iteration 1)
 [debug/optimizer] pass: dead-code-static (round 8, pass iteration 1)
+[debug/optimizer] pass: dead-code-static (round 9, pass iteration 1)
 [debug/optimizer] pass: feature-requirements (round 1, pass iteration 1)
 [debug/optimizer] pass: flatten-blocks (round 1, pass iteration 1)
+[debug/optimizer] pass: flatten-blocks (round 10, pass iteration 1)
 [debug/optimizer] pass: flatten-blocks (round 2, pass iteration 1)
 [debug/optimizer] pass: flatten-blocks (round 3, pass iteration 1)
 [debug/optimizer] pass: flatten-blocks (round 4, pass iteration 1)
@@ -2021,7 +2355,9 @@
 [debug/optimizer] pass: flatten-blocks (round 6, pass iteration 1)
 [debug/optimizer] pass: flatten-blocks (round 7, pass iteration 1)
 [debug/optimizer] pass: flatten-blocks (round 8, pass iteration 1)
+[debug/optimizer] pass: flatten-blocks (round 9, pass iteration 1)
 [debug/optimizer] pass: move-last-uses (round 1, pass iteration 1)
+[debug/optimizer] pass: move-last-uses (round 10, pass iteration 1)
 [debug/optimizer] pass: move-last-uses (round 2, pass iteration 1)
 [debug/optimizer] pass: move-last-uses (round 3, pass iteration 1)
 [debug/optimizer] pass: move-last-uses (round 4, pass iteration 1)
@@ -2029,7 +2365,9 @@
 [debug/optimizer] pass: move-last-uses (round 6, pass iteration 1)
 [debug/optimizer] pass: move-last-uses (round 7, pass iteration 1)
 [debug/optimizer] pass: move-last-uses (round 8, pass iteration 1)
+[debug/optimizer] pass: move-last-uses (round 9, pass iteration 1)
 [debug/optimizer] pass: optimize-parameters (round 1, pass iteration 1)
+[debug/optimizer] pass: optimize-parameters (round 10, pass iteration 1)
 [debug/optimizer] pass: optimize-parameters (round 2, pass iteration 1)
 [debug/optimizer] pass: optimize-parameters (round 3, pass iteration 1)
 [debug/optimizer] pass: optimize-parameters (round 4, pass iteration 1)
@@ -2037,7 +2375,9 @@
 [debug/optimizer] pass: optimize-parameters (round 6, pass iteration 1)
 [debug/optimizer] pass: optimize-parameters (round 7, pass iteration 1)
 [debug/optimizer] pass: optimize-parameters (round 8, pass iteration 1)
+[debug/optimizer] pass: optimize-parameters (round 9, pass iteration 1)
 [debug/optimizer] pass: peephole (round 1, pass iteration 1)
+[debug/optimizer] pass: peephole (round 10, pass iteration 1)
 [debug/optimizer] pass: peephole (round 2, pass iteration 1)
 [debug/optimizer] pass: peephole (round 3, pass iteration 1)
 [debug/optimizer] pass: peephole (round 4, pass iteration 1)
@@ -2045,7 +2385,9 @@
 [debug/optimizer] pass: peephole (round 6, pass iteration 1)
 [debug/optimizer] pass: peephole (round 7, pass iteration 1)
 [debug/optimizer] pass: peephole (round 8, pass iteration 1)
+[debug/optimizer] pass: peephole (round 9, pass iteration 1)
 [debug/optimizer] pass: propagate-function-returns (round 1, pass iteration 1)
+[debug/optimizer] pass: propagate-function-returns (round 10, pass iteration 1)
 [debug/optimizer] pass: propagate-function-returns (round 2, pass iteration 1)
 [debug/optimizer] pass: propagate-function-returns (round 3, pass iteration 1)
 [debug/optimizer] pass: propagate-function-returns (round 4, pass iteration 1)
@@ -2053,7 +2395,9 @@
 [debug/optimizer] pass: propagate-function-returns (round 6, pass iteration 1)
 [debug/optimizer] pass: propagate-function-returns (round 7, pass iteration 1)
 [debug/optimizer] pass: propagate-function-returns (round 8, pass iteration 1)
+[debug/optimizer] pass: propagate-function-returns (round 9, pass iteration 1)
 [debug/optimizer] pass: remove-unused-fields (round 1, pass iteration 1)
+[debug/optimizer] pass: remove-unused-fields (round 10, pass iteration 1)
 [debug/optimizer] pass: remove-unused-fields (round 2, pass iteration 1)
 [debug/optimizer] pass: remove-unused-fields (round 3, pass iteration 1)
 [debug/optimizer] pass: remove-unused-fields (round 4, pass iteration 1)
@@ -2061,8 +2405,10 @@
 [debug/optimizer] pass: remove-unused-fields (round 6, pass iteration 1)
 [debug/optimizer] pass: remove-unused-fields (round 7, pass iteration 1)
 [debug/optimizer] pass: remove-unused-fields (round 8, pass iteration 1)
+[debug/optimizer] pass: remove-unused-fields (round 9, pass iteration 1)
 [debug/optimizer] pass: value-propagation (round 1, pass iteration 1)
 [debug/optimizer] pass: value-propagation (round 1, pass iteration 2)
+[debug/optimizer] pass: value-propagation (round 10, pass iteration 1)
 [debug/optimizer] pass: value-propagation (round 2, pass iteration 1)
 [debug/optimizer] pass: value-propagation (round 2, pass iteration 2)
 [debug/optimizer] pass: value-propagation (round 3, pass iteration 1)
@@ -2071,3 +2417,4 @@
 [debug/optimizer] pass: value-propagation (round 6, pass iteration 1)
 [debug/optimizer] pass: value-propagation (round 7, pass iteration 1)
 [debug/optimizer] pass: value-propagation (round 8, pass iteration 1)
+[debug/optimizer] pass: value-propagation (round 9, pass iteration 1)
