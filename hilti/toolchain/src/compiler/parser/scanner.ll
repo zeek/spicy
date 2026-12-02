@@ -220,6 +220,7 @@ b{string}             yylval->build(expandUTF8Escapes(driver, std::string(yytext
 {id}?(::{id}){1,}      yylval->build(std::string(yytext)); return token::SCOPED_IDENT;
 {id}(::~finally)      yylval->build(std::string(yytext)); return token::SCOPED_FINALIZE;
 
+"::"                  return token::SCOPE_SEPARATOR;
 [][!$?.,=:;<>(){}/|*/&^%!+~-] return (token_type) yytext[0];
 
 .                     driver->error("invalid character", toMeta(*yylloc));

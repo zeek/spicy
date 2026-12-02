@@ -178,6 +178,9 @@ public:
     auto declarationExport(ID id, Meta meta = {}) {
         return hilti::declaration::Export::create(context(), std::move(id), std::move(meta));
     }
+    auto declarationExportAll(ID module, Meta meta = {}) {
+        return hilti::declaration::Export::createAll(context(), std::move(module), std::move(meta));
+    }
     auto declarationExpression(ID id, Expression* expr, declaration::Linkage linkage, Meta meta = {}) {
         return hilti::declaration::Expression::create(context(), std::move(id), expr, linkage, std::move(meta));
     }
