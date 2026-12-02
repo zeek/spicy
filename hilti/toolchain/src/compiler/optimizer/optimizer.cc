@@ -20,6 +20,53 @@ using namespace hilti;
 using namespace hilti::detail;
 using namespace hilti::detail::optimizer;
 
+namespace {
+
+struct CollectExportedTypes {
+    explicit CollectExportedTypes(std::unordered_set<const declaration::Type*>& types) : types(types) {}
+
+    void collect(ASTRoot* root) {
+        for ( auto* module : root->childrenOfType<declaration::Module>() ) {
+            for ( const auto* decl : module->childrenOfType<declaration::Type>() ) {
+                if ( decl->linkage() == declaration::Linkage::Export ) {
+                    types.insert(decl);
+                    walk(decl->type());
+                }
+            }
+        }
+    }
+
+private:
+    void walk(const Node* n) {
+        if ( const auto* qualified = n->tryAs<QualifiedType>() ) {
+            const auto* type = qualified->type();
+            if ( ! visited.insert(type).second )
+                return;
+
+            if ( const auto* decl = type->typeDeclaration() )
+                types.insert(decl);
+
+            n = type;
+        }
+        else if ( const auto* field = n->tryAs<declaration::Field>() ) {
+            walk(field->type());
+            return;
+        }
+        else if ( n->isA<Expression>() || n->isA<Statement>() || n->isA<AttributeSet>() )
+            return;
+
+        for ( const auto* child : n->children() ) {
+            if ( child )
+                walk(child);
+        }
+    }
+
+    std::unordered_set<const declaration::Type*>& types;
+    std::unordered_set<const UnqualifiedType*> visited;
+};
+
+} // namespace
+
 ASTState::ASTState(ASTContext* ctx, Builder* builder, cfg::Cache* cfg_cache)
     : _context(ctx), _builder(builder), _cfg_cache(cfg_cache) {
 #ifndef NDEBUG
@@ -310,6 +357,8 @@ void Optimizer::_dumpAST(ASTContext* ctx, std::string_view fname, std::string_vi
 
 hilti::Result<Nothing> Optimizer::run() {
     util::timing::Collector _("hilti/compiler/optimizer");
+
+    CollectExportedTypes(_exported_types).collect(context()->root());
 
     if ( logger().isEnabled(logging::debug::OptimizerDump) )
         _dumpAST(context(), "0-000-0-initial", "Initial state before optimization");
