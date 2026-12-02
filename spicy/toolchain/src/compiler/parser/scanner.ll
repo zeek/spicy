@@ -253,6 +253,7 @@ error{string}         yylval->build(expandUTF8Escapes(driver, std::string(yytext
 \$[1-9][0-9]*          yylval->build(hilti::util::charsToUInt64(yytext + 1, 10, range_error_int)); return token::DOLLAR_NUMBER;
 \${id}                 yylval->build(std::string(yytext + 1)); return token::DOLLAR_IDENT;
 
+"::"                  return token::SCOPE_SEPARATOR;
 [][!$?.,=:;<>(){}/|*/&^%!+~-] return (token_type) yytext[0];
 
 .                     driver->error("invalid character", toMeta(*yylloc));

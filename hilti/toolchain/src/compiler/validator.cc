@@ -324,6 +324,15 @@ struct VisitorPost : visitor::PreOrder, public validator::VisitorMixIn {
         }
 
         auto* resolved = n->resolvedDeclaration(context());
+        if ( n->allPublicTypes() ) {
+            if ( ! resolved )
+                error(fmt("unknown module `%s` in wildcard export", n->id()), n);
+            else if ( ! resolved->isA<declaration::Module>() )
+                error(fmt("wildcard export `%s::*` must name a module", n->id()), n);
+
+            return;
+        }
+
         if ( ! resolved ) {
             error(fmt("export declaration `%s` does not refer to an ID", n->id()), n);
             return;
