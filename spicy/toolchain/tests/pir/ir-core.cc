@@ -120,20 +120,6 @@ TEST_CASE("constant folding declines to fold on signed overflow") {
     CHECK_EQ(package.inst(add).opcode, Opcode::Add);
 }
 
-TEST_CASE("constant folding safely skips a core.add with too few operands") {
-    Package package;
-    auto builder = package.builder();
-    auto fn = builder.createFunction("bad", builder.int64Type());
-    auto block = builder.createBlock(package.function(fn).root_region);
-    auto c = builder.addIntConstant(block, builder.int64Type(), 1);
-    auto add = builder.addInstForTesting(block, Opcode::Add, {c}, builder.int64Type());
-    builder.addReturn(block, add);
-
-    CHECK(hasInternalError(verify(package), "operand-count-mismatch"));
-    CHECK_FALSE(foldConstants(package, fn));
-    CHECK_EQ(package.inst(add).opcode, Opcode::Add);
-}
-
 TEST_CASE("verifier rejects an invalid operand ID") {
     Package package;
     auto builder = package.builder();
@@ -530,24 +516,6 @@ TEST_CASE("verifier rejects a foreign call with the wrong argument count") {
     CHECK(hasInternalError(verify(package), "opaque-op-argument-count-mismatch"));
 }
 
-TEST_CASE("verifier rejects a foreign call whose result type differs from its declaration") {
-    Package package;
-    auto builder = package.builder();
-    auto handle = builder.opaqueType(builder.createOpaqueTypeDecl("Handle", completeOpaqueInfo("::Handle")));
-    auto make = builder.createForeignFunction("make", "::make_handle", {}, handle);
-
-    auto fn = builder.createFunction("caller", builder.int64Type());
-    auto block = builder.createBlock(package.function(fn).root_region);
-    auto call = builder.addInstForTesting(block,
-                                          Opcode::OpaqueOp,
-                                          {},
-                                          builder.int64Type(),
-                                          InstPayload(ForeignFunctionPayload{make}));
-    builder.addReturn(block, call);
-
-    CHECK(hasInternalError(verify(package), "opaque-op-result-type-mismatch"));
-}
-
 TEST_CASE("verifier rejects an opaque op that references no foreign function") {
     Package package;
     auto builder = package.builder();
@@ -746,18 +714,6 @@ TEST_CASE("bool, string, bytes, and tuple values verify and print") {
     CHECK(dump.find("tuple<bool, string, bytes>") != std::string::npos);
 }
 
-TEST_CASE("verifier rejects a tuple whose result does not match its operands") {
-    Package package;
-    auto builder = package.builder();
-    auto fn = builder.createFunction("bad", builder.voidType());
-    auto block = builder.createBlock(package.function(fn).root_region);
-    auto value = builder.addIntConstant(block, builder.int64Type(), 1);
-    builder.addInstForTesting(block, Opcode::Tuple, {value}, builder.tupleType({builder.uint8Type()}));
-    builder.addReturnVoid(block);
-
-    CHECK(hasInternalError(verify(package), "tuple-result-type-mismatch"));
-}
-
 namespace {
 
 ForeignParameter anyParameter() { return ForeignParameter{TypeId(), ForeignArgument::TypeInfo}; }
@@ -885,29 +841,18 @@ TEST_CASE("verifier rejects a field place on a unit that does not declare the fi
     CHECK(hasInternalError(verify(package), "field-place-unit-mismatch"));
 }
 
-TEST_CASE("verifier rejects a field place with an invalid field or a result that is not a place of the field") {
+TEST_CASE("verifier rejects a field place with an invalid field") {
     Package package;
     auto builder = package.builder();
     auto unit = builder.createUnitDecl("Unit");
-    auto field = builder.createFieldDecl(unit, "length", builder.uint64Type());
 
     auto fn = builder.createFunction("caller", builder.voidType());
     auto block = builder.createBlock(package.function(fn).root_region);
     auto unit_value = builder.addUnitCreate(block, unit);
-    builder.addInstForTesting(block,
-                              Opcode::FieldPlace,
-                              {unit_value},
-                              builder.placeType(builder.uint8Type()),
-                              InstPayload(FieldPayload{field}));
-    builder.addInstForTesting(block,
-                              Opcode::FieldPlace,
-                              {unit_value},
-                              builder.voidType(),
-                              InstPayload(FieldPayload{DeclId{999}}));
+    builder.addFieldPlace(block, unit_value, DeclId{999});
     builder.addReturnVoid(block);
 
     auto diags = verify(package);
-    CHECK(hasInternalError(diags, "field-place-result-type-mismatch"));
     CHECK(hasInternalError(diags, "field-place-invalid-payload"));
 }
 

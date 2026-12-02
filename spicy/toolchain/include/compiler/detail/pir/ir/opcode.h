@@ -28,14 +28,11 @@ enum class TypeKind { Void, Integer, Bytes, ParserState, Unit, Tuple, Vector, Se
 enum class TypeConstraintKind {
     Any,
     Fixed,
-    SameAsOperand,
     SameAsFunctionResult,
     /** An integer of exactly `width` bits and `signedness`. */
     ExactInteger,
     /** An unsigned integer of any width. */
     UnsignedInteger,
-    /** `tuple<parser.state, bytes>`, which is what a read of bytes returns. */
-    StateAndBytes,
 };
 
 enum class Signedness { Signed, Unsigned };
@@ -55,8 +52,6 @@ constexpr TypeConstraint exactInteger(uint8_t width, Signedness signedness) {
     return TypeConstraint{.kind = TypeConstraintKind::ExactInteger, .width = width, .signedness = signedness};
 }
 constexpr TypeConstraint unsignedInteger() { return TypeConstraint{.kind = TypeConstraintKind::UnsignedInteger}; }
-constexpr TypeConstraint stateAndBytes() { return TypeConstraint{.kind = TypeConstraintKind::StateAndBytes}; }
-constexpr TypeConstraint sameAsOperand() { return TypeConstraint{.kind = TypeConstraintKind::SameAsOperand}; }
 constexpr TypeConstraint sameAsFunctionResult() {
     return TypeConstraint{.kind = TypeConstraintKind::SameAsFunctionResult};
 }
@@ -339,6 +334,41 @@ constexpr Operands operands(auto... specs) {
     return Operands{.specs = {specs...}, .count = sizeof...(specs)};
 }
 
+enum class ResultKind {
+    Void,
+    Bool,
+    Bytes,
+    String,
+    ParserState,
+    Int64,
+    UInt64,
+    StateAndBytes,
+    FirstOperand,
+    TupleOfOperands,
+    TupleElement,
+    PlaceElement,
+    ReadInteger,
+    Call,
+    ParseSubunit,
+    ForeignCall,
+    Unit,
+    LocalPlace,
+    FieldPlace,
+    GlobalPlace,
+    Explicit,
+};
+
+struct ResultRule {
+    ResultKind kind;
+    std::optional<TypeKind> explicit_kind;
+
+    // Opcode rows can name either a derived result or an explicit type.
+    // NOLINTNEXTLINE(misc-explicit-constructor)
+    constexpr ResultRule(ResultKind kind) : kind(kind) {}
+    // NOLINTNEXTLINE(misc-explicit-constructor)
+    constexpr ResultRule(TypeKind kind) : kind(ResultKind::Explicit), explicit_kind(kind) {}
+};
+
 /**
  * @defgroup pir_opcode_table The opcode table
  *
@@ -354,27 +384,27 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(Add, .spelling = "core.add", \
       .operands = operands(borrow(anyType()), borrow(anyType())), \
-      .result_type = sameAsOperand()) \
+      .result = ResultKind::FirstOperand) \
     /**
      * Returns from a function. The operand must have the same type as function return.
      */ \
     X(Return, .spelling = "core.return", \
       .operands = operands(borrow(sameAsFunctionResult())), \
-      .result_type = fixedType(TypeKind::Void), \
+      .result = ResultKind::Void, \
       .is_terminator = true) \
     /**
      * Gets the argument at the provided position. Same type as the resulting value.
      */ \
     X(Argument, .spelling = "core.argument", \
       .operands = operands(), \
-      .result_type = anyType(), \
+      .result = ResultKind::Explicit, \
       .payload_index = payloadIndex<ArgumentPayload>()) \
     /**
      * Gets the tuple value at the provided position. Same type as that tuple position's value.
      */ \
     X(TupleGet, .spelling = "core.tuple_get", \
       .operands = operands(forward(anyType())), \
-      .result_type = anyType(), \
+      .result = ResultKind::TupleElement, \
       .payload_index = payloadIndex<TupleGetPayload>()) \
     /**
      * Parses an integer from the provided parser state. Returns a tuple with the updated
@@ -384,7 +414,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(ReadInteger, .spelling = "parser.read_integer", \
       .operands = operands(consume(fixedType(TypeKind::ParserState))), \
-      .result_type = anyType(), \
+      .result = ResultKind::ReadInteger, \
       .payload_index = payloadIndex<ReadIntegerPayload>(), \
       .state_flow = StateFlow::FirstOfTuple) \
     /**
@@ -395,7 +425,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(Finish, .spelling = "parser.finish", \
       .operands = operands(consume(fixedType(TypeKind::ParserState)), consume(sameAsFunctionResult())), \
-      .result_type = fixedType(TypeKind::Void), \
+      .result = ResultKind::Void, \
       .is_terminator = true, \
       .parser_only = true) \
     /**
@@ -403,7 +433,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(UnitCreate, .spelling = "unit.create", \
       .operands = operands(), \
-      .result_type = anyType(), \
+      .result = ResultKind::Unit, \
       .payload_index = payloadIndex<UnitPayload>()) \
     /**
      * Marks the field as done parsing and returns the updated unit value. This is the
@@ -413,14 +443,14 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(PublishField, .spelling = "unit.publish_field", \
       .operands = operands(consume(anyType()), consume(anyType())), \
-      .result_type = sameAsOperand(), \
+      .result = ResultKind::FirstOperand, \
       .payload_index = payloadIndex<FieldPayload>()) \
     /**
      * Retrieves an argument to a nested region. Same as Argument, but for the region.
      */ \
     X(RegionArgument, .spelling = "core.region_argument", \
       .operands = operands(), \
-      .result_type = anyType(), \
+      .result = ResultKind::Explicit, \
       .payload_index = payloadIndex<ArgumentPayload>()) \
     /**
      * Supplies the value(s) of a nested region. Must return what the owning operation
@@ -428,7 +458,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(Yield, .spelling = "core.yield", \
       .operands = operands(consume(anyType())), \
-      .result_type = fixedType(TypeKind::Void), \
+      .result = ResultKind::Void, \
       .is_terminator = true, \
       .variadic = true) \
     /**
@@ -436,14 +466,14 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(VectorEmpty, .spelling = "core.vector_empty", \
       .operands = operands(), \
-      .result_type = fixedType(TypeKind::Vector)) \
+      .result = TypeKind::Vector) \
     /**
      * Appends an element to the supplied vector. It consumes the collection and returns
      * the updated collection.
      */ \
     X(VectorAppend, .spelling = "core.vector_append", \
       .operands = operands(consume(fixedType(TypeKind::Vector)), consume(anyType())), \
-      .result_type = sameAsOperand()) \
+      .result = ResultKind::FirstOperand) \
     /**
      * Enters a bounded region, where the parser state is bounded to a certain byte
      * length. The returned bounded parser state is used for various other bounded
@@ -453,7 +483,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(EnterBound, .spelling = "parser.enter_bound", \
       .operands = operands(consume(fixedType(TypeKind::ParserState)), borrow(unsignedInteger())), \
-      .result_type = fixedType(TypeKind::ParserState), \
+      .result = ResultKind::ParserState, \
       .state_flow = StateFlow::Fresh) \
     /**
      * Leaves a bounded region, which was entered via EnterBound. Must consume the full
@@ -463,7 +493,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(LeaveBound, .spelling = "parser.leave_bound", \
       .operands = operands(consume(fixedType(TypeKind::ParserState))), \
-      .result_type = fixedType(TypeKind::ParserState), \
+      .result = ResultKind::ParserState, \
       .state_flow = StateFlow::Fresh) \
     /**
      * Repeats until a bound is reached. Returns a tuple containing the parser state and
@@ -473,7 +503,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(RepeatToBound, .spelling = "parser.repeat_to_bound", \
       .operands = operands(consume(anyType())), \
-      .result_type = fixedType(TypeKind::Tuple), \
+      .result = ResultKind::TupleOfOperands, \
       .variadic = true, \
       .state_flow = StateFlow::FirstOfTuple) \
     /**
@@ -482,7 +512,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(ParseSubunit, .spelling = "parser.parse_subunit", \
       .operands = operands(consume(fixedType(TypeKind::ParserState))), \
-      .result_type = fixedType(TypeKind::Tuple), \
+      .result = ResultKind::ParseSubunit, \
       .payload_index = payloadIndex<FunctionPayload>(), \
       .state_flow = StateFlow::FirstOfTuple) \
     /**
@@ -495,7 +525,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(ReadBytes, .spelling = "parser.read_bytes", \
       .operands = operands(consume(fixedType(TypeKind::ParserState)), borrow(exactInteger(64, Signedness::Unsigned))), \
-      .result_type = stateAndBytes(), \
+      .result = ResultKind::StateAndBytes, \
       .state_flow = StateFlow::FirstOfTuple) \
     /**
      * Invokes a foreign function (via its payload). Operands are call arguments. Result
@@ -508,7 +538,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(OpaqueOp, .spelling = "opaque.op", \
       .operands = operands(), \
-      .result_type = anyType(), \
+      .result = ResultKind::ForeignCall, \
       .payload_index = payloadIndex<ForeignFunctionPayload>(), \
       .variadic = true) \
     /**
@@ -518,7 +548,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(Call, .spelling = "core.call", \
       .operands = operands(), \
-      .result_type = anyType(), \
+      .result = ResultKind::Call, \
       .payload_index = payloadIndex<FunctionPayload>(), \
       .variadic = true) \
     /**
@@ -526,7 +556,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(LocalPlace, .spelling = "core.local_place", \
       .operands = operands(consume(anyType())), \
-      .result_type = anyType()) \
+      .result = ResultKind::LocalPlace) \
     /**
      * Retrieves the value from a place.
      *
@@ -534,13 +564,13 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(Load, .spelling = "core.load", \
       .operands = operands(borrow(anyType())), \
-      .result_type = anyType()) \
+      .result = ResultKind::PlaceElement) \
     /**
      * Stores the value into a place.
      */ \
     X(Store, .spelling = "core.store", \
       .operands = operands(borrow(anyType()), consume(anyType())), \
-      .result_type = fixedType(TypeKind::Void)) \
+      .result = ResultKind::Void) \
     /**
      * Creates a tuple with the provided operands.
      *
@@ -548,28 +578,28 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(Tuple, .spelling = "core.tuple", \
       .operands = operands(), \
-      .result_type = fixedType(TypeKind::Tuple), \
+      .result = ResultKind::TupleOfOperands, \
       .variadic = true) \
     /**
      * Creates a boolean.
      */ \
     X(BoolConstant, .spelling = "core.bool_constant", \
       .operands = operands(), \
-      .result_type = fixedType(TypeKind::Bool), \
+      .result = ResultKind::Bool, \
       .payload_index = payloadIndex<BoolLiteral>()) \
     /**
      * Creates a string.
      */ \
     X(StringConstant, .spelling = "core.string_constant", \
       .operands = operands(), \
-      .result_type = fixedType(TypeKind::String), \
+      .result = ResultKind::String, \
       .payload_index = payloadIndex<StringLiteral>()) \
     /**
      * Creates a bytes constant.
      */ \
     X(BytesConstant, .spelling = "core.bytes_constant", \
       .operands = operands(), \
-      .result_type = fixedType(TypeKind::Bytes), \
+      .result = ResultKind::Bytes, \
       .payload_index = payloadIndex<BytesLiteral>()) \
     /**
      * Storage of a field.
@@ -578,7 +608,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(FieldPlace, .spelling = "unit.field_place", \
       .operands = operands(borrow(anyType())), \
-      .result_type = anyType(), \
+      .result = ResultKind::FieldPlace, \
       .payload_index = payloadIndex<FieldPayload>()) \
     /**
      * If-then-else. First operand is the condition. The payload contains two blocks for
@@ -588,7 +618,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(Branch, .spelling = "core.branch", \
       .operands = operands(borrow(fixedType(TypeKind::Bool))), \
-      .result_type = fixedType(TypeKind::Void), \
+      .result = ResultKind::Void, \
       .payload_index = payloadIndex<BranchPayload>(), \
       .is_terminator = true) \
     /**
@@ -597,7 +627,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(Jump, .spelling = "core.jump", \
       .operands = operands(), \
-      .result_type = fixedType(TypeKind::Void), \
+      .result = ResultKind::Void, \
       .payload_index = payloadIndex<JumpPayload>(), \
       .is_terminator = true) \
     /**
@@ -607,55 +637,55 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(Equal, .spelling = "core.equal", \
       .operands = operands(borrow(anyType()), borrow(anyType())), \
-      .result_type = fixedType(TypeKind::Bool)) \
+      .result = ResultKind::Bool) \
     /**
      * A reference to a global variable.
      */ \
     X(GlobalPlace, .spelling = "core.global_place", \
       .operands = operands(), \
-      .result_type = anyType(), \
+      .result = ResultKind::GlobalPlace, \
       .payload_index = payloadIndex<GlobalPayload>()) \
     /**
      * An integer constant. The result type gives its width and signedness.
      */ \
     X(IntConstant, .spelling = "core.int_constant", \
       .operands = operands(), \
-      .result_type = fixedType(TypeKind::Integer), \
+      .result = TypeKind::Integer, \
       .payload_index = payloadIndex<IntegerLiteral>()) \
     /**
      * A constant for foreign values, such as hilti::Protocol.
      */ \
     X(ForeignConstant, .spelling = "core.foreign_constant", \
       .operands = operands(), \
-      .result_type = fixedType(TypeKind::Opaque), \
+      .result = TypeKind::Opaque, \
       .payload_index = payloadIndex<StringLiteral>()) \
     /**
      * A port constant.
      */ \
     X(PortConstant, .spelling = "core.port_constant", \
       .operands = operands(), \
-      .result_type = fixedType(TypeKind::Opaque), \
+      .result = TypeKind::Opaque, \
       .payload_index = payloadIndex<PortLiteral>()) \
     /**
      * Produces an empty set.
      */ \
     X(SetEmpty, .spelling = "core.set_empty", \
       .operands = operands(), \
-      .result_type = fixedType(TypeKind::Set)) \
+      .result = TypeKind::Set) \
     /**
      * Inserts an element into a set. Consumes the collection and returns the updated
      * set.
      */ \
     X(SetInsert, .spelling = "core.set_insert", \
       .operands = operands(consume(fixedType(TypeKind::Set)), consume(anyType())), \
-      .result_type = sameAsOperand()) \
+      .result = ResultKind::FirstOperand) \
     /**
      * Tells the runtime that it is done with input before the current cursor. Returns
      * new parser state.
      */ \
     X(ReleaseInput, .spelling = "parser.release_input", \
       .operands = operands(consume(fixedType(TypeKind::ParserState))), \
-      .result_type = fixedType(TypeKind::ParserState), \
+      .result = ResultKind::ParserState, \
       .state_flow = StateFlow::Keeps) \
     /**
      * Converts its operand to the result type by the rule its payload names. Each rule is one primitive step; the
@@ -665,7 +695,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(Convert, .spelling = "core.convert", \
       .operands = operands(borrow(anyType())), \
-      .result_type = anyType(), \
+      .result = ResultKind::Explicit, \
       .payload_index = payloadIndex<ConversionPayload>()) \
     /**
      * Reads the value that the last `core.upsilon` targeting this Phi wrote into its shadow. Every path to a Phi must
@@ -674,7 +704,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(Phi, .spelling = "core.phi", \
       .operands = operands(), \
-      .result_type = anyType()) \
+      .result = ResultKind::Explicit) \
     /**
      * Writes its operand into the shadow of the `core.phi` that its payload names. The target is not an operand and not
      * a use of the Phi's result. An affine operand is consumed.
@@ -683,7 +713,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(Upsilon, .spelling = "core.upsilon", \
       .operands = operands(consume(anyType())), \
-      .result_type = fixedType(TypeKind::Void), \
+      .result = ResultKind::Void, \
       .payload_index = payloadIndex<UpsilonPayload>()) \
     /**
      * Transfers control to the target of the case whose value equals the integer operand, or to the default target if
@@ -691,7 +721,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(Switch, .spelling = "core.switch", \
       .operands = operands(borrow(fixedType(TypeKind::Integer))), \
-      .result_type = fixedType(TypeKind::Void), \
+      .result = ResultKind::Void, \
       .payload_index = payloadIndex<SwitchPayload>(), \
       .is_terminator = true) \
     /**
@@ -702,7 +732,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(ExpectBytes, .spelling = "parser.expect_bytes", \
       .operands = operands(consume(fixedType(TypeKind::ParserState))), \
-      .result_type = stateAndBytes(), \
+      .result = ResultKind::StateAndBytes, \
       .payload_index = payloadIndex<BytesLiteral>(), \
       .state_flow = StateFlow::FirstOfTuple) \
     /**
@@ -710,7 +740,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(Fail, .spelling = "parser.fail", \
       .operands = operands(consume(fixedType(TypeKind::ParserState)), borrow(fixedType(TypeKind::String))), \
-      .result_type = fixedType(TypeKind::Void), \
+      .result = ResultKind::Void, \
       .is_terminator = true, \
       .parser_only = true) \
     /**
@@ -725,7 +755,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(MatchRegExp, .spelling = "parser.match_regexp", \
       .operands = operands(consume(fixedType(TypeKind::ParserState))), \
-      .result_type = stateAndBytes(), \
+      .result = ResultKind::StateAndBytes, \
       .payload_index = payloadIndex<RegExpPayload>(), \
       .state_flow = StateFlow::FirstOfTuple) \
     /**
@@ -739,7 +769,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(ScanBytes, .spelling = "parser.scan_bytes", \
       .operands = operands(consume(fixedType(TypeKind::ParserState))), \
-      .result_type = stateAndBytes(), \
+      .result = ResultKind::StateAndBytes, \
       .payload_index = payloadIndex<ScanBytesPayload>(), \
       .state_flow = StateFlow::FirstOfTuple) \
     /**
@@ -752,14 +782,14 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(PeekLiterals, .spelling = "parser.peek_literals", \
       .operands = operands(borrow(fixedType(TypeKind::ParserState))), \
-      .result_type = exactInteger(64, Signedness::Signed), \
+      .result = ResultKind::Int64, \
       .payload_index = payloadIndex<LiteralSetPayload>()) \
     /**
      * The offset of the cursor of its parser state, as a `uint64`. Borrows the parser state.
      */ \
     X(Offset, .spelling = "parser.offset", \
       .operands = operands(borrow(fixedType(TypeKind::ParserState))), \
-      .result_type = exactInteger(64, Signedness::Unsigned)) \
+      .result = ResultKind::UInt64) \
     /**
      * Passes its parser state through, unless the state's offset equals its second operand, a `uint64` offset that was
      * read earlier. Then it fails with `loop body did not change input position, possible infinite loop`.
@@ -768,7 +798,7 @@ constexpr Operands operands(auto... specs) {
      */ \
     X(RequireProgress, .spelling = "parser.require_progress", \
       .operands = operands(consume(fixedType(TypeKind::ParserState)), borrow(exactInteger(64, Signedness::Unsigned))), \
-      .result_type = fixedType(TypeKind::ParserState), \
+      .result = ResultKind::ParserState, \
       .state_flow = StateFlow::Keeps)
 // clang-format on
 
@@ -786,7 +816,7 @@ enum class Opcode {
 struct OpcodeSchema {
     std::string_view spelling;
     Operands operands;
-    TypeConstraint result_type;
+    ResultRule result;
     size_t payload_index = payloadIndex<std::monostate>(); /**< the position in `InstPayload` of its payload type */
     bool is_terminator = false;
     bool variadic = false;

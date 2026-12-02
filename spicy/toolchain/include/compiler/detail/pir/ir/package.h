@@ -218,6 +218,8 @@ public:
 private:
     friend class Builder;
 
+    TypeId checkedResultType(Opcode opcode, std::span<const InstId> args, const InstPayload& payload, TypeId type_hint);
+
     Arena<Type, TypeId> _types;
     Arena<Function, FunctionId> _functions;
     Arena<Region, RegionId> _regions;

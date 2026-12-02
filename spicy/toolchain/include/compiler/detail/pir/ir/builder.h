@@ -108,13 +108,6 @@ public:
     RegionId createRegion();
     BlockId createBlock(RegionId region);
 
-    InstId addInst(BlockId block,
-                   Opcode opcode,
-                   std::vector<InstId> args,
-                   TypeId result_type,
-                   InstPayload payload = {},
-                   SourceSpanId span = {});
-
     /** Adds unchecked IR for verifier tests. */
     InstId addInstForTesting(BlockId block,
                              Opcode opcode,
@@ -220,6 +213,14 @@ public:
     InstId addJump(BlockId block, BlockId target, SourceSpanId span = {});
 
 private:
+    InstId addInst(BlockId block,
+                   Opcode opcode,
+                   std::vector<InstId> args,
+                   InstPayload payload,
+                   SourceSpanId span,
+                   TypeId type_hint = {});
+    InstId insertInst(Inst inst);
+
     Package& _package;
 };
 

@@ -4,6 +4,9 @@
 #include <unordered_set>
 #include <utility>
 
+#include <hilti/base/logger.h>
+#include <hilti/base/util.h>
+
 #include <spicy/compiler/detail/pir/ir/builder.h>
 #include <spicy/compiler/detail/pir/ir/package.h>
 
@@ -17,12 +20,103 @@ Package::Package() {
 
 Builder Package::builder() { return Builder(*this); }
 
-// Useful for optimization
+TypeId Package::checkedResultType(Opcode opcode,
+                                  std::span<const InstId> args,
+                                  const InstPayload& payload,
+                                  TypeId type_hint) {
+    const auto& schema = schemaFor(opcode);
+    bool void_return = opcode == Opcode::Return && args.empty();
+    bool valid_count = schema.variadic ? args.size() >= schema.operandCount() : args.size() == schema.operandCount();
+    if ( (! valid_count && ! void_return) || payload.index() != schema.payload_index )
+        hilti::logger().internalError("invalid operand count or payload for " + std::string(schema.spelling));
+
+    auto operand_type = [&](size_t index) { return isValid(args[index]) ? inst(args[index]).result_type : TypeId{}; };
+    auto b = builder();
+    switch ( schema.result.kind ) {
+        case ResultKind::Void: return voidType();
+        case ResultKind::Bool: return b.boolType();
+        case ResultKind::Bytes: return b.bytesType();
+        case ResultKind::String: return b.stringType();
+        case ResultKind::ParserState: return b.parserStateType();
+        case ResultKind::Int64: return int64Type();
+        case ResultKind::UInt64: return b.uint64Type();
+        case ResultKind::StateAndBytes: return b.tupleType({b.parserStateType(), b.bytesType()});
+        case ResultKind::FirstOperand: return operand_type(0);
+        case ResultKind::TupleOfOperands: {
+            std::vector<TypeId> elements;
+            elements.reserve(args.size());
+            for ( size_t i = 0; i < args.size(); ++i )
+                elements.push_back(operand_type(i));
+
+            return b.tupleType(std::move(elements));
+        }
+        case ResultKind::TupleElement:
+        case ResultKind::PlaceElement: {
+            auto type_id = operand_type(0);
+            if ( ! isValid(type_id) )
+                return {};
+
+            const auto& operand = type(type_id);
+            if ( schema.result.kind == ResultKind::PlaceElement )
+                return operand.kind == TypeKind::Place && operand.type_arguments.size() == 1 ?
+                           operand.type_arguments[0] :
+                           TypeId{};
+
+            auto index = std::get<TupleGetPayload>(payload).index;
+            return operand.kind == TypeKind::Tuple && index < operand.type_arguments.size() ?
+                       operand.type_arguments[index] :
+                       TypeId{};
+        }
+        case ResultKind::ReadInteger: {
+            const auto& read = std::get<ReadIntegerPayload>(payload);
+            return b.tupleType(
+                {b.parserStateType(), b.integerType(readIntegerValueWidth(read.width), read.signedness)});
+        }
+        case ResultKind::Call:
+        case ResultKind::ParseSubunit: {
+            auto id = std::get<FunctionPayload>(payload).function;
+            if ( ! isValid(id) )
+                return {};
+
+            auto result = function(id).result_type;
+            return schema.result.kind == ResultKind::Call ? result : b.tupleType({b.parserStateType(), result});
+        }
+        case ResultKind::ForeignCall: {
+            auto id = std::get<ForeignFunctionPayload>(payload).function;
+            return isValid(id) ? foreignFunction(id).result_type : TypeId{};
+        }
+        case ResultKind::Unit: {
+            auto id = std::get<UnitPayload>(payload).unit;
+            return isValid(id) ? b.unitType(id) : TypeId{};
+        }
+        case ResultKind::LocalPlace: return isValid(args[0]) ? b.placeType(operand_type(0)) : TypeId{};
+        case ResultKind::FieldPlace: {
+            auto id = std::get<FieldPayload>(payload).field;
+            return isValid(id) ? b.placeType(declaration(id).type) : TypeId{};
+        }
+        case ResultKind::GlobalPlace: {
+            auto id = std::get<GlobalPayload>(payload).global;
+            return isValid(id) ? b.placeType(global(id).type) : TypeId{};
+        }
+        case ResultKind::Explicit:
+            if ( schema.result.explicit_kind &&
+                 (! isValid(type_hint) || type(type_hint).kind != *schema.result.explicit_kind) )
+                hilti::logger().internalError("invalid explicit result type for " + std::string(schema.spelling));
+
+            return type_hint;
+    }
+
+    hilti::util::cannotBeReached();
+}
+
 void Package::replaceInst(InstId id, Opcode opcode, std::vector<InstId> args, InstPayload payload) {
     auto& inst = _instructions.get(id);
+    if ( checkedResultType(opcode, args, payload, inst.result_type) != inst.result_type )
+        hilti::logger().internalError("replacement changes the result type of a PIR instruction");
+
     inst.opcode = opcode;
     inst.args = std::move(args);
-    inst.payload = payload;
+    inst.payload = std::move(payload);
 }
 
 void Package::eraseBlock(RegionId region, BlockId block) {

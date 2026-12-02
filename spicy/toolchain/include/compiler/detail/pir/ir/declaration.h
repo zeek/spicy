@@ -2,8 +2,8 @@
 
 #pragma once
 
-#include <optional>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -75,6 +75,8 @@ struct ForeignParameter {
     TypeId type;
     ForeignArgument argument = ForeignArgument::Value;
 
+    // A bare type declares an argument passed by value.
+    // NOLINTNEXTLINE(misc-explicit-constructor)
     ForeignParameter(TypeId t = {}, ForeignArgument a = ForeignArgument::Value) : type(t), argument(a) {}
 };
 
@@ -120,9 +122,9 @@ struct Global {
 
 /** One pattern of a regular expression declaration. */
 struct RegExpPattern {
-    std::string value;              /**< pattern source, as the frontend has it */
+    std::string value; /**< pattern source, as the frontend has it */
     bool case_insensitive = false;
-    uint64_t id = 0;                /**< match ID reported on accept; 0 means "use position + 1" */
+    uint64_t id = 0; /**< match ID reported on accept; 0 means "use position + 1" */
 
     friend bool operator==(const RegExpPattern&, const RegExpPattern&) = default;
 };

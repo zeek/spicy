@@ -194,29 +194,6 @@ TEST_CASE("verifier rejects a read with an unsupported payload") {
     CHECK(std::ranges::any_of(diags, [](auto& d) { return d.tag == "read-integer-unsupported-payload"; }));
 }
 
-TEST_CASE("verifier rejects a read whose declared result is not tuple<parser.state, uint8>") {
-    Package package;
-    auto builder = package.builder();
-    auto fn = builder.createFunction("f", builder.int64Type());
-    auto block = builder.createBlock(package.function(fn).root_region);
-    auto state_arg_fn = builder.createParserFunction(builder.createUnitDecl("U"),
-                                                     builder.parserStateType(),
-                                                     builder.unitType(builder.createUnitDecl("U2")));
-    auto state_block = builder.createBlock(package.function(state_arg_fn).root_region);
-    auto state = builder.addArgument(state_arg_fn, state_block, 0);
-    auto read = builder.addInstForTesting(state_block,
-                                          Opcode::ReadInteger,
-                                          {state},
-                                          builder.int64Type(),
-                                          InstPayload(ReadIntegerPayload{.width = 8}));
-    builder.addInstForTesting(state_block, Opcode::Finish, {read, read}, builder.voidType());
-    (void)block;
-    (void)fn;
-
-    auto diags = verify(package);
-    CHECK(std::ranges::any_of(diags, [](auto& d) { return d.tag == "read-integer-result-type-mismatch"; }));
-}
-
 TEST_CASE("parser.finish rejects a normal function") {
     Package package;
     auto builder = package.builder();
@@ -511,16 +488,6 @@ TEST_CASE("parser.read_integer produces a value of its width and signedness") {
             builder.addReadInteger(block, state, ReadIntegerPayload{.width = width, .signedness = Signedness::Signed});
         CHECK_EQ(package.inst(builder.addTupleGet(block, read, 1)).result_type,
                  builder.integerType(width, Signedness::Signed));
-
-        // A result of the other signedness does not match the payload.
-        builder.addInstForTesting(block,
-                                  Opcode::ReadInteger,
-                                  {builder.addTupleGet(block, read, 0)},
-                                  builder.tupleType(
-                                      {builder.parserStateType(), builder.integerType(width, Signedness::Unsigned)}),
-                                  InstPayload(ReadIntegerPayload{.width = width, .signedness = Signedness::Signed}));
-        auto errors = verify(package);
-        CHECK(std::ranges::any_of(errors, [](auto& e) { return e.tag == "read-integer-result-type-mismatch"; }));
     }
 }
 

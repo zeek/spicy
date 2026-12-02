@@ -416,7 +416,6 @@ private:
             case TypeConstraintKind::Any: return true;
             case TypeConstraintKind::Fixed:
                 return _package.isValid(type_id) && _package.type(type_id).kind == constraint.fixed;
-            case TypeConstraintKind::SameAsOperand: return false;
             case TypeConstraintKind::SameAsFunctionResult: return type_id == function_result_type;
             case TypeConstraintKind::ExactInteger:
                 return _package.isValid(type_id) && _package.type(type_id).kind == TypeKind::Integer &&
@@ -425,15 +424,6 @@ private:
             case TypeConstraintKind::UnsignedInteger:
                 return _package.isValid(type_id) && _package.type(type_id).kind == TypeKind::Integer &&
                        _package.type(type_id).integer.signedness == Signedness::Unsigned;
-            case TypeConstraintKind::StateAndBytes: {
-                if ( ! _package.isValid(type_id) || _package.type(type_id).kind != TypeKind::Tuple )
-                    return false;
-
-                const auto& elements = _package.type(type_id).type_arguments;
-                return elements.size() == 2 && _package.isValid(elements[0]) && _package.isValid(elements[1]) &&
-                       _package.type(elements[0]).kind == TypeKind::ParserState &&
-                       _package.type(elements[1]).kind == TypeKind::Bytes;
-            }
         }
 
         return false;
@@ -810,28 +800,8 @@ private:
         if ( ! schema.is_terminator && is_last_in_block )
             _emitter.emit("missing-terminator", "block does not end in a terminator", block_id);
 
-        // A void return has no operand; a value-returning one has exactly one, checked against its function below.
-        bool void_return = inst.opcode == Opcode::Return && inst.args.empty();
-        if ( ! void_return &&
-             (schema.variadic ? inst.args.size() < schema.operandCount() : inst.args.size() != schema.operandCount()) )
-            _emitter.emit("operand-count-mismatch",
-                          "expected %zu operand(s), got %zu",
-                          inst_id,
-                          schema.operandCount(),
-                          inst.args.size());
-        if ( void_return && function_result_type != _package.voidType() )
-            _emitter.emit("operand-count-mismatch",
-                          "expected %zu operand(s), got %zu",
-                          inst_id,
-                          schema.operandCount(),
-                          0);
-
-        if ( inst.payload.index() != schema.payload_index ) {
-            if ( schema.payload_index == 0 )
-                _emitter.emit("unexpected-payload", "unexpected integer payload", inst_id);
-            else
-                _emitter.emit("missing-payload", "missing required integer payload", inst_id);
-        }
+        if ( inst.opcode == Opcode::Return && inst.args.empty() && function_result_type != _package.voidType() )
+            _emitter.emit("return-type-mismatch", "a return without a value requires a void function", inst_id);
 
         // Opcodes without operand type constraints (such as calls) still need their operands checked for validity,
         // block membership, and definition order.
@@ -847,7 +817,6 @@ private:
                           inst_id,
                           schema.spelling.data());
 
-        _verifyResultType(inst_id, inst, schema);
         _verifyOpcodeSpecific(function_id, inst_id, inst);
         _verifyBorrows(function_id, inst_id, inst);
     }
@@ -1057,10 +1026,6 @@ private:
                     return;
                 }
 
-                if ( inst.result_type != operand_type.type_arguments[payload->index] )
-                    _emitter.emit("tuple-get-result-type-mismatch",
-                                  "core.tuple_get's result type does not match the selected tuple element",
-                                  inst_id);
                 return;
             }
 
@@ -1097,10 +1062,6 @@ private:
                     }
                 }
 
-                if ( inst.result_type != callee.result_type )
-                    _emitter.emit("call-result-type-mismatch",
-                                  "core.call result type does not match its function's result type",
-                                  inst_id);
                 return;
             }
 
@@ -1163,10 +1124,6 @@ private:
                                   "operand %zu does not satisfy its required type",
                                   inst_id,
                                   1);
-                else if ( inst.result_type != lhs )
-                    _emitter.emit("add-operand-type-mismatch",
-                                  "core.add operands and result must have one integer type",
-                                  inst_id);
                 return;
             }
 
@@ -1250,11 +1207,6 @@ private:
                     return;
                 }
 
-                if ( ! _package.isValid(inst.result_type) || _package.type(inst.result_type).kind != TypeKind::Place ||
-                     _package.type(inst.result_type).type_arguments != std::vector<TypeId>{initial} )
-                    _emitter.emit("local-place-result-type-mismatch",
-                                  "core.local_place result must be a place of its initial value's type",
-                                  inst_id);
                 return;
             }
 
@@ -1268,38 +1220,10 @@ private:
                     return;
                 }
 
-                if ( inst.result_type != _package.type(place).type_arguments[0] )
-                    _emitter.emit("load-result-type-mismatch",
-                                  "core.load result must be the element type of its place",
-                                  inst_id);
-                else if ( _isNonCopyableOpaque(inst.result_type) )
+                if ( _isNonCopyableOpaque(inst.result_type) )
                     _emitter.emit("opaque-load-requires-copyable",
                                   "core.load copies an opaque value whose native type does not declare copy behavior",
                                   inst_id);
-                return;
-            }
-
-            case Opcode::Tuple: {
-                if ( ! _package.isValid(inst.result_type) || _package.type(inst.result_type).kind != TypeKind::Tuple ) {
-                    _emitter.emit("tuple-result-type-mismatch",
-                                  "core.tuple result must be the tuple of its operands' types, in order",
-                                  inst_id);
-                    return;
-                }
-
-                const auto& elements = _package.type(inst.result_type).type_arguments;
-                if ( elements.size() != inst.args.size() ) {
-                    _emitter.emit("tuple-result-type-mismatch",
-                                  "core.tuple result must be the tuple of its operands' types, in order",
-                                  inst_id);
-                    return;
-                }
-
-                for ( size_t a = 0; a < inst.args.size(); ++a )
-                    if ( _package.isValid(inst.args[a]) && _package.inst(inst.args[a]).result_type != elements[a] )
-                        _emitter.emit("tuple-result-type-mismatch",
-                                      "core.tuple result must be the tuple of its operands' types, in order",
-                                      inst_id);
                 return;
             }
 
@@ -1326,11 +1250,6 @@ private:
                                   "unit.field_place's operand is not a value of the unit that declares its field",
                                   inst_id);
 
-                if ( ! _package.isValid(inst.result_type) || _package.type(inst.result_type).kind != TypeKind::Place ||
-                     _package.type(inst.result_type).type_arguments != std::vector<TypeId>{field.type} )
-                    _emitter.emit("field-place-result-type-mismatch",
-                                  "unit.field_place result must be a place of its field's type",
-                                  inst_id);
                 return;
             }
 
@@ -1346,12 +1265,6 @@ private:
                     return;
                 }
 
-                const auto& global = _package.global(payload->global);
-                if ( ! _package.isValid(inst.result_type) || _package.type(inst.result_type).kind != TypeKind::Place ||
-                     _package.type(inst.result_type).type_arguments != std::vector<TypeId>{global.type} )
-                    _emitter.emit("global-place-result-type-mismatch",
-                                  "core.global_place result must be a place of its global's type",
-                                  inst_id);
                 return;
             }
 
@@ -1404,10 +1317,6 @@ private:
                     }
                 }
 
-                if ( inst.result_type != fn.result_type )
-                    _emitter.emit("opaque-op-result-type-mismatch",
-                                  "opaque.op result type does not match its foreign function's result type",
-                                  inst_id);
                 return;
             }
 
@@ -1423,11 +1332,6 @@ private:
                     return;
                 }
 
-                if ( ! _package.isValid(inst.result_type) || _package.type(inst.result_type).kind != TypeKind::Unit ||
-                     _package.type(inst.result_type).declaration != payload->unit )
-                    _emitter.emit("unit-create-result-type-mismatch",
-                                  "unit.create's result type does not match its payload's unit declaration",
-                                  inst_id);
                 return;
             }
 
@@ -1441,26 +1345,6 @@ private:
                                   "parser.read_integer only supports network-order reads of 8, 16, 32, or 64 bits",
                                   inst_id);
 
-                // The value is the narrowest integer that holds the bits read, which have the payload's signedness.
-                const IntegerType value{.width = readIntegerValueWidth(payload->width),
-                                        .signedness = payload->signedness};
-
-                bool result_ok = _package.isValid(inst.result_type);
-                if ( result_ok ) {
-                    const auto& result = _package.type(inst.result_type);
-                    result_ok = result.kind == TypeKind::Tuple && result.type_arguments.size() == 2 &&
-                                _package.isValid(result.type_arguments[0]) &&
-                                _package.type(result.type_arguments[0]).kind == TypeKind::ParserState &&
-                                _package.isValid(result.type_arguments[1]) &&
-                                _package.type(result.type_arguments[1]).kind == TypeKind::Integer &&
-                                _package.type(result.type_arguments[1]).integer == value;
-                }
-
-                if ( ! result_ok )
-                    _emitter.emit("read-integer-result-type-mismatch",
-                                  "parser.read_integer's result type must be tuple<parser.state, intN or uintN> "
-                                  "holding its width and signedness",
-                                  inst_id);
                 return;
             }
 
@@ -1502,13 +1386,6 @@ private:
                 return;
             }
 
-            case Opcode::VectorEmpty:
-                if ( ! _package.isValid(inst.result_type) || _package.type(inst.result_type).kind != TypeKind::Vector )
-                    _emitter.emit("invalid-parser-operation",
-                                  "parser operation has inconsistent types, payload, or region signature",
-                                  inst_id);
-                return;
-
             case Opcode::VectorAppend:
                 if ( inst.args.size() == 2 && _package.isValid(inst.args[0]) && _package.isValid(inst.args[1]) ) {
                     auto vector_type = _package.inst(inst.args[0]).result_type;
@@ -1521,41 +1398,18 @@ private:
                 }
                 return;
 
-            case Opcode::RepeatToBound: {
-                if ( inst.args.empty() || ! _package.isValid(inst.args[0]) ||
+            case Opcode::RepeatToBound:
+                if ( ! _package.isValid(inst.args[0]) ||
                      ! _package.isValid(_package.inst(inst.args[0]).result_type) ||
-                     _package.type(_package.inst(inst.args[0]).result_type).kind != TypeKind::ParserState ||
-                     ! _package.isValid(inst.result_type) || _package.type(inst.result_type).kind != TypeKind::Tuple ||
-                     _package.type(inst.result_type).type_arguments.size() != inst.args.size() ) {
+                     _package.type(_package.inst(inst.args[0]).result_type).kind != TypeKind::ParserState )
                     _emitter.emit("invalid-parser-operation",
                                   "parser operation has inconsistent types, payload, or region signature",
                                   inst_id);
-                    return;
-                }
-                for ( size_t i = 0; i < inst.args.size(); ++i )
-                    if ( _package.isValid(inst.args[i]) &&
-                         _package.type(inst.result_type).type_arguments[i] != _package.inst(inst.args[i]).result_type )
-                        _emitter.emit("invalid-parser-operation",
-                                      "parser operation has inconsistent types, payload, or region signature",
-                                      inst_id);
                 return;
-            }
 
             case Opcode::ParseSubunit: {
-                const auto* payload = std::get_if<FunctionPayload>(&inst.payload);
-                if ( ! payload || ! _package.isValid(payload->function) ||
-                     _package.function(payload->function).kind != FunctionKind::Parser ||
-                     ! _package.isValid(inst.result_type) ) {
-                    _emitter.emit("invalid-parser-operation",
-                                  "parser operation has inconsistent types, payload, or region signature",
-                                  inst_id);
-                    return;
-                }
-                const auto& result = _package.type(inst.result_type);
-                if ( result.kind != TypeKind::Tuple || result.type_arguments.size() != 2 ||
-                     ! _package.isValid(result.type_arguments[0]) ||
-                     _package.type(result.type_arguments[0]).kind != TypeKind::ParserState ||
-                     result.type_arguments[1] != _package.function(payload->function).result_type )
+                auto child = std::get<FunctionPayload>(inst.payload).function;
+                if ( ! _package.isValid(child) || _package.function(child).kind != FunctionKind::Parser )
                     _emitter.emit("invalid-parser-operation",
                                   "parser operation has inconsistent types, payload, or region signature",
                                   inst_id);
@@ -1906,39 +1760,6 @@ private:
                           user,
                           operand_index)
                     .note("operand-defined-here", "operand defined here", arg);
-        }
-    }
-
-    void _verifyResultType(InstId inst_id, const Inst& inst, const OpcodeSchema& schema) {
-        switch ( schema.result_type.kind ) {
-            case TypeConstraintKind::Any: return;
-
-            case TypeConstraintKind::Fixed:
-            case TypeConstraintKind::ExactInteger:
-            case TypeConstraintKind::UnsignedInteger:
-            case TypeConstraintKind::StateAndBytes:
-                if ( ! _satisfies(schema.result_type, inst.result_type, TypeId{}) )
-                    _emitter.emit("result-type-mismatch",
-                                  "instruction's result type does not satisfy its required type",
-                                  inst_id);
-                return;
-
-            case TypeConstraintKind::SameAsOperand: {
-                if ( inst.args.empty() )
-                    return;
-
-                auto operand = inst.args[0];
-                if ( ! _package.isValid(operand) )
-                    return;
-
-                if ( inst.result_type != _package.inst(operand).result_type )
-                    _emitter.emit("result-type-mismatch",
-                                  "instruction's result type does not satisfy its required type",
-                                  inst_id);
-                return;
-            }
-
-            case TypeConstraintKind::SameAsFunctionResult: return;
         }
     }
 
