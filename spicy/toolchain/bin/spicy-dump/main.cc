@@ -139,6 +139,7 @@ void SpicyDump::parseOptions(int argc, char** argv) {
     driver_options.execute_code = true;
     driver_options.include_linker = true;
     driver_options.logger = std::make_unique<hilti::Logger>();
+    hilti_compiler_options.keep_unused_fields = true;
 
     while ( true ) {
         int c = getopt_long(argc, argv, "BAD:f:hdX:QVlp:PSRL:JZ", long_options, nullptr);
