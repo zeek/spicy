@@ -52,6 +52,7 @@ struct Options {
     bool cxx_enable_dynamic_globals =
         false; /**< if true, allocate globals dynamically at runtime for (future) thread safety */
     bool global_optimizations = true;    /**< whether to run global HILTI optimizations on the generated code. */
+    bool keep_unused_fields = false;     /**< preserve storage for unused struct fields */
     bool import_standard_modules = true; /**< automatically import standard modules into the global namespace. this is
                                            required, turn off only for debugging. */
 

@@ -1,0 +1,18 @@
+# @TEST-EXEC: ${SCRIPTS}/printf '\x01\x02\x03\x04' >input.dat
+# @TEST-EXEC: spicy-dump -f input.dat %INPUT >output
+# @TEST-EXEC: btest-diff output
+
+module P;
+
+type Inner = unit {
+    x: uint8;
+    y: uint8;
+};
+
+public type Msg = unit {
+    a: uint8;
+    b: uint8;
+    inner: Inner;
+
+    on %done { print self.a; }
+};
