@@ -1,0 +1,40 @@
+# @TEST-EXEC: hiltic -p %INPUT >output
+# @TEST-EXEC: btest-diff output
+
+module Foo {
+import hilti;
+
+function uint<64> stored(inout bytes x, uint<64> unused) {
+    hilti::print(x);
+    return 42;
+}
+
+public function uint<64> direct(inout bytes x, uint<64> unused) {
+    hilti::print(x);
+    return 43;
+}
+
+type Methods = struct {
+    method uint<64> scoped(inout bytes x, uint<64> unused) &static;
+    method uint<64> member(inout bytes x, uint<64> unused) &static;
+};
+
+method uint<64> Methods::scoped(inout bytes x, uint<64> unused) &static {
+    hilti::print(x);
+    return 44;
+}
+
+method uint<64> Methods::member(inout bytes x, uint<64> unused) &static {
+    hilti::print(x);
+    return 45;
+}
+
+public type S = struct { any f; any by_name; any by_member; };
+export S;
+global Methods methods;
+global S s = [$f = stored, $by_name = Methods::scoped, $by_member = methods.member];
+
+global bytes x = b"test";
+hilti::print(s);
+hilti::print(direct(x, 0));
+}
