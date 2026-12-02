@@ -196,6 +196,9 @@ void Unit::_emitDeclarations(const cxxDeclaration& decl,
                     // Struct type provides the prototype.
                     return;
 
+                if ( prototypes_only && ! d.exposeInHeader() )
+                    return;
+
                 auto x = d;
                 x.body.reset(); // just output the header
                 f << x;
@@ -204,7 +207,9 @@ void Unit::_emitDeclarations(const cxxDeclaration& decl,
                 if ( ! d.body )
                     return;
 
-                if ( prototypes_only && d.linkage != "inline" )
+                // A header includes generated helpers such as enum to_string,
+                // but method bodies can depend on internal functions.
+                if ( prototypes_only && (d.linkage != "inline" || d.ftype == declaration::Function::Type::Method) )
                     return;
 
                 if ( include_all_implementations || d.id.sub(0, 2) == unit->cxxInternalNamespace() ||

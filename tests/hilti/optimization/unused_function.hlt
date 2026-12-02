@@ -21,7 +21,7 @@ global x = private_used();
 # Public unused functions should not get optimized out.
 public function bool public_unused() { return False; }
 
-# Extern functions can be optimized out if their "public" status allows for it.
+# Extern functions are retained regardless of their HILTI visibility.
 public function extern bool extern_unused1() { return False; }
 function extern bool extern_unused2() { return False; }
 
