@@ -1,3 +1,18 @@
+1.18.0-dev.118 | 2026-12-02 17:09:16 +0100
+
+  * GH-2586: Trim input in units holding lists of random access units (Benjamin Bannier, Corelight)
+
+    If a unit holds a list of random access units we would previously not
+    trim input, even though after parsing a list element we could and
+    should. This slid in due to list parsing being handled differently than
+    general element parsing.
+
+    With this patch we now explicitly trim after having extracted a list
+    element. This ensures correct input handling and is a noop for
+    non-random access list element types.
+
+    Closes #2586.
+
 1.18.0-dev.116 | 2026-11-25 19:16:40 +0100
 
   * Fix bugprone-std-exception-baseclass diagnostics (Benjamin Bannier, Corelight)

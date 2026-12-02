@@ -1,0 +1,23 @@
+# @TEST-DOC: Validate that a list of random-access units still leads to trimming in the outer unit. Regression test for #2586.
+#
+# @TEST-EXEC: ${SCRIPTS}/printf '\x00\x00\x00\x00' | HILTI_DEBUG=spicy-verbose spicy-driver -di 1 %INPUT >output 2>&1
+# @TEST-EXEC: test "$BUILD" = "release" || TEST_DIFF_CANONIFIER='sh count-chunks' btest-diff output
+
+module test;
+
+public type Outer = unit {
+    : Elem[];
+};
+
+type Elem = unit {
+    on %init {
+        self.set_input(self.input());
+    }
+
+    data: bytes &size=1;
+};
+
+@TEST-START-FILE count-chunks
+# Extract how many chunks the outer unit sees. We only ever expect `chunks=1`.
+grep 'type=test::Outer' | grep -o 'chunks=[0-9]*' | sort -u
+@TEST-END-FILE
