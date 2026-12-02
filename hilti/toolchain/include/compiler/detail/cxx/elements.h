@@ -388,6 +388,9 @@ struct Function : public DeclarationBase {
     std::string prototype(bool qualify) const;
     std::string parameters() const;
 
+    bool exposeInHeader() const { return _expose_in_header || linkage == "inline"; }
+    void setExposeInHeader() { _expose_in_header = true; }
+
     Function(Type ftype,
              cxx::Type result,
              cxx::ID id,
@@ -419,10 +422,14 @@ struct Function : public DeclarationBase {
 
     bool operator==(const Function& other) const {
         return ftype == other.ftype && result == other.result && args == other.args && linkage == other.linkage &&
-               inline_body == other.inline_body && body == other.body && DeclarationBase::operator==(other);
+               inline_body == other.inline_body && body == other.body && _expose_in_header == other._expose_in_header &&
+               DeclarationBase::operator==(other);
     }
 
     bool operator!=(const Function& other) const { return ! operator==(other); }
+
+private:
+    bool _expose_in_header = false;
 };
 
 } // namespace declaration
