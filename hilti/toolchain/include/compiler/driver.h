@@ -283,6 +283,8 @@ public:
     Result<Nothing> run();
 
 protected:
+    static void warnDeprecatedPublicAPIOption(std::string_view option);
+
     friend class ASTContext;
 
     /**

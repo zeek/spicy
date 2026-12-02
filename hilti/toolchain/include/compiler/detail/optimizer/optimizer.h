@@ -278,9 +278,6 @@ public:
         if ( t->attributes()->find(attribute::kind::Cxxname) )
             return false;
 
-        if ( t->isPublic() && options().public_api_mode == Options::PublicAPIMode::Strict )
-            return false;
-
         return true;
     }
 
@@ -306,9 +303,6 @@ public:
              f->linkage() == declaration::Linkage::Export ) {
             return false;
         }
-
-        if ( f->isPublic() && options().public_api_mode == Options::PublicAPIMode::Strict )
-            return false;
 
         if ( const auto* type_decl = f->linkedDeclaration(context()); type_decl && ! mayModifyOrRemove(type_decl) )
             return false;
@@ -355,9 +349,6 @@ public:
         if ( const auto* ftype = f->type()->type()->tryAs<type::Function>();
              ftype && (ftype->callingConvention() == type::function::CallingConvention::Extern ||
                        ftype->callingConvention() == type::function::CallingConvention::ExternNoSuspend) )
-            return false;
-
-        if ( f->isPublic() && options().public_api_mode == Options::PublicAPIMode::Strict )
             return false;
 
         return true;

@@ -130,7 +130,7 @@ void Driver::usage() {
            "  -E | --output-code-dependencies   Output list of dependencies for all compiled modules that require "
            "separate compilation of their own.\n"
            "  -L | --library-path <path>        Add path to list of directories to search when importing modules.\n"
-           "  -P | --output-prototypes <prefix> Output C++ header with prototypes for public functionality.\n"
+           "  -P | --output-prototypes <prefix> Output C++ header with prototypes for extern functions.\n"
            "  -R | --report-times               Report a break-down of compiler's execution time.\n"
            "  -S | --skip-dependencies          Do not automatically compile dependencies during JIT.\n"
            "  -T | --keep-tmps                  Do not delete any temporary files created.\n"
@@ -142,10 +142,6 @@ void Driver::usage() {
            "produced HLTO file. Can be given multiple times.\n"
            "       --skip-standard-imports      Do not automatically import standard library modules (for debugging "
            "only).\n"
-           "       --strict-public-api          Skip optimizations that change the public C++ API of generated code.  "
-           "[default in debug builds]\n"
-           "       --no-strict-public-api       Allow optimizations that change the public C++ API of generated code. "
-           "[default in release builds]\n"
         << addl_usage
         << "\n"
            "Inputs can be "
@@ -431,11 +427,9 @@ Result<Nothing> Driver::parseOptions(int argc, char** argv) {
 
             case OptSkipStdImports: _compiler_options.import_standard_modules = false; break;
 
-            case OptStrictPublicAPI: _compiler_options.public_api_mode = hilti::Options::PublicAPIMode::Strict; break;
+            case OptStrictPublicAPI: warnDeprecatedPublicAPIOption("--strict-public-api"); break;
 
-            case OptNoStrictPublicAPI:
-                _compiler_options.public_api_mode = hilti::Options::PublicAPIMode::NonStrict;
-                break;
+            case OptNoStrictPublicAPI: warnDeprecatedPublicAPIOption("--no-strict-public-api"); break;
 
             case 'h': usage(); return Nothing();
 
@@ -498,18 +492,14 @@ Result<Nothing> Driver::initialize() {
     if ( _driver_options.logger )
         setLogger(std::move(_driver_options.logger));
 
+    if ( _compiler_options.debug )
+        _compiler_options.keep_unused_fields = true;
+
     if ( getenv("HILTI_PRINT_SETTINGS") )
         _compiler_options.print(std::cerr);
 
-    if ( _compiler_options.public_api_mode == Options::PublicAPIMode::Default ) {
-        if ( const auto& env = rt::getenv("HILTI_OPTIMIZER_STRICT_PUBLIC_API") )
-            _compiler_options.public_api_mode =
-                (*env == "1" ? Options::PublicAPIMode::Strict : Options::PublicAPIMode::NonStrict);
-        else
-            // Be strict in debug builds by default.
-            _compiler_options.public_api_mode =
-                (_compiler_options.debug ? Options::PublicAPIMode::Strict : Options::PublicAPIMode::NonStrict);
-    }
+    if ( rt::getenv("HILTI_OPTIMIZER_STRICT_PUBLIC_API") )
+        warnDeprecatedPublicAPIOption("HILTI_OPTIMIZER_STRICT_PUBLIC_API");
 
     _ctx = std::make_shared<Context>(_compiler_options);
     _builder = createBuilder(_ctx->astContext());
@@ -517,6 +507,11 @@ Result<Nothing> Driver::initialize() {
     operator_::registry().initPending(_builder.get());
 
     return Nothing();
+}
+
+void Driver::warnDeprecatedPublicAPIOption(std::string_view option) {
+    logger().warning(
+        util::fmt("%s is deprecated and has no effect; use 'export' for types and 'extern' for functions", option));
 }
 
 void Driver::setCompilerOptions(hilti::Options options) {
