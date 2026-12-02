@@ -62,13 +62,20 @@ struct Inst {
 };
 
 struct Block {
+    std::vector<InstId> parameters;
     std::vector<InstId> insts;
     InstId terminator;
 
-    /** The body in execution order, including the terminator if the builder has added it. */
+    /** The block's definitions in order, including its parameters and terminator. */
     auto instructions() const {
-        return std::views::iota(size_t{0}, insts.size() + terminator.isSet()) |
-               std::views::transform([this](size_t i) { return i < insts.size() ? insts[i] : terminator; });
+        return std::views::iota(size_t{0}, parameters.size() + insts.size() + terminator.isSet()) |
+               std::views::transform([this](size_t i) {
+                   if ( i < parameters.size() )
+                       return parameters[i];
+
+                   i -= parameters.size();
+                   return i < insts.size() ? insts[i] : terminator;
+               });
     }
 };
 
@@ -115,15 +122,15 @@ class ParserSignature {
 public:
     TypeDeclId unit() const { return _unit; }
     TypeId context() const { return _context; }
-    std::span<const Parameter> parameters() const {
-        return std::span(_parameters).first(_context.isSet() ? 2 : 1);
-    }
+    std::span<const Parameter> parameters() const { return std::span(_parameters).first(_context.isSet() ? 2 : 1); }
 
 private:
     friend class Builder;
 
     ParserSignature(TypeDeclId unit, TypeId state, TypeId context, TypeId context_place)
-        : _unit(unit), _context(context), _parameters{Parameter(state), Parameter(context_place, ParameterMode::BorrowMut)} {}
+        : _unit(unit),
+          _context(context),
+          _parameters{Parameter(state), Parameter(context_place, ParameterMode::BorrowMut)} {}
 
     TypeDeclId _unit;
     TypeId _context;

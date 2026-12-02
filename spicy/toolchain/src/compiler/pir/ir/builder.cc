@@ -292,6 +292,9 @@ InstId Builder::insertInst(Inst inst) {
     if ( block.terminator.isSet() )
         hilti::logger().internalError("cannot append an instruction to a terminated PIR block");
 
+    if ( inst.opcode == Opcode::Argument || inst.opcode == Opcode::RegionArgument )
+        hilti::logger().internalError("PIR parameters belong to the block signature");
+
     bool terminator = schemaFor(inst.opcode).is_terminator;
     auto id = _package._instructions.add(std::move(inst));
     if ( terminator )
@@ -362,17 +365,34 @@ InstId Builder::addReturnVoid(BlockId block, SourceSpanId span) {
     return addInst(block, Opcode::Return, {}, {}, span);
 }
 
-InstId Builder::addArgument(FunctionId function, BlockId block, uint32_t index, SourceSpanId span) {
-    // result_type is invalid by default, remains if out-of-range. Validator
-    // should report the error.
-    TypeId result_type;
-    if ( _package.isValid(function) ) {
-        const auto& fn = _package._functions.get(function);
-        if ( index < fn.parameters().size() )
-            result_type = fn.parameters()[index].type;
-    }
+InstId Builder::addBlockParameter(BlockId block_id, Opcode opcode, TypeId type, SourceSpanId span) {
+    auto& block = _package._blocks.get(block_id);
+    if ( ! block.insts.empty() || block.terminator.isSet() )
+        hilti::logger().internalError("PIR block parameters must be declared before its body");
 
-    return addInst(block, Opcode::Argument, {}, InstPayload(ArgumentPayload{index}), span, result_type);
+    auto index = static_cast<uint32_t>(block.parameters.size());
+    auto id = _package._instructions.add(Inst{
+        .opcode = opcode,
+        .result_type = type,
+        .parent = block_id,
+        .payload = ArgumentPayload{index},
+        .span = span,
+    });
+    block.parameters.push_back(id);
+    return id;
+}
+
+InstId Builder::addArgument(FunctionId function, BlockId block, uint32_t index, SourceSpanId span) {
+    const auto& fn = _package.function(function);
+    const auto& blocks = _package.region(fn.root_region).blocks;
+    if ( blocks.empty() || blocks.front() != block )
+        hilti::logger().internalError("PIR function parameters belong to the entry block");
+
+    auto parameters = fn.parameters();
+    if ( index >= parameters.size() || index != _package.block(block).parameters.size() )
+        hilti::logger().internalError("PIR function parameters must be bound once in signature order");
+
+    return addBlockParameter(block, Opcode::Argument, parameters[index].type, span);
 }
 
 InstId Builder::addUnitCreate(BlockId block, TypeDeclId unit, SourceSpanId span) {
@@ -395,8 +415,15 @@ InstId Builder::addParserFinish(BlockId block, InstId state, InstId unit_value, 
     return addInst(block, Opcode::Finish, {state, unit_value}, {}, span);
 }
 
-InstId Builder::addRegionArgument(BlockId block, uint32_t index, TypeId type, SourceSpanId span) {
-    return addInst(block, Opcode::RegionArgument, {}, InstPayload(ArgumentPayload{index}), span, type);
+InstId Builder::addRegionArgument(BlockId block, InstId carried, SourceSpanId span) {
+    const auto in_function_body = [&](const Function& fn) {
+        const auto& blocks = _package.region(fn.root_region).blocks;
+        return std::ranges::find(blocks, block) != blocks.end();
+    };
+    if ( std::ranges::any_of(_package.functions(), in_function_body) )
+        hilti::logger().internalError("PIR region parameters belong to a nested region");
+
+    return addBlockParameter(block, Opcode::RegionArgument, _package.inst(carried).result_type, span);
 }
 
 InstId Builder::addYield(BlockId block, std::vector<InstId> values, SourceSpanId span) {
@@ -443,6 +470,22 @@ InstId Builder::addReleaseInput(BlockId block, InstId state, SourceSpanId span) 
 }
 
 InstId Builder::addRepeatToBound(BlockId block, std::vector<InstId> carried, RegionId body, SourceSpanId span) {
+    if ( _package.isValid(body) ) {
+        const auto& region = _package.region(body);
+        if ( std::ranges::any_of(_package.functions(), [body](const Function& fn) { return fn.root_region == body; }) )
+            hilti::logger().internalError("a PIR loop cannot own a function body");
+
+        if ( region.blocks.size() == 1 ) {
+            const auto& signature = _package.block(region.blocks.front());
+            if ( ! signature.terminator.isSet() || signature.parameters.size() != carried.size() )
+                hilti::logger().internalError("a PIR loop body must bind the carried values and have a terminator");
+
+            for ( size_t i = 0; i < carried.size(); ++i )
+                if ( _package.inst(signature.parameters[i]).result_type != _package.inst(carried[i]).result_type )
+                    hilti::logger().internalError("a PIR loop parameter must match the type of its carried value");
+        }
+    }
+
     auto id = addInst(block, Opcode::RepeatToBound, std::move(carried), {}, span);
     _package._instructions.get(id).regions.push_back(body);
     return id;

@@ -111,6 +111,10 @@ TypeId Package::checkedResultType(Opcode opcode,
 
 void Package::replaceInst(InstId id, Opcode opcode, std::vector<InstId> args, InstPayload payload) {
     auto& inst = _instructions.get(id);
+    if ( opcode == Opcode::Argument || opcode == Opcode::RegionArgument || inst.opcode == Opcode::Argument ||
+         inst.opcode == Opcode::RegionArgument || ! inst.regions.empty() )
+        hilti::logger().internalError("cannot replace a PIR block parameter or region owner");
+
     if ( schemaFor(opcode).is_terminator != schemaFor(inst.opcode).is_terminator )
         hilti::logger().internalError("cannot change whether a PIR instruction is a terminator");
 
@@ -139,8 +143,9 @@ void Package::eraseBlock(RegionId region, BlockId block) {
 
 void Package::eraseInst(InstId id) {
     auto& inst = _instructions.get(id);
-    if ( schemaFor(inst.opcode).is_terminator || ! inst.regions.empty() )
-        hilti::logger().internalError("cannot erase a PIR terminator or an instruction that owns regions");
+    if ( schemaFor(inst.opcode).is_terminator || ! inst.regions.empty() || inst.opcode == Opcode::Argument ||
+         inst.opcode == Opcode::RegionArgument )
+        hilti::logger().internalError("cannot erase a PIR terminator, block parameter, or region owner");
 
     std::erase(_blocks.get(inst.parent).insts, id);
     _erased_insts.insert(id.index);

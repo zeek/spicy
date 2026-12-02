@@ -2484,8 +2484,8 @@ private:
                     _builder.addVectorEmpty(at.block, _builder.unitType(_spec(field.child).declaration), span);
                 auto body = _builder.createRegion();
                 auto body_block = _builder.createBlock(body);
-                auto body_state = _builder.addRegionArgument(body_block, 0, _builder.parserStateType(), span);
-                auto body_vector = _builder.addRegionArgument(body_block, 1, _package.inst(vector).result_type, span);
+                auto body_state = _builder.addRegionArgument(body_block, at.state, span);
+                auto body_vector = _builder.addRegionArgument(body_block, vector, span);
                 auto child = _builder.addParseSubunit(body_block, body_state, _spec(field.child).function, span);
                 auto next_state = _builder.addTupleGet(body_block, child, 0, span);
                 auto element = _builder.addTupleGet(body_block, child, 1, span);

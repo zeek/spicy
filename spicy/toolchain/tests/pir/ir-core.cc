@@ -205,8 +205,8 @@ TEST_CASE("parser repetition requires a byte-bounded state") {
     auto vector = builder.addVectorEmpty(block, builder.uint8Type());
     auto body = builder.createRegion();
     auto body_block = builder.createBlock(body);
-    auto body_state = builder.addRegionArgument(body_block, 0, builder.parserStateType());
-    auto body_vector = builder.addRegionArgument(body_block, 1, package.inst(vector).result_type);
+    auto body_state = builder.addRegionArgument(body_block, state);
+    auto body_vector = builder.addRegionArgument(body_block, vector);
     auto yield = builder.addYield(body_block, {body_state, body_vector});
     auto repeated = builder.addRepeatToBound(block, {state, vector}, body);
     auto next_state = builder.addTupleGet(block, repeated, 0);
@@ -242,8 +242,8 @@ TEST_CASE("parser repetition rejects a body that yields a state after leaving it
     auto vector = builder.addVectorEmpty(block, builder.uint8Type());
     auto body = builder.createRegion();
     auto body_block = builder.createBlock(body);
-    auto body_state = builder.addRegionArgument(body_block, 0, builder.parserStateType());
-    auto body_vector = builder.addRegionArgument(body_block, 1, package.inst(vector).result_type);
+    auto body_state = builder.addRegionArgument(body_block, state);
+    auto body_vector = builder.addRegionArgument(body_block, vector);
     auto item = builder.addReadInteger(body_block,
                                        body_state,
                                        ReadIntegerPayload{
@@ -261,32 +261,6 @@ TEST_CASE("parser repetition rejects a body that yields a state after leaving it
     builder.addParserRoot(unit, fn);
 
     CHECK(hasInternalError(verify(package), "invalid-yield"));
-}
-
-TEST_CASE("parser repetition rejects region arguments beyond its carried values") {
-    Package package;
-    auto builder = package.builder();
-    auto unit = builder.createUnitDecl("Root");
-    auto field = builder.createFieldDecl(unit, "items", builder.vectorType(builder.uint8Type()));
-    auto fn = builder.createParserFunction(unit);
-    auto block = builder.createBlock(package.function(fn).root_region);
-    auto state = builder.addArgument(fn, block, 0);
-    auto root = builder.addUnitCreate(block, unit);
-    auto vector = builder.addVectorEmpty(block, builder.uint8Type());
-    auto body = builder.createRegion();
-    auto body_block = builder.createBlock(body);
-    auto body_state = builder.addRegionArgument(body_block, 0, builder.parserStateType());
-    auto body_vector = builder.addRegionArgument(body_block, 1, package.inst(vector).result_type);
-    builder.addRegionArgument(body_block, 123, builder.parserStateType());
-    builder.addYield(body_block, {body_state, body_vector});
-    auto repeated = builder.addRepeatToBound(block, {state, vector}, body);
-    auto next_state = builder.addTupleGet(block, repeated, 0);
-    auto items = builder.addTupleGet(block, repeated, 1);
-    auto completed = builder.addPublishField(block, root, items, field);
-    builder.addParserFinish(block, next_state, completed);
-    builder.addParserRoot(unit, fn);
-
-    CHECK(hasInternalError(verify(package), "invalid-region-argument"));
 }
 
 TEST_CASE("uint8 and parser.state intern deterministically and are stable across repeated requests") {
@@ -1043,7 +1017,7 @@ TEST_CASE("verifier rejects a jump inside a structured region") {
     auto bounded = builder.addEnterBound(block, state, builder.addIntConstant(block, builder.uint64Type(), 1));
     auto body = builder.createRegion();
     auto body_block = builder.createBlock(body);
-    builder.addRegionArgument(body_block, 0, builder.parserStateType());
+    builder.addRegionArgument(body_block, state);
     builder.addJump(body_block, body_block);
     auto repeated = builder.addRepeatToBound(block, {bounded}, body);
     builder.addParserFinish(block, builder.addLeaveBound(block, builder.addTupleGet(block, repeated, 0)), self);
@@ -1698,7 +1672,7 @@ TEST_CASE("verifier rejects a Phi or Upsilon in a structured region, and a switc
     auto bounded = builder.addEnterBound(block, state, builder.addIntConstant(block, builder.uint64Type(), 1));
     auto body = builder.createRegion();
     auto body_block = builder.createBlock(body);
-    auto body_state = builder.addRegionArgument(body_block, 0, builder.parserStateType());
+    auto body_state = builder.addRegionArgument(body_block, state);
     auto phi = builder.addPhi(body_block, builder.parserStateType());
     builder.addUpsilon(body_block, body_state, phi);
     builder.addSwitch(body_block,
@@ -1738,9 +1712,9 @@ TEST_CASE("verifier rejects a structured region with two blocks") {
     auto bounded = builder.addEnterBound(block, state, builder.addIntConstant(block, builder.uint64Type(), 1));
     auto body = builder.createRegion();
     auto first = builder.createBlock(body);
-    builder.addYield(first, {builder.addRegionArgument(first, 0, builder.parserStateType())});
+    builder.addYield(first, {builder.addRegionArgument(first, state)});
     auto second = builder.createBlock(body);
-    builder.addYield(second, {builder.addRegionArgument(second, 0, builder.parserStateType())});
+    builder.addYield(second, {builder.addRegionArgument(second, state)});
     auto repeated = builder.addRepeatToBound(block, {bounded}, body);
     builder.addParserFinish(block, builder.addLeaveBound(block, builder.addTupleGet(block, repeated, 0)), self);
 

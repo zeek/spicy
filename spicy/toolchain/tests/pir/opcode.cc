@@ -195,14 +195,10 @@ TEST_CASE("verifier rejects a read with an unsupported payload") {
 TEST_CASE("parser.finish rejects a normal function") {
     Package package;
     auto builder = package.builder();
-    auto fn = builder.createFunction("f", builder.voidType());
+    auto fn = builder.createFunction("f", {builder.parserStateType()}, builder.voidType());
     auto block = builder.createBlock(package.function(fn).root_region);
     auto unit_decl = builder.createUnitDecl("U");
-    auto state = builder.addInstForTesting(block,
-                                           Opcode::Argument,
-                                           {},
-                                           builder.parserStateType(),
-                                           InstPayload(ArgumentPayload{0}));
+    auto state = builder.addArgument(fn, block, 0);
     auto unit_val = builder.addUnitCreate(block, unit_decl);
     builder.addParserFinish(block, state, unit_val);
 
@@ -378,7 +374,7 @@ TEST_CASE("a parser function may borrow a context place after its parser state")
     builder.addArgument(fn, block, 0);
     builder.addArgument(fn, block, 1);
 
-    auto block_state = package.block(block).insts[0];
+    auto block_state = package.block(block).parameters[0];
     builder.addParserFinish(block, block_state, builder.addUnitCreate(block, unit));
     CHECK(verify(package).empty());
 }

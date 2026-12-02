@@ -135,7 +135,7 @@ public:
     InstId addPublishField(BlockId block, InstId unit_value, InstId value, DeclId field, SourceSpanId span = {});
     /** Adds the terminating `parser.finish` over `state` and `unit_value`. */
     InstId addParserFinish(BlockId block, InstId state, InstId unit_value, SourceSpanId span = {});
-    InstId addRegionArgument(BlockId block, uint32_t index, TypeId type, SourceSpanId span = {});
+    InstId addRegionArgument(BlockId block, InstId carried, SourceSpanId span = {});
     InstId addYield(BlockId block, std::vector<InstId> values, SourceSpanId span = {});
     InstId addVectorEmpty(BlockId block, TypeId element, SourceSpanId span = {});
     InstId addVectorAppend(BlockId block, InstId vector, InstId value, SourceSpanId span = {});
@@ -204,7 +204,7 @@ public:
     /** Adds the terminating `parser.fail` that consumes `state` and fails with the string `description`. */
     InstId addFail(BlockId block, InstId state, InstId description, SourceSpanId span = {});
     /** Adds the terminating `core.jump` to `target`. */
-    InstId addJump(BlockId block, BlockId target, SourceSpanId span = {});
+    InstId addJump(BlockId source, BlockId target, SourceSpanId span = {});
 
 private:
     InstId addInst(BlockId block,
@@ -214,6 +214,7 @@ private:
                    SourceSpanId span,
                    TypeId type_hint = {});
     InstId insertInst(Inst inst);
+    InstId addBlockParameter(BlockId block, Opcode opcode, TypeId type, SourceSpanId span);
 
     Package& _package;
 };

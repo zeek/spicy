@@ -411,8 +411,7 @@ private:
             const auto flow = schemaFor(inst.opcode).state_flow;
             const bool state_in = ! inst.args.empty() && bounded_states.contains(inst.args[0].index);
 
-            if ( inst.opcode == Opcode::RegionArgument && owner.isSet() &&
-                 std::get_if<ArgumentPayload>(&inst.payload) && std::get<ArgumentPayload>(inst.payload).index == 0 )
+            if ( owner.isSet() && ! block.parameters.empty() && inst_id == block.parameters.front() )
                 bounded_states.insert(inst_id.index);
             else if ( inst.opcode == Opcode::EnterBound )
                 bounded_states.insert(inst_id.index);
@@ -456,66 +455,26 @@ private:
         }
 
         if ( owner.isSet() )
-            _verifyRegionSignature(block_id, owner, bounded_states);
+            _verifyRegionYield(block_id, owner, bounded_states);
         else {
-            // Only the entry block may start with arguments; ordinary functions' other blocks hold none.
-            bool entry = block_id == _package.region(fn.root_region).blocks.front();
-            if ( entry )
-                _verifyArgumentPrefix(function_id, block_id, fn);
-            for ( auto inst_id : block.instructions() ) {
-                if ( ! _package.isValid(inst_id) )
-                    continue;
-                const auto& inst = _package.inst(inst_id);
-                if ( inst.opcode == Opcode::RegionArgument )
-                    _emitter.emit("invalid-region-argument",
-                                  "region argument is not a leading argument with the expected type and index",
-                                  inst_id);
-                else if ( inst.opcode == Opcode::Yield )
-                    _emitter.emit("invalid-yield", "region yield does not match its owner's carried values", inst_id);
-                else if ( inst.opcode == Opcode::Argument && ! entry )
-                    _emitter.emit("argument-not-leading",
-                                  "core.argument must appear before any non-argument instruction in the entry block",
-                                  inst_id);
-            }
+            const auto& blocks = _package.region(fn.root_region).blocks;
+            if ( block_id == blocks.front() && block.parameters.size() != fn.parameters().size() )
+                _emitter.emit("missing-entry-parameters", "entry block does not bind all function parameters", function_id);
+
+            if ( block.terminator.isSet() && _package.inst(block.terminator).opcode == Opcode::Yield )
+                _emitter.emit("invalid-yield", "region yield does not match its owner's carried values", block.terminator);
         }
+
         // A function's body checks affinity across all of its blocks at once.
         if ( owner.isSet() )
             _verifyParserStateAffinity(function_id, block_id);
     }
 
-    void _verifyRegionSignature(BlockId block_id, InstId owner_id, const std::unordered_set<uint32_t>& bounded_states) {
+    void _verifyRegionYield(BlockId block_id, InstId owner_id, const std::unordered_set<uint32_t>& bounded_states) {
         const auto& owner = _package.inst(owner_id);
         const auto& block = _package.block(block_id);
-        if ( block.insts.size() < owner.args.size() ) {
-            _emitter.emit("invalid-structured-region",
-                          "structured parser operation must own exactly one valid body region",
-                          owner_id);
-            return;
-        }
-
-        for ( size_t i = 0; i < owner.args.size(); ++i ) {
-            auto id = block.insts[i];
-            if ( ! _package.isValid(id) || ! _package.isValid(owner.args[i]) )
-                continue;
-            const auto& arg = _package.inst(id);
-            const auto* payload = std::get_if<ArgumentPayload>(&arg.payload);
-            if ( arg.opcode != Opcode::RegionArgument || ! payload || payload->index != i ||
-                 arg.result_type != _package.inst(owner.args[i]).result_type )
-                _emitter.emit("invalid-region-argument",
-                              "region argument is not a leading argument with the expected type and index",
-                              id);
-        }
-
-        for ( size_t i = owner.args.size(); i < block.insts.size(); ++i ) {
-            auto id = block.insts[i];
-            if ( _package.isValid(id) && _package.inst(id).opcode == Opcode::RegionArgument )
-                _emitter.emit("invalid-region-argument",
-                              "region argument is not a leading argument with the expected type and index",
-                              id);
-        }
-
         auto terminator = block.terminator;
-        if ( ! _package.isValid(terminator) )
+        if ( ! terminator.isSet() )
             return;
         const auto& yielded = _package.inst(terminator);
         if ( yielded.opcode != Opcode::Yield || yielded.args.size() != owner.args.size() ) {
@@ -531,60 +490,6 @@ private:
         if ( ! yielded.args.empty() && _package.isValid(yielded.args[0]) &&
              ! bounded_states.contains(yielded.args[0].index) )
             _emitter.emit("invalid-yield", "region yield does not match its owner's carried values", terminator);
-    }
-
-    // Every `core.argument` in the entry block appears before any non-argument
-    // instruction, indices are 0..N-1 with no gaps or duplicates, and N matches the function's
-    // parameter count.
-    void _verifyArgumentPrefix(FunctionId function_id, BlockId block_id, const Function& fn) {
-        const auto& block = _package.block(block_id);
-
-        std::unordered_set<uint32_t> seen_indices;
-        bool prefix_ended = false;
-
-        for ( auto inst_id : block.insts ) {
-            if ( ! _package.isValid(inst_id) )
-                continue;
-
-            const auto& inst = _package.inst(inst_id);
-            if ( inst.opcode != Opcode::Argument ) {
-                prefix_ended = true;
-                continue;
-            }
-
-            if ( prefix_ended ) {
-                _emitter.emit("argument-not-leading",
-                              "core.argument must appear before any non-argument instruction in the entry block",
-                              inst_id);
-                continue;
-            }
-
-            const auto* payload = std::get_if<ArgumentPayload>(&inst.payload);
-            if ( ! payload )
-                continue; // reported generically as a payload-shape mismatch already
-
-            if ( payload->index >= fn.parameters().size() ) {
-                _emitter.emit("argument-index-out-of-range",
-                              "core.argument index %u is out of range for %zu parameter(s)",
-                              inst_id,
-                              payload->index,
-                              fn.parameters().size());
-                continue;
-            }
-
-            if ( ! seen_indices.insert(payload->index).second )
-                _emitter.emit("argument-index-duplicate",
-                              "core.argument index %u is bound more than once",
-                              inst_id,
-                              payload->index);
-        }
-
-        for ( size_t i = 0; i < fn.parameters().size(); ++i )
-            if ( ! seen_indices.contains(static_cast<uint32_t>(i)) )
-                _emitter.emit("argument-index-missing",
-                              "function parameter %zu has no core.argument binding it",
-                              function_id,
-                              i);
     }
 
     // Parser-state affinity. This only applies to the parser state, or tuples
@@ -911,19 +816,6 @@ private:
                                       "parser.peek_literals needs distinct, non-empty literals",
                                       inst_id);
                 }
-                return;
-            }
-
-            case Opcode::Argument: {
-                const auto* payload = std::get_if<ArgumentPayload>(&inst.payload);
-                if ( ! payload || ! _package.isValid(function_id) )
-                    return;
-
-                const auto& fn = _package.function(function_id);
-                if ( payload->index < fn.parameters().size() && inst.result_type != fn.parameters()[payload->index].type )
-                    _emitter.emit("argument-result-type-mismatch",
-                                  "core.argument's result type does not match its function's parameter type",
-                                  inst_id);
                 return;
             }
 

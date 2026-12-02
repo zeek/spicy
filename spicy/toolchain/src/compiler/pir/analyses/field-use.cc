@@ -164,7 +164,7 @@ private:
     FieldSet _hook(FunctionId hook, size_t index, const FieldSet& entry, bool report) {
         Selves selves;
         for ( auto block : _package.region(_package.function(hook).root_region).blocks )
-            for ( auto id : _package.block(block).insts ) {
+            for ( auto id : _package.block(block).parameters ) {
                 const auto& inst = _package.inst(id);
                 if ( inst.opcode == Opcode::Argument && std::get<ArgumentPayload>(inst.payload).index == index )
                     selves.insert(id.index);

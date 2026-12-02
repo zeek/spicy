@@ -671,6 +671,9 @@ protected:
                 nested = fb.addBlock(meta);
             auto& b = nested ? *nested : fb;
 
+            for ( auto id : block.parameters )
+                lower(b, id);
+
             for ( auto id : block.insts )
                 lower(b, id);
 
@@ -1735,7 +1738,7 @@ private:
                                meta);
                 const auto& body = package_.block(package_.region(inst.regions[0]).blocks[0]);
                 for ( size_t i = 0; i < inst.args.size(); ++i )
-                    values_[body.insts[i].index] = carried[i];
+                    values_[body.parameters[i].index] = carried[i];
                 for ( auto child_id : body.insts )
                     _lowerInst(*loop, child_id);
 
