@@ -1,0 +1,33 @@
+# @TEST-DOC: Synchronization after a failed element that consumed its leading literal searches for the next literal instead of reporting sync at every byte.
+
+# @TEST-EXEC: spicyc -j -d -o test.hlto %INPUT
+
+# Element fails after consuming leading literal, junk before next valid element.
+# @TEST-EXEC: ${SCRIPTS}/printf '\xffAB\nABzzzzzzzzAB\n' | spicy-driver -d test.hlto >>output
+
+# Same junk but no partial literal match at the start of the failing region.
+# @TEST-EXEC: ${SCRIPTS}/printf '\xffAB\nzzzzzzzzzzAB\n' | spicy-driver -d test.hlto >>output
+
+# @TEST-EXEC: btest-diff output
+
+module test;
+
+public type Messages = unit {
+    : uint8(0xff);
+    msgs: (Msg &synchronize)[] &synchronize foreach {
+        print "Foreach: %s" % $$;
+    }
+
+    on %synced {
+        print "Synced";
+        confirm;
+    }
+    on %done {
+        print "Done: %s" % self;
+    }
+};
+
+type Msg = unit {
+    magic: b"AB";
+    term: b"\n";
+};
