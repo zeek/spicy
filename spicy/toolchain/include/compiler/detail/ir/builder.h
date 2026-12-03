@@ -42,7 +42,7 @@ public:
     TypeId placeType(TypeId element);
 
     /** Declares a nominal unit type; returns its identity. */
-    TypeDeclId createUnitDecl(std::string name, SourceSpanId span = {});
+    TypeDeclId createUnitDecl(std::string name, SourceSpanId span = {}, bool exported = false);
     /** Declares a field owned by `unit`, appended in call order. */
     DeclId createFieldDecl(TypeDeclId unit, std::string name, TypeId type, SourceSpanId span = {});
     /** Declares a nominal opaque value type bound to the native type described by `info`. */

@@ -1,4 +1,4 @@
-# @TEST-EXEC: spicyc %INPUT --experimental-ir --strict-public-api -p -D spicy-ir >/dev/null 2>ir.log
+# @TEST-EXEC: spicyc %INPUT --experimental-ir -p -D spicy-ir >/dev/null 2>ir.log
 # @TEST-EXEC: sed -n '/after constant folding:/,$p' ir.log | grep -E "core.switch|core.jump|core.phi|core.upsilon|parser.read_integer|block %" >folded
 # @TEST-EXEC: btest-diff folded
 

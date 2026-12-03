@@ -57,6 +57,7 @@ struct TypeDecl {
     std::string name;
     std::vector<DeclId> fields;           /**< canonical source order; units only */
     std::optional<OpaqueTypeInfo> opaque; /**< opaque types only */
+    bool exported = false;                /**< units only; the host reads its fields, so backends keep its layout */
     /** Invalid means absent. */
     SourceSpanId span;
 };

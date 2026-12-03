@@ -366,7 +366,7 @@ std::string print(const Package& package) {
             continue;
         }
 
-        out += fmt("unit %%%zu \"%s\":\n", i, decl.name);
+        out += fmt("%sunit %%%zu \"%s\":\n", decl.exported ? "exported " : "", i, decl.name);
 
         for ( auto field_id : decl.fields ) {
             if ( ! package.isValid(field_id) ) {

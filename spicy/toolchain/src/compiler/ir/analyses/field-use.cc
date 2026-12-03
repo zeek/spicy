@@ -56,6 +56,32 @@ std::vector<Diagnostic> analyses::checkUnusedFields(const Package& package) {
             self(self, element);
     };
 
+    // The host reads every field of an exported unit, and of the units reachable from it.
+    std::unordered_set<uint32_t> exported_types;
+    auto export_ = [&](auto&& self, TypeId id) -> void {
+        if ( ! exported_types.insert(id.index).second )
+            return;
+
+        const auto& type = package.type(id);
+        if ( type.kind == TypeKind::Unit ) {
+            escaped_units.insert(type.declaration.index);
+            for ( auto field : package.typeDecl(type.declaration).fields )
+                self(self, package.declaration(field).type);
+        }
+        for ( auto element : type.type_arguments )
+            self(self, element);
+    };
+
+    for ( size_t i = 0; i < package.typeDecls().size(); ++i ) {
+        const auto& unit = package.typeDecl(TypeDeclId{static_cast<uint32_t>(i)});
+        if ( unit.kind != TypeDeclKind::Unit || ! unit.exported )
+            continue;
+
+        escaped_units.insert(i);
+        for ( auto field : unit.fields )
+            export_(export_, package.declaration(field).type);
+    }
+
     for ( size_t i = 0; i < package.instructions().size(); ++i ) {
         InstId id{static_cast<uint32_t>(i)};
         const auto& inst = package.inst(id);

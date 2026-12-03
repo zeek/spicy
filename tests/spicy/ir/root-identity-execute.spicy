@@ -1,9 +1,9 @@
-# @TEST-EXEC: spicyc %INPUT --experimental-ir --strict-public-api -p -D spicy-ir >/dev/null 2>ir.log
+# @TEST-EXEC: spicyc %INPUT --experimental-ir -p -D spicy-ir >/dev/null 2>ir.log
 # @TEST-EXEC: grep -E "attached IR-produced" ir.log >route
 # @TEST-EXEC: btest-diff route
-# @TEST-EXEC: HILTI_CXX_FLAGS="-I. -include observe.h" spicyc %INPUT --experimental-ir --strict-public-api -j driver.cc >output
+# @TEST-EXEC: HILTI_CXX_FLAGS="-I. -include observe.h" spicyc %INPUT --experimental-ir -j driver.cc >output
 # @TEST-EXEC: btest-diff output
-# @TEST-EXEC: HILTI_CXX_FLAGS="-I. -include observe.h" spicyc %INPUT --experimental-ir --strict-public-api -g -j driver.cc >unoptimized
+# @TEST-EXEC: HILTI_CXX_FLAGS="-I. -include observe.h" spicyc %INPUT --experimental-ir -g -j driver.cc >unoptimized
 # @TEST-EXEC: cmp output unoptimized
 # @TEST-EXEC: HILTI_CXX_FLAGS="-I. -include observe.h" spicyc %INPUT -j driver.cc >legacy
 # @TEST-EXEC: cmp output legacy
@@ -25,6 +25,9 @@ public type Message = unit {
 
     on %done { observe(self.tag); }
 };
+
+# The host reads the fields.
+export Message;
 
 @TEST-START-FILE observe.h
 #pragma once

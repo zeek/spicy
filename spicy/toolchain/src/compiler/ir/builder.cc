@@ -105,8 +105,9 @@ TypeId Builder::vectorType(TypeId element) {
     return _package._types.add(Type{.kind = TypeKind::Vector, .type_arguments = {element}});
 }
 
-TypeDeclId Builder::createUnitDecl(std::string name, SourceSpanId span) {
-    return _package._type_decls.add(TypeDecl{.kind = TypeDeclKind::Unit, .name = std::move(name), .span = span});
+TypeDeclId Builder::createUnitDecl(std::string name, SourceSpanId span, bool exported) {
+    return _package._type_decls.add(
+        TypeDecl{.kind = TypeDeclKind::Unit, .name = std::move(name), .exported = exported, .span = span});
 }
 
 DeclId Builder::createFieldDecl(TypeDeclId unit, std::string name, TypeId type, SourceSpanId span) {

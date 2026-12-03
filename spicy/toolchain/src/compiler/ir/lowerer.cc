@@ -1218,7 +1218,8 @@ private:
 
         for ( auto& spec : _units )
             spec.declaration = _builder.createUnitDecl(std::string(spec.source->id().local()),
-                                                       internSpan(_package, spec.source->meta().location()));
+                                                       internSpan(_package, spec.source->meta().location()),
+                                                       spec.source->linkage() == hilti::declaration::Linkage::Export);
 
         for ( auto& spec : _units ) {
             // Fields of the same name in different switch cases are one declaration, as the frontend has checked

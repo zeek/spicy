@@ -273,9 +273,11 @@ NameMap makeNames(const ir::Package& package, const std::vector<TargetBinding>& 
         fields.push_back(
             b.declarationField(::hilti::ID(fieldName(field_id)), targetType(b, package, field.type), attributes, meta));
     }
+    // Export makes the optimizer keep the layout of the unit and of everything reachable from it.
     return b.declarationType(::hilti::ID(unitName(id)),
                              b.qualifiedType(b.typeStruct(fields), ::hilti::Constness::Const),
-                             ::hilti::declaration::Linkage::Public,
+                             unit.exported ? ::hilti::declaration::Linkage::Export :
+                                             ::hilti::declaration::Linkage::Public,
                              metaFor(package, unit.span));
 }
 

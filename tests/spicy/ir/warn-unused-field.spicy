@@ -7,17 +7,16 @@
 # @TEST-EXEC-FAIL: spicyc %INPUT -p --experimental-ir -W unused-field >/dev/null 2>invalid
 # @TEST-EXEC: btest-diff invalid
 #
-# @TEST-EXEC: spicyc %INPUT -p --experimental-ir --strict-public-api >/dev/null 2>strict
-# @TEST-EXEC: cmp output strict
-# @TEST-EXEC: spicyc %INPUT -p --experimental-ir --no-strict-public-api >/dev/null 2>non-strict
-# @TEST-EXEC: cmp output non-strict
+# @TEST-EXEC: spicyc %INPUT exports.spicy -p --experimental-ir >/dev/null 2>exported
+# @TEST-EXEC: test ! -s exported
 # @TEST-EXEC: test "$(grep -cE 'FlatItem|NestedItem' output)" = 0
 # @TEST-EXEC: spicyc %INPUT -p --experimental-ir -D spicy-ir >/dev/null 2>debug
 # @TEST-EXEC: grep -q 'constructed .* function(s)' debug
 
 # @TEST-DOC: Only unused private fields warn. Reads through helpers, `$$`, and `self` count as uses. Checks warning
 # suppression and rejects invalid `-W` options. Printing a private unit inside a tuple uses all its fields, nested tuples
-# too, even if the backend falls back, so `FlatItem` and `NestedItem` never warn, with or without strict public API.
+# too, even if the backend falls back, so `FlatItem` and `NestedItem` never warn. Exporting `Message` from another module
+# means the host reads `Item` too, so nothing warns.
 
 module Test;
 
@@ -58,3 +57,11 @@ public type Escape = unit {
     flat: FlatItem[] &size=1;
     nested: NestedItem[] &size=1;
 };
+
+@TEST-START-FILE exports.spicy
+module Exports;
+
+import Test;
+
+export Test::Message;
+@TEST-END-FILE
