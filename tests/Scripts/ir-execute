@@ -1,0 +1,68 @@
+#! /bin/sh
+#
+# Run a Spicy IR test input three ways and compare: optimized Spicy IR, Spicy IR without
+# optimization (-g), and optionally legacy.
+#
+# Usage: ir-execute [-n] [-l] [-u] [-r PATTERN] [-d DRIVER-ARGS] [-f SED] INPUT [EXTRA...]
+#   -n  compile Spicy IR without --strict-public-api
+#   -l  also compare against legacy
+#   -u  sort -u the route lines
+#   -r  grep -E pattern selecting the `route` lines (default: attached IR-produced)
+#   -d  spicy-driver arguments (default: batch file cases.dat if there is one, made from inputs.py if that exists,
+#       else -p Test::Driver)
+#   -f  sed -E expression applied to both outputs before the legacy comparison
+#   EXTRA  further inputs for every spicyc call (e.g. cb.cc)
+
+set -e
+
+strict=--strict-public-api
+legacy=
+uniq='cat'
+pattern="attached IR-produced"
+driver=
+filter=
+
+while getopts nlur:d:f: opt; do
+    case $opt in
+        n) strict= ;;
+        l) legacy=1 ;;
+        u) uniq='sort -u' ;;
+        r) pattern=$OPTARG ;;
+        d) driver=$OPTARG ;;
+        f) filter=$OPTARG ;;
+        *) exit 2 ;;
+    esac
+done
+shift $((OPTIND - 1))
+
+input=$1
+shift
+
+# shellcheck disable=SC2086
+{
+    [ -f inputs.py ] && python3 "$(dirname "$0")/ir-batch.py" >cases.dat
+
+    if [ -z "$driver" ]; then
+        if [ -f cases.dat ]; then
+            driver="--report-result -F cases.dat"
+        else
+            driver="-p Test::Driver"
+        fi
+    fi
+
+    spicyc "$input" "$@" --experimental-ir $strict -p -D spicy-ir 2>&1 >/dev/null | grep -E "$pattern" | $uniq >route
+
+    spicyc "$input" "$@" --experimental-ir $strict -j -o ir.hlto
+    spicy-driver $driver ir.hlto </dev/null >output
+    spicyc "$input" "$@" --experimental-ir $strict -g -j -o ir-g.hlto
+    spicy-driver $driver ir-g.hlto </dev/null >unoptimized
+    cmp output unoptimized
+
+    if [ -n "$legacy" ]; then
+        spicyc "$input" "$@" -j -o legacy.hlto
+        spicy-driver $driver legacy.hlto </dev/null >legacy
+        sed -E "${filter:-b}" output >output.cmp
+        sed -E "${filter:-b}" legacy >legacy.cmp
+        cmp output.cmp legacy.cmp
+    fi
+}

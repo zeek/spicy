@@ -1,0 +1,6 @@
+# @TEST-EXEC: for f in %DIR/Inputs/unsupported/*.dat; do n=$(basename $f .dat); cp $f $n.spicy; echo "== $n"; spicyc $n.spicy -p --experimental-ir -D spicy-ir 2>&1 >/dev/null | grep -E "unsupported|falling back|attached Spicy IR"; done >output
+# @TEST-EXEC: btest-diff output
+#
+# @TEST-DOC: Each file in Inputs/unsupported holds one construct that Spicy IR does not lower yet. Compiling it
+# must report that construct as unsupported and fall back to the standard code generator. The header of
+# each file says what it pins down.

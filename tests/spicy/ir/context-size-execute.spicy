@@ -1,0 +1,53 @@
+# @TEST-EXEC: ${SCRIPTS}/ir-execute -l %INPUT
+# @TEST-EXEC: btest-diff route
+# @TEST-EXEC: btest-diff output
+
+# @TEST-DOC: A context tuple projection used as a computed bytes length or as a switch control lowers as an ordinary tuple, including the explicit integer widening and the case branch. It must execute through Spicy IR without a backend exception, whole and one byte at a time, and with a gap.
+
+module Test;
+
+type Context = tuple<n: uint8>;
+
+public type Size = unit {
+    %context = Context;
+    on %init { self.context().n = 3; }
+    payload: bytes &size=self.context().n;
+    on %done { print self.payload; }
+};
+
+public type Switch = unit {
+    %context = Context;
+    on %init { self.context().n = 1; }
+    switch ( self.context().n ) {
+        1 -> value: uint8;
+        * -> other: uint16;
+    };
+    on %done { print self.value; }
+};
+
+@TEST-START-FILE cases.dat
+!spicy-batch v2
+@begin-flow size stream Test::Size
+@data size 3
+abc
+@end-flow size
+@begin-flow size-chunked stream Test::Size
+@data size-chunked 1
+a
+@data size-chunked 1
+b
+@data size-chunked 1
+c
+@end-flow size-chunked
+@begin-flow switch stream Test::Switch
+@data switch 1
+A
+@end-flow switch
+@begin-flow switch-first stream Test::Switch
+@begin-flow switch-second stream Test::Switch
+@data switch-first 1
+A
+@gap switch-second 1
+@end-flow switch-first
+@end-flow switch-second
+@TEST-END-FILE

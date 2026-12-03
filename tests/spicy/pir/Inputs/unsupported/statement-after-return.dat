@@ -1,9 +1,0 @@
-# @TEST-DOC: Tests that a statement after a return prevents selection of the PIR-only route. The legacy
-# generator accepts such a function.
-
-module Test;
-
-public function answer(): int64 {
-    return 42;
-    print "unreachable";
-}

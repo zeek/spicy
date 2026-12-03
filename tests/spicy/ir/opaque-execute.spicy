@@ -1,0 +1,45 @@
+# @TEST-EXEC: ${SCRIPTS}/ir-execute -d '-p Test::Run' %INPUT cb.cc
+# @TEST-EXEC: btest-diff route
+# @TEST-EXEC: btest-diff output
+
+# @TEST-DOC: Executes foreign functions that create and inspect a native opaque value. The value is a
+# copyable `const` library type, so a local copy and a call that discards its result are both observable
+# through the native side effects, in order, both optimized and unoptimized.
+
+module Test;
+
+type Info = __library_type_const("hilti::rt::TypeInfo*");
+
+function make_info(x: int64): Info &cxxname="make_info";
+function info_length(i: Info): int64 &cxxname="info_length";
+
+public function answer(x: int64): int64 {
+    local i: Info = make_info(x);
+    local j = i;
+    info_length(i);
+    return info_length(j) + info_length(i);
+}
+
+public type Run = unit {
+    on %init { print "answer", answer(42); }
+};
+
+@TEST-START-FILE cb.cc
+#include <iostream>
+
+#include <hilti/rt/libhilti.h>
+
+const hilti::rt::TypeInfo* make_info(const hilti::rt::integer::safe<int64_t>& x) {
+    static hilti::rt::TypeInfo short_info;
+    static hilti::rt::TypeInfo long_info;
+    short_info.display = "short";
+    long_info.display = "a longer name";
+    std::cout << "make_info: " << x << std::endl;
+    return x < 10 ? &short_info : &long_info;
+}
+
+hilti::rt::integer::safe<int64_t> info_length(const hilti::rt::TypeInfo* const& i) {
+    std::cout << "info_length: " << i->display << std::endl;
+    return static_cast<int64_t>(std::string(i->display).size());
+}
+@TEST-END-FILE

@@ -1,0 +1,9 @@
+# @TEST-DOC: A public function that takes a unit stays on the legacy route, since Spicy IR's unit is not the legacy one.
+
+module Test;
+
+public type Message = unit {
+    length: uint64;
+};
+
+public function f(m: Message): uint64 { return m.length; }

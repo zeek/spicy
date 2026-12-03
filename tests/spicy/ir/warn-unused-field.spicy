@@ -1,0 +1,60 @@
+# @TEST-EXEC: spicyc %INPUT -p --experimental-ir >/dev/null 2>output
+# @TEST-EXEC: btest-diff output
+#
+# @TEST-EXEC: spicyc %INPUT -p --experimental-ir -W no-unused-field >/dev/null 2>suppressed
+# @TEST-EXEC: test ! -s suppressed
+#
+# @TEST-EXEC-FAIL: spicyc %INPUT -p --experimental-ir -W unused-field >/dev/null 2>invalid
+# @TEST-EXEC: btest-diff invalid
+#
+# @TEST-EXEC: spicyc %INPUT -p --experimental-ir --strict-public-api >/dev/null 2>strict
+# @TEST-EXEC: cmp output strict
+# @TEST-EXEC: spicyc %INPUT -p --experimental-ir --no-strict-public-api >/dev/null 2>non-strict
+# @TEST-EXEC: cmp output non-strict
+# @TEST-EXEC: test "$(grep -cE 'FlatItem|NestedItem' output)" = 0
+# @TEST-EXEC: spicyc %INPUT -p --experimental-ir -D spicy-ir >/dev/null 2>debug
+# @TEST-EXEC: grep -q 'constructed .* function(s)' debug
+
+# @TEST-DOC: Only unused private fields warn. Reads through helpers, `$$`, and `self` count as uses. Checks warning
+# suppression and rejects invalid `-W` options. Printing a private unit inside a tuple uses all its fields, nested tuples
+# too, even if the backend falls back, so `FlatItem` and `NestedItem` never warn, with or without strict public API.
+
+module Test;
+
+function show(i: Item) {
+    print i.used;
+}
+
+type Item = unit {
+    used: uint8;
+    unused: uint8;
+    hooked: uint8 { print $$; }
+    via_self: uint8 { print self.via_self; }
+    also_unused: uint8;
+
+    on %done { show(self); }
+};
+
+public type Message = unit {
+    length: uint64;
+    never_used_but_public: uint8;
+    items: Item[] &size=self.length;
+};
+
+function show_flat(i: FlatItem) { print i, 1; }
+function show_nested(i: NestedItem) { print (i, 1), "nested"; }
+
+type FlatItem = unit {
+    x: uint8;
+    on %done { show_flat(self); }
+};
+
+type NestedItem = unit {
+    x: uint8;
+    on %done { show_nested(self); }
+};
+
+public type Escape = unit {
+    flat: FlatItem[] &size=1;
+    nested: NestedItem[] &size=1;
+};
