@@ -1,3 +1,23 @@
+1.18.0-dev.123 | 2026-12-04 16:40:52 +0100
+
+  * GH-2592: Fix incorrect triggering of `%synced` hook (Benjamin Bannier, Corelight)
+
+    For lookahead search for literals we would previously no clear the
+    lookahead token which caused the `%synced` hook to be trigger even if
+    the input was not synchronized. Additionally this incorrect triggering
+    cause very a lot of incorrect work during synchronization so for such
+    cases it might have been much slower than needed.
+
+    With this patch we clear the lookahead token like we already do for
+    regexp search, and the remaining machinery works as intended for
+    literals as well now.
+
+    Closes #2592.
+
+  * Bump j178/prek-action from 3.1.1 to 3.1.2 (dependabot[bot])
+
+  * Bump CodSpeedHQ/action from 5.6.3 to 5.8.0 (dependabot[bot])
+
 1.18.0-dev.118 | 2026-12-02 17:09:16 +0100
 
   * GH-2586: Trim input in units holding lists of random access units (Benjamin Bannier, Corelight)

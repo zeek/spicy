@@ -1270,9 +1270,14 @@ struct ProductionVisitor : public production::Visitor {
                     // Simplified version, no previous match possible that we
                     // would need to compare against.
                     first_token = false;
-                    auto true_ = builder()->addIf(builder()->unequal(match, builder()->begin(state().cur)));
-                    true_->addAssign(state().lahead, builder()->integer(p->tokenID()));
-                    true_->addAssign(state().lahead_end, match);
+                    auto [match_, no_match] =
+                        builder()->addIfElse(builder()->unequal(match, builder()->begin(state().cur)));
+
+                    match_->addAssign(state().lahead, builder()->integer(p->tokenID()));
+                    match_->addAssign(state().lahead_end, match);
+
+                    no_match->addAssign(state().lahead, builder()->integer(look_ahead::None));
+                    no_match->addAssign(state().lahead_end, builder()->begin(state().cur));
                 }
                 else {
                     // If the length is larger than any token we have found so
