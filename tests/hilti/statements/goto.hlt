@@ -1,0 +1,168 @@
+# @TEST-DOC: Checks `goto` and labels, with and without optimizations.
+#
+# @TEST-EXEC: ${HILTIC} -j %INPUT >output
+# @TEST-EXEC: ${HILTIC} -j -g %INPUT >>output
+# @TEST-EXEC: btest-diff output
+
+module Test {
+
+import hilti;
+
+function int<64> forward(bool b) {
+    local int<64> x = 1;
+    if ( b )
+        goto L;
+    x = 2;
+L:
+    return x;
+}
+
+# Sums 0..n-1.
+function int<64> backward(int<64> n) {
+    local int<64> i = 0;
+    local int<64> s = 0;
+Top:
+    if ( i == n )
+        goto Done;
+    s = s + i;
+    i = i + 1;
+    goto Top;
+Done:
+    return s;
+}
+
+function int<64> out_of_while(int<64> n) {
+    local int<64> i = 0;
+    while ( i < 100 ) {
+        i = i + 1;
+        if ( i == n )
+            goto Out;
+    }
+    i = 1000;
+Out:
+    return i;
+}
+
+function int<64> out_of_switch(int<64> v) {
+    local int<64> r = 0;
+    switch ( v ) {
+        case 1: {
+            r = 10;
+            goto Out;
+        }
+        case 2: r = 20;
+        default: r = 30;
+    }
+    r = r + 1;
+Out:
+    return r;
+}
+
+# Divides by `z` unless `b` jumps out first.
+function int<64> out_of_try(bool b, int<64> z) {
+    local int<64> r = 0;
+    try {
+        r = 1;
+        if ( b )
+            goto Out;
+        r = 100 / z;
+    } catch {
+        r = 3;
+    }
+    r = r + 10;
+Out:
+    return r;
+}
+
+# The label is only reachable through the goto.
+function int<64> after_return(bool b) {
+    local int<64> x = 1;
+    if ( b )
+        goto L;
+    return 0;
+L:
+    return x;
+}
+
+function string repeat(string p, int<64> n) {
+    local string s = p + "a";
+    local string r = "";
+    local int<64> i = 0;
+Top:
+    r = r + s;
+    i = i + 1;
+    if ( i < n )
+        goto Top;
+    return r;
+}
+
+# The goto leaves the scope of `v`, so `x` must not become `v` at the label.
+function int<64> out_of_scope(int<64> a, bool c, bool d) {
+    local int<64> x = 0;
+    if ( c ) {
+        local int<64> v = a + 1;
+        x = v;
+        if ( d )
+            goto L;
+    }
+    return 1;
+L:
+    {
+        local int<64> y = x;
+        return y;
+    }
+}
+
+# The goto skips a nested block holding just a declaration.
+function int<64> nested_declaration(bool b) {
+    local int<64> x = 1;
+    if ( b )
+        goto L;
+    {
+        local int<64> t = 5;
+    }
+    x = 2;
+L:
+    return x;
+}
+
+# Same, with a `switch` whose only case is a default holding a declaration.
+function int<64> default_only_switch(bool b, string s) {
+    local int<64> x = 1;
+    if ( b )
+        goto L;
+    switch ( s ) {
+        default: {
+            local int<64> t = 5;
+        }
+    }
+    x = 2;
+L:
+    return x;
+}
+
+assert forward(True) == 1;
+assert forward(False) == 2;
+assert backward(5) == 10;
+assert backward(0) == 0;
+assert out_of_while(3) == 3;
+assert out_of_while(200) == 1000;
+assert out_of_switch(1) == 10;
+assert out_of_switch(2) == 21;
+assert out_of_switch(7) == 31;
+assert out_of_try(True, 0) == 1;
+assert out_of_try(False, 0) == 13;
+assert out_of_try(False, 4) == 35;
+assert after_return(True) == 1;
+assert after_return(False) == 0;
+assert repeat("x", 3) == "xaxaxa";
+assert out_of_scope(5, True, True) == 6;
+assert out_of_scope(5, True, False) == 1;
+assert nested_declaration(True) == 1;
+assert nested_declaration(False) == 2;
+assert default_only_switch(True, "s") == 1;
+assert default_only_switch(False, "s") == 2;
+
+hilti::print("done");
+
+}

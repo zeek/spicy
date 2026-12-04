@@ -46,6 +46,8 @@
 [debug/optimizer]       - deleting function state: foo::C::_t_parse_foo__C_stage2
 [debug/optimizer]       - deleting function state: foo::C::_t_parse_foo__C_stage2
 [debug/optimizer]       - deleting function state: foo::C::_t_parse_foo__C_stage2
+[debug/optimizer]       - deleting function state: foo::C::_t_parse_foo__C_stage2
+[debug/optimizer]       - deleting function state: foo::C::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::C::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::C::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::C::_t_parse_stage1
@@ -235,8 +237,6 @@
 [debug/optimizer]       - updating module: foo
 [debug/optimizer]       - updating module: foo
 [debug/optimizer]       - updating module: foo
-[debug/optimizer]       - updating module: foo
-[debug/optimizer]     * computed CFGs
 [debug/optimizer]     * computed CFGs
 [debug/optimizer]     * computed CFGs
 [debug/optimizer]     * computed CFGs
@@ -372,7 +372,6 @@
 [debug/optimizer]     * function changed: foo::D::_t_parse_foo__D_stage2
 [debug/optimizer]     * function changed: foo::D::_t_parse_foo__D_stage2
 [debug/optimizer]     * function changed: foo::D::_t_parse_foo__D_stage2
-[debug/optimizer]     * function changed: foo::D::_t_parse_foo__D_stage2
 [debug/optimizer]     * function changed: foo::D::_t_parse_stage1
 [debug/optimizer]     * function changed: foo::D::_t_parse_stage1
 [debug/optimizer]     * function changed: foo::D::_t_parse_stage1
@@ -459,7 +458,6 @@
 [debug/optimizer]     * module changed: foo
 [debug/optimizer]     * module changed: foo
 [debug/optimizer]     * module changed: foo
-[debug/optimizer]     * module changed: foo
 [debug/optimizer]     * resolver
 [debug/optimizer]     * resolver
 [debug/optimizer]     * resolver
@@ -484,8 +482,6 @@
 [debug/optimizer]     * resolver
 [debug/optimizer]     * resolver
 [debug/optimizer]     * resolver
-[debug/optimizer]     * resolver
-[debug/optimizer]     -> modified
 [debug/optimizer]     -> modified
 [debug/optimizer]     -> modified
 [debug/optimizer]     -> modified
@@ -652,9 +648,9 @@
 [debug/optimizer]   [<no location>] expression::Name "_t_unit" -> expression::Move "move(_t_unit)" (marking movable)
 [debug/optimizer]   [<no location>] expression::Name "_t_unit" -> expression::Move "move(_t_unit)" (marking movable)
 [debug/optimizer]   [<no location>] operator_::tuple::CustomAssign "(_t_cur, _t_lah, _t_lahe, _t_error) = move(_t_transient__anon)._t_parse_stage1(_t_cur, _t_lah, _t_lahe, _t_error)" -> expression::Assign "_t_error = move(_t_transient__anon)._t_parse_stage1(_t_cur, _t_lah, _t_lahe, _t_error)" (removing tuple from propagated return)
-[debug/optimizer]   [<no location>] operator_::tuple::CustomAssign "(_t_ncur, _t_lahead, _t_lahead_end, _t_error) = (*_t_unit)._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Assign "(_t_lahead, _t_error) = (*_t_unit)._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" (removing elements from propagated tuple)
-[debug/optimizer]   [<no location>] operator_::tuple::CustomAssign "(_t_ncur, _t_lahead, _t_lahead_end, _t_error) = (*move(_t_unit))._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Assign "(_t_lahead, _t_error) = (*move(_t_unit))._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" (removing elements from propagated tuple)
-[debug/optimizer]   [<no location>] operator_::tuple::CustomAssign "(_t_ncur, _t_lahead, _t_lahead_end, _t_error) = (*move(_t_unit))._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Assign "(_t_lahead, _t_error) = (*move(_t_unit))._t_parse_stage1(_t_ncur, move(_t_lahead), _t_lahead_end, _t_error)" (removing elements from propagated tuple)
+[debug/optimizer]   [<no location>] operator_::tuple::CustomAssign "(_t_ncur, _t_lahead, _t_lahead_end, _t_error) = (*_t_unit)._t_parse_stage1(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Assign "(_t_lahead, _t_error) = (*_t_unit)._t_parse_stage1(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" (removing elements from propagated tuple)
+[debug/optimizer]   [<no location>] operator_::tuple::CustomAssign "(_t_ncur, _t_lahead, _t_lahead_end, _t_error) = (*move(_t_unit))._t_parse_stage1(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Assign "(_t_lahead, _t_error) = (*move(_t_unit))._t_parse_stage1(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" (removing elements from propagated tuple)
+[debug/optimizer]   [<no location>] operator_::tuple::CustomAssign "(_t_ncur, _t_lahead, _t_lahead_end, _t_error) = (*move(_t_unit))._t_parse_stage1(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" -> expression::Assign "(_t_lahead, _t_error) = (*move(_t_unit))._t_parse_stage1(_t_data, _t_ncur, True, move(_t_lahead), _t_lahead_end, _t_error)" (removing elements from propagated tuple)
 [debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-functions.spicy:21:10-21:16" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); hilti::debugDedent("spicy"); _t_result = (_t_cur, _t_lah, _t_lahe, _t_error); return (_t_cur, _t_lah, _t_lahe, _t_error); }" -> constant propagation
 [debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-functions.spicy:21:10-21:16" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); hilti::debugIndent("spicy"); local iterator<stream> _t_begin_ = begin(_t_cur); local strong_ref<stream> filtered = Null; _t_result = (*self)._t_parse_foo__A_stage2(_t_cur, _t_lah, _t_lahe, _t_error); return _t_result; }" -> inlining child block
 [debug/optimizer]   [<no location>] statement::Block "{ # "<...>/unused-functions.spicy:21:10-21:16" local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result(); try { hilti::debugIndent("spicy"); local iterator<stream> _t_begin = begin(_t_cur); local strong_ref<stream> filtered = Null; if ( ! Null ) _t_result = (*self)._t_parse_foo__A_stage2(_t_data, _t_begin, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error); } catch ( hilti::SystemException _t_except ) throw; return _t_result; }" -> constant propagation
@@ -1132,8 +1128,8 @@
 [debug/optimizer]   [unused-functions.spicy:29:17-31:1] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, iterator<stream> _t_begin, copy view<stream> _t_cur, copy bool _t_trim, copy int<64> _t_lah, copy iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
 [debug/optimizer]   [unused-functions.spicy:29:17-31:1] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, iterator<stream> _t_begin, copy view<stream> _t_cur, copy bool _t_trim, copy int<64> _t_lah, copy iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
 [debug/optimizer]   [unused-functions.spicy:29:17-31:1] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, iterator<stream> _t_begin, copy view<stream> _t_cur, copy bool _t_trim, copy int<64> _t_lah, copy iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
-[debug/optimizer]   [unused-functions.spicy:29:17-31:1] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, view<stream> _t_cur, bool _t_trim, int<64> _t_lah, iterator<stream> _t_lahe, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
-[debug/optimizer]   [unused-functions.spicy:29:17-31:1] type::Function "method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, view<stream> _t_cur, bool _t_trim, int<64> _t_lah, iterator<stream> _t_lahe, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-functions.spicy:29:17-31:1] type::Function "method tuple<int<64>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, view<stream> _t_cur, bool _t_trim, int<64> _t_lah, iterator<stream> _t_lahe, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
+[debug/optimizer]   [unused-functions.spicy:29:17-31:1] type::Function "method tuple<int<64>, optional<hilti::RecoverableFailure>> (inout value_ref<stream> _t_data, view<stream> _t_cur, bool _t_trim, int<64> _t_lah, iterator<stream> _t_lahe, optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
 [debug/optimizer]   [unused-functions.spicy:29:17-31:1] type::Function "method tuple<int<64>, optional<hilti::RecoverableFailure>> (view<stream> _t_cur, int<64> _t_lah, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
 [debug/optimizer]   [unused-functions.spicy:29:17-31:1] type::Function "method tuple<int<64>, optional<hilti::RecoverableFailure>> (view<stream> _t_cur, int<64> _t_lah, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
 [debug/optimizer]   [unused-functions.spicy:29:17-31:1] type::Function "method tuple<int<64>, optional<hilti::RecoverableFailure>> (view<stream> _t_cur, int<64> _t_lah, iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error)" -> removing unused function parameters
@@ -1225,9 +1221,7 @@
 [debug/optimizer]   re-processing AST, round 1
 [debug/optimizer]   re-processing AST, round 1
 [debug/optimizer]   re-processing AST, round 1
-[debug/optimizer]   re-processing AST, round 1
 [debug/optimizer]   re-resolving AST assuming guarantees <constants-folded,resolved>
-[debug/optimizer]   re-resolving AST assuming guarantees <constants-folded>
 [debug/optimizer]   re-resolving AST assuming guarantees <constants-folded>
 [debug/optimizer]   re-resolving AST assuming guarantees <constants-folded>
 [debug/optimizer]   re-resolving AST assuming guarantees <constants-folded>
@@ -1254,86 +1248,86 @@
 [debug/optimizer]   re-resolving AST assuming guarantees <none>
 [debug/optimizer]   re-resolving AST assuming guarantees <resolved>
 [debug/optimizer] pass: dead-code-cfg (round 1, pass iteration 1)
-[debug/optimizer] pass: dead-code-cfg (round 10, pass iteration 1)
 [debug/optimizer] pass: dead-code-cfg (round 2, pass iteration 1)
 [debug/optimizer] pass: dead-code-cfg (round 3, pass iteration 1)
 [debug/optimizer] pass: dead-code-cfg (round 4, pass iteration 1)
 [debug/optimizer] pass: dead-code-cfg (round 5, pass iteration 1)
 [debug/optimizer] pass: dead-code-cfg (round 6, pass iteration 1)
+[debug/optimizer] pass: dead-code-cfg (round 7, pass iteration 1)
 [debug/optimizer] pass: dead-code-cfg (round 8, pass iteration 1)
 [debug/optimizer] pass: dead-code-cfg (round 9, pass iteration 1)
 [debug/optimizer] pass: dead-code-static (round 1, pass iteration 1)
-[debug/optimizer] pass: dead-code-static (round 10, pass iteration 1)
 [debug/optimizer] pass: dead-code-static (round 2, pass iteration 1)
 [debug/optimizer] pass: dead-code-static (round 3, pass iteration 1)
 [debug/optimizer] pass: dead-code-static (round 4, pass iteration 1)
 [debug/optimizer] pass: dead-code-static (round 5, pass iteration 1)
 [debug/optimizer] pass: dead-code-static (round 6, pass iteration 1)
+[debug/optimizer] pass: dead-code-static (round 7, pass iteration 1)
 [debug/optimizer] pass: dead-code-static (round 8, pass iteration 1)
 [debug/optimizer] pass: dead-code-static (round 9, pass iteration 1)
 [debug/optimizer] pass: feature-requirements (round 1, pass iteration 1)
 [debug/optimizer] pass: flatten-blocks (round 1, pass iteration 1)
-[debug/optimizer] pass: flatten-blocks (round 10, pass iteration 1)
 [debug/optimizer] pass: flatten-blocks (round 2, pass iteration 1)
 [debug/optimizer] pass: flatten-blocks (round 3, pass iteration 1)
 [debug/optimizer] pass: flatten-blocks (round 4, pass iteration 1)
 [debug/optimizer] pass: flatten-blocks (round 5, pass iteration 1)
 [debug/optimizer] pass: flatten-blocks (round 6, pass iteration 1)
+[debug/optimizer] pass: flatten-blocks (round 7, pass iteration 1)
 [debug/optimizer] pass: flatten-blocks (round 8, pass iteration 1)
 [debug/optimizer] pass: flatten-blocks (round 9, pass iteration 1)
 [debug/optimizer] pass: move-last-uses (round 1, pass iteration 1)
-[debug/optimizer] pass: move-last-uses (round 10, pass iteration 1)
 [debug/optimizer] pass: move-last-uses (round 2, pass iteration 1)
 [debug/optimizer] pass: move-last-uses (round 3, pass iteration 1)
 [debug/optimizer] pass: move-last-uses (round 4, pass iteration 1)
 [debug/optimizer] pass: move-last-uses (round 5, pass iteration 1)
 [debug/optimizer] pass: move-last-uses (round 6, pass iteration 1)
+[debug/optimizer] pass: move-last-uses (round 7, pass iteration 1)
 [debug/optimizer] pass: move-last-uses (round 8, pass iteration 1)
 [debug/optimizer] pass: move-last-uses (round 9, pass iteration 1)
 [debug/optimizer] pass: optimize-parameters (round 1, pass iteration 1)
-[debug/optimizer] pass: optimize-parameters (round 10, pass iteration 1)
 [debug/optimizer] pass: optimize-parameters (round 2, pass iteration 1)
 [debug/optimizer] pass: optimize-parameters (round 3, pass iteration 1)
 [debug/optimizer] pass: optimize-parameters (round 4, pass iteration 1)
 [debug/optimizer] pass: optimize-parameters (round 5, pass iteration 1)
 [debug/optimizer] pass: optimize-parameters (round 6, pass iteration 1)
+[debug/optimizer] pass: optimize-parameters (round 7, pass iteration 1)
 [debug/optimizer] pass: optimize-parameters (round 8, pass iteration 1)
 [debug/optimizer] pass: optimize-parameters (round 9, pass iteration 1)
 [debug/optimizer] pass: peephole (round 1, pass iteration 1)
-[debug/optimizer] pass: peephole (round 10, pass iteration 1)
 [debug/optimizer] pass: peephole (round 2, pass iteration 1)
 [debug/optimizer] pass: peephole (round 3, pass iteration 1)
 [debug/optimizer] pass: peephole (round 4, pass iteration 1)
 [debug/optimizer] pass: peephole (round 5, pass iteration 1)
 [debug/optimizer] pass: peephole (round 6, pass iteration 1)
+[debug/optimizer] pass: peephole (round 7, pass iteration 1)
 [debug/optimizer] pass: peephole (round 8, pass iteration 1)
 [debug/optimizer] pass: peephole (round 9, pass iteration 1)
 [debug/optimizer] pass: propagate-function-returns (round 1, pass iteration 1)
-[debug/optimizer] pass: propagate-function-returns (round 10, pass iteration 1)
 [debug/optimizer] pass: propagate-function-returns (round 2, pass iteration 1)
 [debug/optimizer] pass: propagate-function-returns (round 3, pass iteration 1)
 [debug/optimizer] pass: propagate-function-returns (round 4, pass iteration 1)
 [debug/optimizer] pass: propagate-function-returns (round 5, pass iteration 1)
 [debug/optimizer] pass: propagate-function-returns (round 6, pass iteration 1)
+[debug/optimizer] pass: propagate-function-returns (round 7, pass iteration 1)
 [debug/optimizer] pass: propagate-function-returns (round 8, pass iteration 1)
 [debug/optimizer] pass: propagate-function-returns (round 9, pass iteration 1)
 [debug/optimizer] pass: remove-unused-fields (round 1, pass iteration 1)
-[debug/optimizer] pass: remove-unused-fields (round 10, pass iteration 1)
 [debug/optimizer] pass: remove-unused-fields (round 2, pass iteration 1)
 [debug/optimizer] pass: remove-unused-fields (round 3, pass iteration 1)
 [debug/optimizer] pass: remove-unused-fields (round 4, pass iteration 1)
 [debug/optimizer] pass: remove-unused-fields (round 5, pass iteration 1)
 [debug/optimizer] pass: remove-unused-fields (round 6, pass iteration 1)
+[debug/optimizer] pass: remove-unused-fields (round 7, pass iteration 1)
 [debug/optimizer] pass: remove-unused-fields (round 8, pass iteration 1)
 [debug/optimizer] pass: remove-unused-fields (round 9, pass iteration 1)
 [debug/optimizer] pass: value-propagation (round 1, pass iteration 1)
 [debug/optimizer] pass: value-propagation (round 1, pass iteration 2)
-[debug/optimizer] pass: value-propagation (round 10, pass iteration 1)
 [debug/optimizer] pass: value-propagation (round 2, pass iteration 1)
 [debug/optimizer] pass: value-propagation (round 2, pass iteration 2)
 [debug/optimizer] pass: value-propagation (round 3, pass iteration 1)
 [debug/optimizer] pass: value-propagation (round 4, pass iteration 1)
 [debug/optimizer] pass: value-propagation (round 5, pass iteration 1)
 [debug/optimizer] pass: value-propagation (round 6, pass iteration 1)
+[debug/optimizer] pass: value-propagation (round 7, pass iteration 1)
 [debug/optimizer] pass: value-propagation (round 8, pass iteration 1)
 [debug/optimizer] pass: value-propagation (round 9, pass iteration 1)

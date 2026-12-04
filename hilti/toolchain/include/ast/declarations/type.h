@@ -23,6 +23,8 @@ public:
             return false;
     }
 
+    bool isDirectInit() const { return attributes()->find(hilti::attribute::kind::DirectInit) != nullptr; }
+
     /** Shortcut to `type::typeID()` for the declared type. */
     auto typeID() const { return child<QualifiedType>(0)->type()->typeID(); }
 

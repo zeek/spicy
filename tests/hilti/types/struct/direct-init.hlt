@@ -1,0 +1,28 @@
+# @TEST-EXEC: ${HILTIC} -j %INPUT >output
+# @TEST-EXEC: ${HILTIC} -j -g %INPUT >>output
+# @TEST-EXEC: ${HILTIC} -c %INPUT | grep -q 'payload(std::move(payload))'
+# @TEST-EXEC: btest-diff output
+#
+# @TEST-DOC: A `&direct-init` struct keeps explicitly set and explicitly empty optionals, with and without optimization.
+
+module Test {
+
+import hilti;
+
+public type Record = struct {
+    int<64> value;
+    optional<string> payload;
+} &direct-init;
+
+global Record populated = [$value=7, $payload="present"];
+global Record empty = [$value=8, $payload=Null];
+
+assert populated.value == 7;
+assert *populated.payload == "present";
+assert empty.value == 8;
+assert ! empty.payload;
+
+hilti::print(populated);
+hilti::print(empty);
+
+}

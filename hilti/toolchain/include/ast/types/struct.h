@@ -43,6 +43,16 @@ public:
 
     auto hasFinalizer() const { return field("~finally") != nullptr; }
 
+    /**
+     * Returns true if the struct's declaration has `&direct-init`. Its C++ constructor then initializes members
+     * directly instead of default-constructing and assigning them. Such a struct must have only plain data fields,
+     * and every struct constructor must initialize every field. Optional-typed fields keep their optional payloads.
+     */
+    bool usesDirectFieldInitialization() const {
+        auto* d = typeDeclaration();
+        return d && d->isDirectInit();
+    }
+
     auto self() const {
         assert(! isWildcard());
         return child<declaration::Expression>(0);
