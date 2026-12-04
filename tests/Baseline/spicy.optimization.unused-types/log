@@ -14,13 +14,8 @@
 [debug/optimizer]       - deleting function state: foo::Priv10::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Priv10::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Priv10::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Priv10::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Priv10::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Priv10::parse1
 [debug/optimizer]       - deleting function state: foo::Priv10::parse1
 [debug/optimizer]       - deleting function state: foo::Priv10::parse2
-[debug/optimizer]       - deleting function state: foo::Priv10::parse2
-[debug/optimizer]       - deleting function state: foo::Priv10::parse3
 [debug/optimizer]       - deleting function state: foo::Priv10::parse3
 [debug/optimizer]       - deleting function state: foo::Priv1::_t_parse_foo__Priv1_stage2
 [debug/optimizer]       - deleting function state: foo::Priv1::_t_parse_foo__Priv1_stage2
@@ -34,12 +29,8 @@
 [debug/optimizer]       - deleting function state: foo::Priv1::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Priv1::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Priv1::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Priv1::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Priv1::parse1
 [debug/optimizer]       - deleting function state: foo::Priv1::parse1
 [debug/optimizer]       - deleting function state: foo::Priv1::parse2
-[debug/optimizer]       - deleting function state: foo::Priv1::parse2
-[debug/optimizer]       - deleting function state: foo::Priv1::parse3
 [debug/optimizer]       - deleting function state: foo::Priv1::parse3
 [debug/optimizer]       - deleting function state: foo::Priv2::_t_parse_foo__Priv2_stage2
 [debug/optimizer]       - deleting function state: foo::Priv2::_t_parse_foo__Priv2_stage2
@@ -60,13 +51,8 @@
 [debug/optimizer]       - deleting function state: foo::Priv2::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Priv2::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Priv2::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Priv2::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Priv2::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Priv2::parse1
 [debug/optimizer]       - deleting function state: foo::Priv2::parse1
 [debug/optimizer]       - deleting function state: foo::Priv2::parse2
-[debug/optimizer]       - deleting function state: foo::Priv2::parse2
-[debug/optimizer]       - deleting function state: foo::Priv2::parse3
 [debug/optimizer]       - deleting function state: foo::Priv2::parse3
 [debug/optimizer]       - deleting function state: foo::Priv3::_t_parse_foo__Priv3_stage2
 [debug/optimizer]       - deleting function state: foo::Priv3::_t_parse_foo__Priv3_stage2
@@ -87,13 +73,8 @@
 [debug/optimizer]       - deleting function state: foo::Priv3::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Priv3::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Priv3::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Priv3::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Priv3::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Priv3::parse1
 [debug/optimizer]       - deleting function state: foo::Priv3::parse1
 [debug/optimizer]       - deleting function state: foo::Priv3::parse2
-[debug/optimizer]       - deleting function state: foo::Priv3::parse2
-[debug/optimizer]       - deleting function state: foo::Priv3::parse3
 [debug/optimizer]       - deleting function state: foo::Priv3::parse3
 [debug/optimizer]       - deleting function state: foo::Priv4::_t_parse_foo__Priv4_stage2
 [debug/optimizer]       - deleting function state: foo::Priv4::_t_parse_foo__Priv4_stage2
@@ -111,12 +92,8 @@
 [debug/optimizer]       - deleting function state: foo::Priv4::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Priv4::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Priv4::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Priv4::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Priv4::parse1
 [debug/optimizer]       - deleting function state: foo::Priv4::parse1
 [debug/optimizer]       - deleting function state: foo::Priv4::parse2
-[debug/optimizer]       - deleting function state: foo::Priv4::parse2
-[debug/optimizer]       - deleting function state: foo::Priv4::parse3
 [debug/optimizer]       - deleting function state: foo::Priv4::parse3
 [debug/optimizer]       - deleting function state: foo::Priv5::_t_parse_foo__Priv5_stage2
 [debug/optimizer]       - deleting function state: foo::Priv5::_t_parse_foo__Priv5_stage2
@@ -138,14 +115,8 @@
 [debug/optimizer]       - deleting function state: foo::Priv5::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Priv5::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Priv5::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Priv5::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Priv5::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Priv5::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Priv5::parse1
 [debug/optimizer]       - deleting function state: foo::Priv5::parse1
 [debug/optimizer]       - deleting function state: foo::Priv5::parse2
-[debug/optimizer]       - deleting function state: foo::Priv5::parse2
-[debug/optimizer]       - deleting function state: foo::Priv5::parse3
 [debug/optimizer]       - deleting function state: foo::Priv5::parse3
 [debug/optimizer]       - deleting function state: foo::Priv6::_t_parse_foo__Priv6_stage2
 [debug/optimizer]       - deleting function state: foo::Priv6::_t_parse_foo__Priv6_stage2
@@ -167,14 +138,8 @@
 [debug/optimizer]       - deleting function state: foo::Priv6::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Priv6::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Priv6::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Priv6::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Priv6::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Priv6::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Priv6::parse1
 [debug/optimizer]       - deleting function state: foo::Priv6::parse1
 [debug/optimizer]       - deleting function state: foo::Priv6::parse2
-[debug/optimizer]       - deleting function state: foo::Priv6::parse2
-[debug/optimizer]       - deleting function state: foo::Priv6::parse3
 [debug/optimizer]       - deleting function state: foo::Priv6::parse3
 [debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_foo__Pub2_stage2
 [debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_foo__Pub2_stage2
@@ -188,13 +153,8 @@
 [debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Pub2::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Pub2::parse1
 [debug/optimizer]       - deleting function state: foo::Pub2::parse1
 [debug/optimizer]       - deleting function state: foo::Pub2::parse2
-[debug/optimizer]       - deleting function state: foo::Pub2::parse2
-[debug/optimizer]       - deleting function state: foo::Pub2::parse3
 [debug/optimizer]       - deleting function state: foo::Pub2::parse3
 [debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_foo__Pub3_stage2
 [debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_foo__Pub3_stage2
@@ -213,13 +173,8 @@
 [debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_stage1
 [debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Pub3::_t_parse_stage1
-[debug/optimizer]       - deleting function state: foo::Pub3::parse1
 [debug/optimizer]       - deleting function state: foo::Pub3::parse1
 [debug/optimizer]       - deleting function state: foo::Pub3::parse2
-[debug/optimizer]       - deleting function state: foo::Pub3::parse2
-[debug/optimizer]       - deleting function state: foo::Pub3::parse3
 [debug/optimizer]       - deleting function state: foo::Pub3::parse3
 [debug/optimizer]       - deleting module state: foo
 [debug/optimizer]       - deleting module state: foo
@@ -489,6 +444,7 @@
 [debug/optimizer]     * function changed: foo::Priv2::_t_parse_stage1
 [debug/optimizer]     * function changed: foo::Priv2::_t_parse_stage1
 [debug/optimizer]     * function changed: foo::Priv2::_t_parse_stage1
+[debug/optimizer]     * function changed: foo::Priv2::_t_parse_stage1
 [debug/optimizer]     * function changed: foo::Priv2::parse1
 [debug/optimizer]     * function changed: foo::Priv2::parse1
 [debug/optimizer]     * function changed: foo::Priv2::parse1
@@ -507,6 +463,7 @@
 [debug/optimizer]     * function changed: foo::Priv3::_t_parse_foo__Priv3_stage2
 [debug/optimizer]     * function changed: foo::Priv3::_t_parse_foo__Priv3_stage2
 [debug/optimizer]     * function changed: foo::Priv3::_t_parse_foo__Priv3_stage2
+[debug/optimizer]     * function changed: foo::Priv3::_t_parse_stage1
 [debug/optimizer]     * function changed: foo::Priv3::_t_parse_stage1
 [debug/optimizer]     * function changed: foo::Priv3::_t_parse_stage1
 [debug/optimizer]     * function changed: foo::Priv3::_t_parse_stage1
@@ -1145,6 +1102,8 @@
 [debug/optimizer]   [<no location>] statement::Expression "_t_result = (*self)._t_parse_foo__Priv6_stage2(_t_cur, _t_lah, _t_lahe, _t_error);" -> null (Removing variable propagated to return)
 [debug/optimizer]   [<no location>] statement::Expression "_t_result = (*self)._t_parse_foo__Pub2_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error);" -> null (Removing variable propagated to return)
 [debug/optimizer]   [<no location>] statement::Expression "_t_result = (*self)._t_parse_foo__Pub3_stage2(_t_data, _t_begin_, _t_cur, _t_trim, _t_lah, _t_lahe, _t_error);" -> null (Removing variable propagated to return)
+[debug/optimizer]   [<no location>] statement::Expression "begin(_t_cur);" -> null (removing unused expression result)
+[debug/optimizer]   [<no location>] statement::Expression "begin(_t_cur);" -> null (removing unused expression result)
 [debug/optimizer]   [<no location>] statement::Expression "begin(_t_cur);" -> null (removing unused expression result)
 [debug/optimizer]   [<no location>] statement::Expression "begin(_t_cur);" -> null (removing unused expression result)
 [debug/optimizer]   [<no location>] statement::If "if ( False ) { (*_t_unit)._t_begin = begin(_t_ncur); }" -> null (removing if statement with always-false condition)
