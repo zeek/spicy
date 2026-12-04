@@ -1,0 +1,33 @@
+# @TEST-EXEC: hiltic -P "" -o Foo.h %INPUT
+# @TEST-EXEC: hiltic -j %INPUT driver.cc >output
+# @TEST-EXEC: btest-diff output
+
+module Foo {
+import hilti;
+
+function uint<64> stored(inout bytes x, uint<64> unused) {
+    hilti::print(x);
+    return 42;
+}
+
+public type S = struct { any f; };
+export S;
+global S s = [$f = stored];
+
+public function extern-no-suspend S get() &always-emit { return s; }
+}
+
+@TEST-START-FILE driver.cc
+
+#include "Foo.h"
+
+extern "C" int HILTI_EXPORT hilti_main() {
+    using Integer = hilti::rt::integer::safe<uint64_t>;
+    using Function = Integer (*)(hilti::rt::Bytes&, const Integer&);
+    auto function = hilti::rt::any_cast<Function>(hlt::Foo::get().f);
+    hilti::rt::Bytes bytes("test");
+    std::cout << function(bytes, Integer(0)) << std::endl;
+    return 0;
+}
+
+@TEST-END-FILE

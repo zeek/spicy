@@ -149,6 +149,7 @@ static std::vector<hilti::DocString> _docs;
 
 %token <std::string> IDENT          "identifier"
 %token <std::string> SCOPED_IDENT   "scoped identifier"
+%token SCOPE_SEPARATOR "::"
 %token <std::string> DOTTED_IDENT   "dotted identifier"
 %token <std::string> HOOK_IDENT     "hook identifier"
 %token <std::string> DOLLAR_IDENT   "$-identifier"
@@ -533,6 +534,8 @@ hook_decl     : ON unit_hook_id unit_hook        { ID unit = $2.namespace_();
               ;
 
 export_decl   : EXPORT scoped_id ';'             { $$ = builder->declarationExport(std::move($2), __loc__); }
+              | EXPORT scoped_id SCOPE_SEPARATOR '*' ';'
+                                                 { $$ = builder->declarationExportAll(std::move($2), __loc__); }
               ;
 
 opt_linkage   : PUBLIC                           { $$ = hilti::declaration::Linkage::Public; }

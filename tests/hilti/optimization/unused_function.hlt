@@ -1,9 +1,11 @@
-# @TEST-EXEC: hiltic --strict-public-api %INPUT -p -o noopt.hlt -g
+# @TEST-EXEC: hiltic %INPUT -p -o noopt.hlt -g
 # @TEST-EXEC: btest-diff noopt.hlt
 #
-# @TEST-EXEC: hiltic --strict-public-api %INPUT -p -o opt.hlt -D optimizer 2>&1 | sort -k 3 > log
+# @TEST-EXEC: hiltic %INPUT -p -o opt.hlt -D optimizer 2>&1 | sort -k 3 > log
 # @TEST-EXEC: btest-diff opt.hlt
 # @TEST-EXEC: btest-diff log
+# @TEST-EXEC: hiltic -d -p %INPUT >debug.hlt
+# @TEST-EXEC: cmp opt.hlt debug.hlt
 
 # @TEST-DOC: Tests optimizations removing unused functions.
 
@@ -18,10 +20,10 @@ function bool private_unused1() { return private_unused(); }
 function bool private_used() { return False; }
 global x = private_used();
 
-# Public unused functions should not get optimized out.
+# Public unused functions should also get optimized out.
 public function bool public_unused() { return False; }
 
-# Extern functions can be optimized out if their "public" status allows for it.
+# Extern functions are kept regardless of visibility.
 public function extern bool extern_unused1() { return False; }
 function extern bool extern_unused2() { return False; }
 

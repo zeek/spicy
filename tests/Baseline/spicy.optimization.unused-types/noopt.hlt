@@ -237,10 +237,11 @@ public type Pub3 = struct {
     method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_parse_foo__Pub3_stage2(inout value_ref<stream> _t_data, iterator<stream> _t_begin, copy view<stream> _t_cur, copy bool _t_trim, copy int<64> _t_lah, copy iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error);
 };
 type Priv7 = enum { A = 0, B = 1, C = 2 };
-public type Pub4 = enum { A = 0, B = 1, C = 2 };
+type Pub4 = enum { A = 0, B = 1, C = 2 };
+public type Pub5 = enum { A = 0, B = 1, C = 2 };
 type Priv8 = enum { A = 0, B = 1, C = 2 };
 type Priv9 = enum { A = 0, B = 1, C = 2 };
-public type Priv10 = struct {
+type Priv10 = struct {
     Priv8 en &default=Priv8::A;
     Priv9 em;
     weak_ref<const stream> _t_stream &internal &needed-by-feature="uses_stream";
@@ -272,6 +273,9 @@ public type Priv10 = struct {
 };
 type Priv11 = enum { A = 0, B = 1, C = 2 };
 type Priv12 = enum { A = 0, B = 1, C = 2 };
+
+export Pub4;
+export Priv10;
 
 const bool _t_feat%foo@@Priv1%uses_offset = True;
 const bool _t_feat%foo@@Priv1%uses_random_access = True;
@@ -2432,7 +2436,7 @@ init function void _t_register_foo_Pub3() {
 }
 
 method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> foo::Priv10::_t_parse_stage1(inout value_ref<stream> _t_data, iterator<stream> _t_begin, copy view<stream> _t_cur, copy bool _t_trim, copy int<64> _t_lah, copy iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error) {
-    # "<...>/unused-types.spicy:43:22-46:1"
+    # "<...>/unused-types.spicy:47:22-50:1"
     local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result();
     try {
 
@@ -2550,7 +2554,7 @@ method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti
 }
 
 method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> foo::Priv10::_t_parse_foo__Priv10_stage2(inout value_ref<stream> _t_data, iterator<stream> _t_begin, copy view<stream> _t_cur, copy bool _t_trim, copy int<64> _t_lah, copy iterator<stream> _t_lahe, copy optional<hilti::RecoverableFailure> _t_error) {
-    # "<...>/unused-types.spicy:43:22-46:1"
+    # "<...>/unused-types.spicy:47:22-50:1"
     local tuple<view<stream>, int<64>, const iterator<stream>, optional<hilti::RecoverableFailure>> _t_result();
 
     if ( ::_t_feat%foo@@Priv10%uses_random_access ) 
@@ -2590,13 +2594,13 @@ method tuple<const view<stream>, int<64>, const iterator<stream>, optional<hilti
 }
 
 method extern view<stream> foo::Priv10::parse1(inout value_ref<stream> _t_data, optional<view<stream>> _t_cur = Null, optional<spicy_rt::UnitContext> _t_context) &needed-by-feature="is_filter" &needed-by-feature="supports_sinks" &static &public {
-    # "<...>/unused-types.spicy:43:22-46:1"
+    # "<...>/unused-types.spicy:47:22-50:1"
     local value_ref<Priv10> _t_unit = default<Priv10>();
     local view<stream> _t_ncur = _t_cur ? (*_t_cur) : cast<view<stream>>((*_t_data));
     local int<64> _t_lahead = 0;
     local iterator<stream> _t_lahead_end;
     local optional<hilti::RecoverableFailure> _t_error = Null;
-    # "<...>/unused-types.spicy:43:22-46:1"
+    # "<...>/unused-types.spicy:47:22-50:1"
 
     # Begin parsing production: Unit: foo__Priv10 ->
     (_t_ncur, _t_lahead, _t_lahead_end, _t_error) = (*_t_unit)._t_parse_stage1(_t_data, begin(_t_ncur), _t_ncur, True, _t_lahead, _t_lahead_end, _t_error);
@@ -2617,14 +2621,14 @@ method extern view<stream> foo::Priv10::parse1(inout value_ref<stream> _t_data, 
 }
 
 method extern view<stream> foo::Priv10::parse3(inout value_ref<spicy_rt::ParsedUnit> _t_gunit, inout value_ref<stream> _t_data, optional<view<stream>> _t_cur = Null, optional<spicy_rt::UnitContext> _t_context) &needed-by-feature="is_filter" &needed-by-feature="supports_sinks" &static &public {
-    # "<...>/unused-types.spicy:43:22-46:1"
+    # "<...>/unused-types.spicy:47:22-50:1"
     local value_ref<Priv10> _t_unit = default<Priv10>();
     spicy_rt::initializeParsedUnit((*_t_gunit), _t_unit);
     local view<stream> _t_ncur = _t_cur ? (*_t_cur) : cast<view<stream>>((*_t_data));
     local int<64> _t_lahead = 0;
     local iterator<stream> _t_lahead_end;
     local optional<hilti::RecoverableFailure> _t_error = Null;
-    # "<...>/unused-types.spicy:43:22-46:1"
+    # "<...>/unused-types.spicy:47:22-50:1"
 
     # Begin parsing production: Unit: foo__Priv10 ->
     (_t_ncur, _t_lahead, _t_lahead_end, _t_error) = (*_t_unit)._t_parse_stage1(_t_data, begin(_t_ncur), _t_ncur, True, _t_lahead, _t_lahead_end, _t_error);
@@ -2645,12 +2649,12 @@ method extern view<stream> foo::Priv10::parse3(inout value_ref<spicy_rt::ParsedU
 }
 
 method extern view<stream> foo::Priv10::parse2(inout value_ref<Priv10> _t_unit, inout value_ref<stream> _t_data, optional<view<stream>> _t_cur = Null, optional<spicy_rt::UnitContext> _t_context) &needed-by-feature="is_filter" &needed-by-feature="supports_sinks" &static &public {
-    # "<...>/unused-types.spicy:43:22-46:1"
+    # "<...>/unused-types.spicy:47:22-50:1"
     local view<stream> _t_ncur = _t_cur ? (*_t_cur) : cast<view<stream>>((*_t_data));
     local int<64> _t_lahead = 0;
     local iterator<stream> _t_lahead_end;
     local optional<hilti::RecoverableFailure> _t_error = Null;
-    # "<...>/unused-types.spicy:43:22-46:1"
+    # "<...>/unused-types.spicy:47:22-50:1"
 
     # Begin parsing production: Unit: foo__Priv10 ->
     (_t_ncur, _t_lahead, _t_lahead_end, _t_error) = (*_t_unit)._t_parse_stage1(_t_data, begin(_t_ncur), _t_ncur, True, _t_lahead, _t_lahead_end, _t_error);

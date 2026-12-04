@@ -1,0 +1,11 @@
+# @TEST-EXEC: hiltic -g -P "" %INPUT >output
+# @TEST-EXEC: btest-diff output
+
+module Foo {
+public function string plain(string x) { return x; }
+public function extern string ext(string x) { return x; }
+function extern-no-suspend string priv_ext(string x) { return x; }
+
+# Implemented by the host.
+declare public void callback(string x) &cxxname="callback";
+}

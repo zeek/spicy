@@ -269,16 +269,13 @@ public:
      * @param t the type declaration to check
      */
     bool mayModifyOrRemove(const declaration::Type* t) const {
-        if ( t->linkage() == declaration::Linkage::Export )
+        if ( _exported_types.contains(t) )
             return false;
 
         if ( t->attributes()->find(attribute::kind::AlwaysEmit) )
             return false;
 
         if ( t->attributes()->find(attribute::kind::Cxxname) )
-            return false;
-
-        if ( t->isPublic() && options().public_api_mode == Options::PublicAPIMode::Strict )
             return false;
 
         return true;
@@ -290,6 +287,12 @@ public:
      * @param f the function declaration to check
      */
     bool mayRemove(const declaration::Function* f) const {
+        auto calling_convention = f->function()->ftype()->callingConvention();
+        if ( f->linkage() != declaration::Linkage::Struct &&
+             (calling_convention == type::function::CallingConvention::Extern ||
+              calling_convention == type::function::CallingConvention::ExternNoSuspend) )
+            return false;
+
         if ( f->function()->attributes()->find(attribute::kind::AlwaysEmit) )
             return false;
 
@@ -300,9 +303,6 @@ public:
              f->linkage() == declaration::Linkage::Export ) {
             return false;
         }
-
-        if ( f->isPublic() && options().public_api_mode == Options::PublicAPIMode::Strict )
-            return false;
 
         if ( const auto* type_decl = f->linkedDeclaration(context()); type_decl && ! mayModifyOrRemove(type_decl) )
             return false;
@@ -349,9 +349,6 @@ public:
         if ( const auto* ftype = f->type()->type()->tryAs<type::Function>();
              ftype && (ftype->callingConvention() == type::function::CallingConvention::Extern ||
                        ftype->callingConvention() == type::function::CallingConvention::ExternNoSuspend) )
-            return false;
-
-        if ( f->isPublic() && options().public_api_mode == Options::PublicAPIMode::Strict )
             return false;
 
         return true;
@@ -437,6 +434,7 @@ private:
 
     Builder* _builder;
     optimizer::ASTState _state;
+    std::unordered_set<const declaration::Type*> _exported_types;
 };
 
 } // namespace hilti::detail

@@ -114,6 +114,7 @@ static int _field_width = 0;
 
 %token <std::string> IDENT          "identifier"
 %token <std::string> SCOPED_IDENT   "scoped identifier"
+%token SCOPE_SEPARATOR "::"
 %token <std::string> SCOPED_FINALIZE "scoped ~finally"
 %token <std::string> DOTTED_IDENT   "dotted identifier"
 %token <std::string> ATTRIBUTE      "attribute"
@@ -437,6 +438,8 @@ property_decl : PROPERTY ';'                     { $$ = builder->declarationProp
               | PROPERTY '=' expr ';'            { $$ = builder->declarationProperty(ID(std::move($1)), std::move($3), __loc__); }
 
 export_decl   : EXPORT scoped_id ';'             { $$ = builder->declarationExport(std::move($2), __loc__); }
+              | EXPORT scoped_id SCOPE_SEPARATOR '*' ';'
+                                                 { $$ = builder->declarationExportAll(std::move($2), __loc__); }
               ;
 
 opt_linkage   : PUBLIC                           { $$ = hilti::declaration::Linkage::Public; }

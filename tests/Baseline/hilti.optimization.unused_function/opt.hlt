@@ -7,11 +7,11 @@ function bool private_used() {
     return False;
 }
 
-public function bool public_unused() {
+public function extern bool extern_unused1() {
     return False;
 }
 
-public function extern bool extern_unused1() {
+function extern bool extern_unused2() {
     return False;
 }
 
