@@ -195,6 +195,14 @@ public:
     declaration::Module* newModule(Builder* builder, ID id, const hilti::rt::filesystem::path& process_extension);
 
     /**
+     * Adds a fully-built, standalone module to the AST.
+     *
+     * @param module the standalone module to add; must not already be part of any AST
+     * @return the module's UID
+     */
+    auto addModule(declaration::Module* module) { return _addModuleToAST(module); }
+
+    /**
      * Retrieves a module node from the AST given its UID. Returns null if no
      * such module exists.
      *
