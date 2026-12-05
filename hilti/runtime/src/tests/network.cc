@@ -79,6 +79,19 @@ TEST_CASE("construct") {
         CHECK_EQ(to_string(Network("1.2.3.4", 24)), "1.2.3.0/24");
         CHECK_EQ(to_string(Network("2001:0db8:0000:0000:0000:8a2e:0370:7334", 24)), "2001:d00::/24");
         CHECK_EQ(to_string(Network("::192.168.1.0", 24)), "192.168.1.0/24");
+
+        CHECK_THROWS_WITH_AS(to_string(Network("1.2.3.4", -1)),
+                             "prefix length -1 is invalid for IPv4 networks",
+                             const InvalidArgument&);
+        CHECK_THROWS_WITH_AS(to_string(Network("1.2.3.4", 33)),
+                             "prefix length 33 is invalid for IPv4 networks",
+                             const InvalidArgument&);
+        CHECK_THROWS_WITH_AS(to_string(Network("2001:0db8:0000:0000:0000:8a2e:0370:7334", -1)),
+                             "prefix length -1 is invalid for IPv6 networks",
+                             const InvalidArgument&);
+        CHECK_THROWS_WITH_AS(to_string(Network("2001:0db8:0000:0000:0000:8a2e:0370:7334", 129)),
+                             "prefix length 129 is invalid for IPv6 networks",
+                             const InvalidArgument&);
     }
 
     SUBCASE("default") { CHECK_EQ(to_string(Network()), "<bad network>"); }

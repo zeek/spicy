@@ -119,6 +119,13 @@ TEST_CASE("mask") {
     CHECK_EQ(Address("2001:db8:85a3:8d3:1319:8a2e:370:7348").mask(112), Address("2001:db8:85a3:8d3:1319:8a2e:370::"));
     CHECK_EQ(Address("2001:db8:85a3:8d3:1319:8a2e:370:7348").mask(128),
              Address("2001:db8:85a3:8d3:1319:8a2e:370:7348"));
+
+    CHECK_THROWS_WITH_AS(Address("9.9.9.9").mask(129),
+                         "prefix length 129 is invalid for masking an address",
+                         const InvalidArgument&);
+    CHECK_THROWS_WITH_AS(Address("2001:db8:85a3:8d3:1319:8a2e:370:7348").mask(192),
+                         "prefix length 192 is invalid for masking an address",
+                         const InvalidArgument&);
 }
 
 TEST_CASE("asInAddr") {

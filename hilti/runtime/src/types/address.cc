@@ -55,6 +55,9 @@ void Address::_init(struct in6_addr addr) {
 AddressFamily Address::family() const { return _family; }
 
 Address Address::mask(unsigned int width) const {
+    if ( width > 128 )
+        throw InvalidArgument(fmt("prefix length %u is invalid for masking an address", width));
+
     if ( width == 0 )
         return Address{0, 0, _family};
 

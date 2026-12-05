@@ -27,23 +27,7 @@ public:
      *
      * @throws InvalidArgument for invalid length values.
      */
-    Network(const Address& prefix, int length) : _prefix(prefix), _length(length) {
-        switch ( _prefix.family().value() ) {
-            case AddressFamily::IPv4:
-                if ( _length < 0 || _length > 32 )
-                    throw InvalidArgument(fmt("prefix length %s is invalid for IPv4 networks", _length));
-                break;
-            case AddressFamily::IPv6:
-                if ( _length < 0 || _length > 128 )
-                    throw InvalidArgument(fmt("prefix length %s is invalid for IPv6 networks", _length));
-                break;
-            case AddressFamily::Undef:
-                throw InvalidArgument(
-                    fmt("Network can only be constructed from either IPv4 or IPv6 addresses, not %s", prefix));
-        }
-
-        _mask();
-    }
+    Network(const Address& prefix, int length) : _prefix(prefix), _length(length) { _mask(); }
 
     /** Constructs a network from prefix address and length.
      *
@@ -97,8 +81,22 @@ public:
 
 private:
     void _mask() {
-        if ( _prefix.family() == AddressFamily::IPv4 )
-            _length += 96;
+        switch ( _prefix.family().value() ) {
+            case AddressFamily::IPv4:
+                if ( _length < 0 || _length > 32 )
+                    throw InvalidArgument(fmt("prefix length %s is invalid for IPv4 networks", _length));
+
+                _length += 96;
+                break;
+            case AddressFamily::IPv6:
+                if ( _length < 0 || _length > 128 )
+                    throw InvalidArgument(fmt("prefix length %s is invalid for IPv6 networks", _length));
+
+                break;
+            case AddressFamily::Undef:
+                throw InvalidArgument(
+                    fmt("Network can only be constructed from either IPv4 or IPv6 addresses, not %s", _prefix));
+        }
 
         _prefix = _prefix.mask(_length);
     }

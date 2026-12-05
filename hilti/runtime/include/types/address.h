@@ -73,7 +73,9 @@ public:
     /**
      * Returns a network prefix by masking out lower bits of the address.
      *
-     * @param width number of upper bits to keep.
+     * @param width number of upper bits to keep, which must not exceed 128.
+     *
+     * @throws InvalidArgument if *width* is out of range.
      */
     Address mask(unsigned int width) const;
 
