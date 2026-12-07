@@ -1,3 +1,37 @@
+1.18.0-dev.126 | 2026-12-07 16:34:36 +0100
+
+  * Recognize more side effects in function parameter pass (Benjamin Bannier, Corelight)
+
+    Previously this pass would only recognize potential side effects in
+    arguments if they were from directly passed function call results. It
+    did not handle assignments, e.g., `f(a=1)`, or calls nested in an
+    argument expression, e.g., `f(call() + 1)`.
+
+    This patch adds handling for these two cases. Ideally this pass should
+    use `cfg->mayHaveSideEffects(..)`, but that would reject many more
+    rewrites since that method is much more conservative than what happens
+    in this pass. I suspect what we do here now is still too optimistic and
+    could remove unhandled side effects, but we now seem to handle the
+    large majority of what we currently see.
+
+  * Model `||`/`&&` as CFG branches (Benjamin Bannier, Corelight)
+
+    We route all expression-backed CFG node creation through
+    `_addNodeForExpression`, which delegates to `_walkExpression` to
+    recursively split `LogicalOr`/`LogicalAnd` into two-arm CFG branches
+    (like `_addIf`), with a bypass edge from the LHS to the merge node
+    representing the short-circuit path. The expression walk descends
+    through non-Expression children (e.g., ctors wrapping function call
+    arguments) so that nested `||`/`&&` at any depth get proper branch
+    structure.
+
+    Since `DataflowVisitor` and value propagation's `TransferVisitor` both
+    walk the full AST subtree of each CFG node, a parent node would
+    re-process assignments that now belong to a sub-CFG branch node. Both
+    visitors use `isInsideSubCFGNode` to skip effects owned by another CFG
+    node. The dead-code pass checks for live sub-CFG-nodes before removing
+    a parent statement.
+
 1.18.0-dev.123 | 2026-12-04 16:40:52 +0100
 
   * GH-2592: Fix incorrect triggering of `%synced` hook (Benjamin Bannier, Corelight)
