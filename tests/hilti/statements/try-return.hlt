@@ -1,0 +1,30 @@
+# @TEST-EXEC: ${HILTIC} -j %INPUT >output 2>&1
+# @TEST-EXEC: btest-diff output
+#
+# @TEST-DOC: Checks that a catch stays reachable when its try body ends in a return.
+
+module Foo {
+
+import hilti;
+
+function int<64> divide(int<64> z) {
+    return 100 / z;
+}
+
+function int<64> f(int<64> z) {
+    local int<64> r = 7;
+
+    try {
+        r = divide(z);
+        return r;
+    } catch {
+        assert r == 7;
+        hilti::print("caught");
+    }
+
+    return r;
+}
+
+hilti::print(f(0));
+
+}
