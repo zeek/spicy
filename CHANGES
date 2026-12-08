@@ -1,3 +1,9 @@
+1.18.0-dev.128 | 2026-12-08 14:16:14 +0100
+
+  * GH-2602: Fix documentation for `unpack` of `addr` (Benjamin Bannier, Corelight)
+
+    Closes #2602.
+
 1.18.0-dev.126 | 2026-12-07 16:34:36 +0100
 
   * Recognize more side effects in function parameter pass (Benjamin Bannier, Corelight)
