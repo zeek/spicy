@@ -8,7 +8,7 @@ Packing / Unpacking Values
 A few of Spicy's atomic types support low-level conversion from, or
 into, a binary representation through two operators:
 
-- ``pack(VALUE, ARGS)`` turns a ``VALUE`` into a sequence of raw bytes
+- ``pack(VALUE, ARGS..)`` turns a ``VALUE`` into a sequence of raw bytes
   representing the value in binary form. ``ARGS`` specify what
   encoding to use for the representation; they are type-specific (see
   below for a list).  The ``pack`` operator returns a ``bytes``
@@ -17,7 +17,7 @@ into, a binary representation through two operators:
   As an example, ``pack(uint16(513), spicy::ByteOrder::Network)``
   returns ``\x02\x01``, which is 513 in network byte order.
 
-- ``unpack<TYPE>(DATA, ARGS)`` parses a value of type ``TYPE`` from a
+- ``unpack<TYPE>(DATA, ARGS..)`` parses a value of type ``TYPE`` from a
   binary representation ``DATA``. ``ARGS`` specify what encoding to
   expect for ``DATA``. The ``unpack`` operator returns a 2-tuple
   ``(VALUE, REMAINDER)`` where ``VALUE`` is the parsed value, and
@@ -43,7 +43,7 @@ operators expect for each:
 
     * - :ref:`type_address`
       - ``pack(VALUE, spicy::ByteOrder)``
-      - ``unpack<addr>(DATA, spicy::ByteOrder)``
+      - ``unpack<addr>(DATA, spicy::AddressFamily, spicy::ByteOrder)``
       - :ref:`Address Family <spicy_addressfamily>`, :ref:`Byte Order <spicy_byteorder>`
 
     * - :ref:`type_integer`
@@ -58,4 +58,4 @@ operators expect for each:
 
 .. note::
 
-  [1] Packing a ``real`` value as ``IEEE754_Single`` may loose information.
+  [1] Packing a ``real`` value as ``IEEE754_Single`` may lose information.
