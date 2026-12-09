@@ -1,0 +1,55 @@
+# @TEST-DOC: Checks that optimizations respect goto edges.
+#
+# @TEST-EXEC: hiltic -p %INPUT >output 2>&1
+# @TEST-EXEC: btest-diff output
+
+module Test {
+
+function int<64> forward(bool b) {
+    local int<64> x = 1;
+    if ( b )
+        goto L;
+    x = 2;
+L:
+    return x;
+}
+
+function string repeat(string p, int<64> n) {
+    local string s = p + "a";
+    local string r = "";
+    local int<64> i = 0;
+Top:
+    r = r + s;
+    i = i + 1;
+    if ( i < n )
+        goto Top;
+    return r;
+}
+
+# Like `repeat` without the goto, so `s` can be moved.
+function string repeat_once(string p, int<64> n) {
+    local string s = p + "a";
+    local string r = "";
+    local int<64> i = 0;
+    r = r + s;
+    i = i + 1;
+    return r;
+}
+
+function int<64> skipped(bool b) {
+    local int<64> x = 1;
+    if ( b )
+        goto L;
+    return 0;
+    x = 2;
+L:
+    return x;
+}
+
+forward(True);
+forward(False);
+repeat("x", 3);
+repeat_once("x", 3);
+skipped(True);
+
+}

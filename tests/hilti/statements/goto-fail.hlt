@@ -1,0 +1,50 @@
+# @TEST-DOC: Checks that we reject invalid uses of `goto` and labels.
+#
+# @TEST-EXEC-FAIL: hiltic -p %INPUT >output 2>&1
+# @TEST-EXEC: btest-diff output
+
+module Test {
+
+function void not_top_level() {
+    if ( True ) {
+    L:
+        return;
+    }
+}
+
+function void duplicate() {
+L:
+L:
+    return;
+}
+
+function void unknown() {
+    goto M;
+}
+
+function void other() {
+L:
+    return;
+}
+
+function void label_of_other_function() {
+    goto L;
+}
+
+function void local_after_label() {
+L:
+    local int<64> x = 1;
+}
+
+function void local_after_goto() {
+    if ( True )
+        goto L;
+    local int<64> x = 1;
+L:
+    return;
+}
+
+L:
+goto L;
+
+}
