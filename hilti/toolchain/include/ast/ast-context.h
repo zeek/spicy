@@ -195,6 +195,14 @@ public:
     declaration::Module* newModule(Builder* builder, ID id, const hilti::rt::filesystem::path& process_extension);
 
     /**
+     * Adds a standalone module to the AST.
+     *
+     * @param module the module to add; must not be part of any AST yet (including this one)
+     * @return the module's UID
+     */
+    declaration::module::UID addModuleToAST(declaration::Module* module);
+
+    /**
      * Retrieves a module node from the AST given its UID. Returns null if no
      * such module exists.
      *
@@ -490,10 +498,6 @@ private:
     Result<Nothing> _transform(Builder* builder, const Plugin& plugin);
     Result<Nothing> _optimize(Builder* builder, detail::cfg::Cache* cfg_cache);
     Result<Nothing> _computeDependencies();
-
-    // Adds a module to the AST. The module must not be part of any AST yet
-    // (including the current one).
-    declaration::module::UID _addModuleToAST(declaration::Module* module);
 
     // Dumps the AST to disk during AST processing, for debugging..
     void _saveIterationAST(const Plugin& plugin, const std::string& prefix, unsigned int round = 0);
