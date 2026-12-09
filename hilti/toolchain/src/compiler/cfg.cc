@@ -571,9 +571,24 @@ GraphNode CFG::_addTryCatch(GraphNode predecessor, const statement::Try& try_cat
     auto mix_after = _getOrAddNode(_createMetaNode<Flow>());
     _addEdge(try_, mix_after);
 
-    // Since the `try` block can throw connect into node flowing into all `catch` blocks.
+    // Any point in the body may throw, even before an assignment completes or a `return` leaves. These edges
+    // skip the body's scope end, which is fine since catches can't name its locals.
     auto mix_into_catches = _getOrAddNode(_createMetaNode<Flow>());
-    _addEdge(try_, mix_into_catches);
+    _addEdge(predecessor, mix_into_catches);
+
+    std::vector<const Node*> todo = {try_catch.body()};
+    while ( ! todo.empty() ) {
+        const auto* n = todo.back();
+        todo.pop_back();
+
+        if ( const auto* x = _graph.getNode(n->identity()) )
+            _addEdge(*x, mix_into_catches);
+
+        for ( const auto* c : n->children() ) {
+            if ( c )
+                todo.push_back(c);
+        }
+    }
 
     for ( auto* catch_ : try_catch.catches() ) {
         auto catch_end = _addBlock(mix_into_catches, catch_->body()->children(), catch_);

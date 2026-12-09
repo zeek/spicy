@@ -1,3 +1,13 @@
+1.18.0-dev.130 | 2026-12-09 14:43:33 -0500
+
+  * Keep exceptional flow from all of a try body's CFG (Evan Typanski, Corelight)
+
+    The CFG only connected the end of a `try` body to its catches. If the
+    body ended in a `return`, dead-code removal dropped the catches.
+
+    Flow into the catches from every node in the body, and from the
+    statement before the `try`.
+
 1.18.0-dev.128 | 2026-12-08 14:16:14 +0100
 
   * GH-2602: Fix documentation for `unpack` of `addr` (Benjamin Bannier, Corelight)

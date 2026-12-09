@@ -1,5 +1,6 @@
 // Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
 
+#include <algorithm>
 #include <map>
 #include <unordered_set>
 
@@ -109,12 +110,15 @@ struct Mutator : optimizer::visitor::Mutator {
                 auto* cfg = state()->cfgCache()->get(function->body());
 
                 const auto& successors = cfg->graph().neighborsDownstream(last->identity());
-                // A block should have at most one child, the statement following it.
-                assert(successors.size() <= 1);
-                if ( ! successors.empty() ) {
-                    const auto* scope_end = cfg->graph().getNode(successors.front());
-                    assert(scope_end);
-                    assert((*scope_end)->isA<cfg::End>());
+                // Exceptional edges may also leave the last statement; use the one to this scope's end.
+                auto end = std::ranges::find_if(successors, [&](auto id) {
+                    const auto* node = cfg->graph().getNode(id);
+                    assert(node);
+                    const auto* scope = (*node)->template tryAs<cfg::End>();
+                    return scope && scope->scope == parent;
+                });
+                if ( end != successors.end() ) {
+                    const auto* scope_end = cfg->graph().getNode(*end);
                     const auto& transfer = cfg->dataflow().at(*scope_end);
                     for ( auto&& [a, xx] : transfer.kill ) {
                         // Since loops and conditionals can have a block we check whether the block actually
