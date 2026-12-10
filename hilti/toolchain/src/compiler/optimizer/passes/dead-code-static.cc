@@ -252,6 +252,11 @@ struct Collector : public optimizer::visitor::Collector {
             assert(function_id);
             function_usage[function_id].referenced = true;
         }
+
+        if ( const auto* decl = n->resolvedDeclaration()->tryAs<declaration::Type>() ) {
+            if ( auto type_id = decl->typeID() )
+                used[type_id] = true;
+        }
     }
 
     void operator()(expression::Type_* n) final {
