@@ -1,0 +1,21 @@
+# @TEST-REQUIRES: which FileCheck
+# @TEST-DOC: Ensure S does not get removed when only referenced with new
+#
+# @TEST-EXEC: spicyc -p %INPUT -o output.hlt
+# @TEST-EXEC: FileCheck %INPUT < output.hlt
+module Repro;
+
+# Just make sure S is still here
+# CHECK: type S = struct
+type S = struct {
+    limit: uint64;
+};
+
+function f() {
+    local b = new S;
+    # And a print is still here, so we didn't remove f
+    # CHECK: print
+    print b.limit;
+}
+
+f();
