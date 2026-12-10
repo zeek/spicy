@@ -1,0 +1,13 @@
+# @TEST-EXEC: hiltic -p %INPUT >output
+# @TEST-EXEC: btest-diff output
+
+module Foo {
+import hilti;
+
+public function string plain(string x) { return x; }
+public function extern string ext(string x) { return x; }
+function extern-no-suspend string priv_ext(inout string x, uint<64> unused) { return x; }
+
+global string x = "test";
+hilti::print(priv_ext(x, 0));
+}

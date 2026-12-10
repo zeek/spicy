@@ -205,7 +205,7 @@ struct CollectorPlacements : public optimizer::visitor::Collector {
         fn_placements.insert({function_id, {}});
 
         // Don't change anything we are not allowed to.
-        if ( ! optimizer()->mayModify(n) )
+        if ( ! optimizer()->mayModify(n) || collector_callers.usedAsValue(function_id) )
             return;
 
         auto* fn = n->function();

@@ -290,6 +290,12 @@ public:
      * @param f the function declaration to check
      */
     bool mayRemove(const declaration::Function* f) const {
+        auto calling_convention = f->function()->ftype()->callingConvention();
+        if ( f->linkage() != declaration::Linkage::Struct &&
+             (calling_convention == type::function::CallingConvention::Extern ||
+              calling_convention == type::function::CallingConvention::ExternNoSuspend) )
+            return false;
+
         if ( f->function()->attributes()->find(attribute::kind::AlwaysEmit) )
             return false;
 

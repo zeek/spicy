@@ -164,7 +164,7 @@ struct CollectorParameters : public optimizer::visitor::Collector {
 
     void operator()(declaration::Function* n) final {
         auto function_id = optimizer()->functionID(n);
-        const auto may_modify = optimizer()->mayModify(n);
+        const auto may_modify = optimizer()->mayModify(n) && ! collector_callers->usedAsValue(function_id);
 
         if ( auto* body = n->function()->body(); body && may_modify ) {
             auto* prototype = n->linkedPrototypeIndex() ? context()->lookup(n->linkedPrototypeIndex()) : nullptr;
@@ -210,7 +210,7 @@ struct CollectorParameters : public optimizer::visitor::Collector {
         // Create the unused params
         auto& unused = unused_params[function_id];
 
-        if ( ! optimizer()->mayModifyOrRemove(n) )
+        if ( ! optimizer()->mayModifyOrRemove(n) || collector_callers->usedAsValue(function_id) )
             return;
 
         if ( auto* func = n->inlineFunction(); func && func->body() )
