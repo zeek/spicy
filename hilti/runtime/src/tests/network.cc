@@ -50,6 +50,20 @@ TEST_CASE("construct") {
         CHECK_THROWS_WITH_AS(to_string(Network(addr, 33)),
                              "prefix length 33 is invalid for IPv4 networks",
                              const InvalidArgument&);
+
+        // The string overload must validate the length just like the `Address` one.
+        CHECK_EQ(to_string(Network("1.2.3.4", 32)), "1.2.3.4/32");
+        CHECK_EQ(to_string(Network("1.2.3.4", 0)), "0.0.0.0/0");
+        CHECK_THROWS_WITH_AS(Network("1.2.3.4", -1),
+                             "prefix length -1 is invalid for IPv4 networks",
+                             const InvalidArgument&);
+        CHECK_THROWS_WITH_AS(Network("1.2.3.4", 33),
+                             "prefix length 33 is invalid for IPv4 networks",
+                             const InvalidArgument&);
+        CHECK_THROWS_WITH_AS(Network("1.2.3.4", 99),
+                             "prefix length 99 is invalid for IPv4 networks",
+                             const InvalidArgument&);
+        CHECK_THROWS_AS(Network("not-an-address", 8), const RuntimeError&);
     }
 
     SUBCASE("ipv6") {
@@ -72,6 +86,17 @@ TEST_CASE("construct") {
                              const InvalidArgument&);
         CHECK_THROWS_WITH_AS(to_string(Network(addr, 129)),
                              "prefix length 129 is invalid for IPv6 networks",
+                             const InvalidArgument&);
+
+        CHECK_EQ(to_string(Network("2001:db8::1", 128)), "2001:db8::1/128");
+        CHECK_THROWS_WITH_AS(Network("2001:db8::1", -1),
+                             "prefix length -1 is invalid for IPv6 networks",
+                             const InvalidArgument&);
+        CHECK_THROWS_WITH_AS(Network("2001:db8::1", 129),
+                             "prefix length 129 is invalid for IPv6 networks",
+                             const InvalidArgument&);
+        CHECK_THROWS_WITH_AS(Network("2001:db8::1", 195),
+                             "prefix length 195 is invalid for IPv6 networks",
                              const InvalidArgument&);
     }
 

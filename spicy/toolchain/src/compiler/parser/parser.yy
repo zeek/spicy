@@ -111,6 +111,22 @@ static uint64_t check_int64_range(uint64_t x, bool positive, const hilti::Meta& 
     return 0; // Return dummy value
 }
 
+static hilti::ctor::Network* networkForPrefix(hilti::Builder* builder, const std::string& prefix, uint64_t length,
+                                               hilti::Meta m) {
+    try {
+        // Reject lengths that do not fit into the `int` the runtime takes, so that they cannot wrap around into a valid
+        // value. Everything else gets validated against the address family by the runtime.
+        if ( length > static_cast<uint64_t>(std::numeric_limits<int>::max()) )
+            throw hilti::rt::InvalidArgument(hilti::util::fmt("prefix length %s is invalid for networks", length));
+
+        return builder->ctorNetwork(hilti::rt::Network(prefix, static_cast<int>(length)), m);
+    } catch ( const hilti::rt::Exception& e ) {
+        hilti::logger().error(e.what(), m.location());
+        // Return a valid placeholder so that parsing can continue; the error above fails the compilation.
+        return builder->ctorNetwork(hilti::rt::Network("0.0.0.0", 0), m);
+    }
+}
+
 #define __loc__ toMeta(yylhs.location)
 
 #define YYLLOC_DEFAULT(Current, Rhs, N)                                                                                \
@@ -1116,7 +1132,7 @@ member_expr   : local_id                         { $$ = builder->expressionMembe
 /* Constants */
 
 ctor          : CADDRESS                         { $$ = builder->ctorAddress(hilti::rt::Address($1), __loc__); }
-              | CADDRESS '/' CUINTEGER           { $$ = builder->ctorNetwork(hilti::rt::Network($1, $3), __loc__); }
+              | CADDRESS '/' CUINTEGER           { $$ = networkForPrefix(builder, $1, $3, __loc__); }
               | CBOOL                            { $$ = builder->ctorBool($1, __loc__); }
               | CBYTES                           { $$ = builder->ctorBytes(std::move($1), __loc__); }
               | CERROR                           { $$ = builder->ctorError(std::move($1), __loc__); }

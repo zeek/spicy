@@ -54,7 +54,7 @@ public:
      * @throws RuntimeError if it cannot parse the prefix into a valid IPv4 or IPv6 address.
      * @throws InvalidArgument for invalid length values.
      */
-    Network(const std::string& prefix, int length) : _prefix(prefix), _length(length) { _mask(); }
+    Network(const std::string& prefix, int length) : Network(Address(prefix), length) {}
     Network(const Network&) = default;
     Network() = default;
     Network(Network&&) noexcept = default;
