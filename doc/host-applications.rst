@@ -207,8 +207,22 @@ When interfacing with Spicy-generated parsers from custom C++ code,
 keep in mind that by default the Spicy optimizer may apply aggressive
 optimizations that modify externally visible types and functions based
 on their actual use inside the Spicy code. If you want to rely on a
-stable C++ API for the generated parser, you can disable these
-optimizations by passing ``--strict-public-api`` to the compiler.
+stable field API for the generated parser, export each field the host
+reads. For example, a separate module compiled with the parser can
+contain:
+
+.. code-block:: spicy
+
+    module Exports;
+    import MyHTTP;
+    export MyHTTP::RequestLine::method;
+    export MyHTTP::RequestLine::uri;
+    export MyHTTP::RequestLine::version;
+    export MyHTTP::Version::number;
+
+Include that module when generating both the C++ files and header. The
+``version`` export preserves the type ``Version``, but the ``number``
+field needs its own export. A type-only export does not preserve fields.
 Alternatively (and preferably), you can leverage the generic runtime
 introspection facilities described in the next section, which will
 always reflect the parser's functionality after any optimizations. See

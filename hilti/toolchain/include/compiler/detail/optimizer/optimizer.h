@@ -267,8 +267,12 @@ public:
      * are externally visible, including removing it entirely.
      *
      * @param t the type declaration to check
+     * @param member_only whether the operation only affects a member of the type
      */
-    bool mayModifyOrRemove(const declaration::Type* t) const {
+    bool mayModifyOrRemove(const declaration::Type* t, bool member_only = false) const {
+        if ( ! member_only && t->isRetainedForAPI() )
+            return false;
+
         if ( t->linkage() == declaration::Linkage::Export )
             return false;
 
@@ -276,9 +280,6 @@ public:
             return false;
 
         if ( t->attributes()->find(attribute::kind::Cxxname) )
-            return false;
-
-        if ( t->isPublic() && options().public_api_mode == Options::PublicAPIMode::Strict )
             return false;
 
         return true;
@@ -307,10 +308,8 @@ public:
             return false;
         }
 
-        if ( f->isPublic() && options().public_api_mode == Options::PublicAPIMode::Strict )
-            return false;
-
-        if ( const auto* type_decl = f->linkedDeclaration(context()); type_decl && ! mayModifyOrRemove(type_decl) )
+        if ( const auto* type_decl = f->linkedDeclaration(context());
+             type_decl && ! mayModifyOrRemove(type_decl, true) )
             return false;
 
         return true;
@@ -346,7 +345,7 @@ public:
         if ( ! struct_decl )
             return false; // some anonymous struct
 
-        if ( ! mayModifyOrRemove(struct_decl) )
+        if ( ! mayModifyOrRemove(struct_decl, true) )
             return false;
 
         if ( f->attributes()->find(attribute::kind::AlwaysEmit) )
@@ -355,9 +354,6 @@ public:
         if ( const auto* ftype = f->type()->type()->tryAs<type::Function>();
              ftype && (ftype->callingConvention() == type::function::CallingConvention::Extern ||
                        ftype->callingConvention() == type::function::CallingConvention::ExternNoSuspend) )
-            return false;
-
-        if ( f->isPublic() && options().public_api_mode == Options::PublicAPIMode::Strict )
             return false;
 
         return true;

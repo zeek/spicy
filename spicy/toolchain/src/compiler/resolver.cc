@@ -326,6 +326,60 @@ struct VisitorPass2 : visitor::MutatingPostOrder {
         }
     }
 
+    void operator()(hilti::declaration::Export* n) final {
+        auto owner_id = n->id().namespace_();
+        if ( n->resolvedDeclarationIndex() || ! owner_id )
+            return;
+
+        auto owner = hilti::scope::lookupID<hilti::declaration::Type>(std::move(owner_id), n, "unit type");
+        if ( ! owner )
+            return;
+
+        auto* unit = owner->first->type()->type()->tryAs<type::Unit>();
+        if ( ! unit )
+            return;
+
+        auto* item = unit->itemByName(n->id().local());
+        auto* field = item ? item->tryAs<type::unit::item::Field>() : nullptr;
+        if ( ! field || field->isAnonymous() || ! field->itemType()->isResolved() )
+            return;
+
+        // Use the same storage eligibility rule as unit lowering.
+        if ( (field->isSkip() || field->parseType()->type()->isA<hilti::type::Void>()) &&
+             ! field->itemType()->type()->isA<hilti::type::Bitfield>() )
+            return;
+
+        auto retain = [](hilti::declaration::Type* decl) {
+            if ( decl )
+                decl->retainForAPI();
+        };
+
+        retain(owner->first);
+        retain(unit->typeDeclaration());
+        // Walk the field's signature, stopping at named type definitions. Their
+        // declaration must survive, but their members aren't exported.
+        auto retain_signature = [&](auto&& self, const Node* node) -> void {
+            if ( const auto* t = node->tryAs<QualifiedType>() )
+                node = t->type();
+
+            if ( const auto* t = node->tryAs<UnqualifiedType>(); t && t->typeDeclaration() ) {
+                retain(t->typeDeclaration());
+                return;
+            }
+
+            for ( const auto* child : node->children() ) {
+                if ( child && ! child->isA<Expression>() && ! child->isA<Statement>() && ! child->isA<AttributeSet>() )
+                    self(self, child);
+            }
+        };
+        retain_signature(retain_signature, field->itemType());
+
+        field->setExported();
+        n->setResolvedDeclarationIndex(context(), context()->register_(field));
+        n->setFieldExport();
+        recordChange(n, "resolved unit field export");
+    }
+
     void operator()(hilti::declaration::Type* n) final {
         if ( auto* u = n->type()->type()->tryAs<type::Unit>(); u && ! n->type()->alias() ) {
             if ( n->isPublic() && ! u->isPublic() ) {

@@ -33,6 +33,10 @@ public:
         _resolved_declaration_index = index;
     }
 
+    /** True if the Spicy resolver bound the export to a unit field. */
+    bool isFieldExport() const { return _is_field_export; }
+    void setFieldExport() { _is_field_export = true; }
+
     std::string_view displayName() const final { return "export"; }
 
     static auto create(ASTContext* ctx, ID id, Meta meta = {}) {
@@ -47,6 +51,7 @@ protected:
 
 private:
     ast::DeclarationIndex _resolved_declaration_index;
+    bool _is_field_export = false;
 };
 
 } // namespace hilti::declaration

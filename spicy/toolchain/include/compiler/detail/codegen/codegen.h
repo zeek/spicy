@@ -30,6 +30,7 @@ class ParserBuilder;
 
 // Information collected from the AST in an initial pass for any code generation.
 struct ASTInfo {
+    std::set<const hilti::declaration::Export*> lowered_exports;
     std::set<ID> uses_sync_advance; // type ID of units implementing %sync_advance
     std::set<uint64_t> look_aheads_in_use;
     std::set<ID> units_with_references; // IDs of all unit types that are wrapped into a reference somewhere

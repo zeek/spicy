@@ -1,0 +1,13 @@
+# @TEST-EXEC-FAIL: spicyc -p %INPUT >errors 2>&1
+# @TEST-EXEC: grep -F 'export declaration `A::missing`' errors
+# @TEST-EXEC: grep -F 'export declaration `Absent::field`' errors
+# @TEST-EXEC: grep -F 'export declaration `E::Value`' errors
+
+module Test;
+
+type A = unit { field: uint8; };
+type E = enum { Value };
+
+export A::missing;
+export Absent::field;
+export E::Value;

@@ -329,7 +329,7 @@ struct VisitorPost : visitor::PreOrder, public validator::VisitorMixIn {
             return;
         }
 
-        if ( ! resolved->isA<declaration::Type>() )
+        if ( ! n->isFieldExport() && ! resolved->isA<declaration::Type>() )
             error(fmt("export declaration `%s` does not refer to a type", n->id()), n);
     }
 

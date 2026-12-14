@@ -33,6 +33,10 @@ public:
 
     void addAttribute(ASTContext* ctx, Attribute* a) { attributes()->add(ctx, a); }
 
+    /** Keeps the type declaration in the host API without preserving its members or changing its linkage. */
+    bool isRetainedForAPI() const { return _retain_for_api; }
+    void retainForAPI() { _retain_for_api = true; }
+
     node::Properties properties() const final {
         auto p = node::Properties{};
         return Declaration::properties() + std::move(p);
@@ -65,6 +69,9 @@ protected:
         : Declaration(ctx, NodeTags, std::move(children), std::move(id), linkage, std::move(meta)) {}
 
     HILTI_NODE_1(declaration::Type, Declaration, final);
+
+private:
+    bool _retain_for_api = false;
 };
 
 } // namespace hilti::declaration

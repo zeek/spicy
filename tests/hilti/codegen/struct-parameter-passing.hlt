@@ -18,4 +18,7 @@ public type X2 = struct (copy uint<8> y) {};
 # CHECK: X3::X3([[PARAMS]], [[UINT8]]& [[Y]]) : [[Y]]([[Y]]) {
 public type X3 = struct (inout uint<8> y) {};
 
+export X1;
+export X2;
+export X3;
 }

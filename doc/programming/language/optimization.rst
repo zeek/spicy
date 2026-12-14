@@ -11,13 +11,9 @@ the Spicy features that a parser uses (or doesn't use). Most of these
 optimizations do not change the semantics of the parser and hence
 remain transparent to the user. However, the compiler also supports a
 set of more aggressive optimizations that may affect the externally
-visible behavior of the parser. These advanced optimizations are
-enabled by default but can be disabled by passing
-``--strict-public-api`` to :ref:`spicyc` or :ref:`spicy-driver` on the
-command line. When producing debug code with ``--debug``, aggressive
-optimizations are disabled automatically to avoid surprising behavior
-during development. To enable them even in debug mode, add
-``--no-strict-public-api`` to the command line.
+visible behavior of the parser. When producing debug code with
+``--debug``, the compiler keeps storage for all fields. Other
+optimizations can still run.
 
 The two main effects of these more aggressive optimizations are:
 
@@ -34,8 +30,7 @@ The two main effects of these more aggressive optimizations are:
         ``unit`` values to get a quick look at the data being parsed.
         Since seeing lots of ``(optimized out)`` isn't very helpful
         in that case, we recommend running the compiler with
-        ``--debug`` during development, which (as mentioned above) disables
-        the more aggressive optimizations by default.
+        ``--debug`` during development to keep all field values available.
 
         Note that printing individual fields directly (e.g.,
         ``print foo.y``) will always show their values, since the
@@ -45,18 +40,16 @@ The two main effects of these more aggressive optimizations are:
 - The compiler is free to change the public C++ API of the generated
   parser. This includes omitting parsed fields that aren't needed for
   the parser to function correctly, and changing the signatures of
-  public functions. As a result, host applications cannot rely on
-  static properties of the generated code but must instead use the
-  :ref:`generic runtime API <host_applications_generic>` to interact
-  with parsers. Any information returned by the runtime introspection
-  functions is guaranteed to be correct and match the generated code.
+  public functions. Host applications can use the
+  :ref:`generic runtime API <host_applications_generic>` to discover the
+  generated parser's actual fields, or declare the fields they require
+  with ``export TYPE_ID::FIELD_ID;`` (see :ref:`statement_export`).
+  Runtime introspection always reflects the generated code.
 
-In addition to wholesale activation/deactivation of these aggressive
-optimizations, there are a couple of ways to control them more
-fine-grained from within Spicy source code:
+A type export (``export TYPE_ID;``) no longer guarantees its unit's
+fields. If a host relied on that behavior or on ``--strict-public-api``,
+export each unit field the host needs. The old strict API options are
+deprecated and have no effect.
 
-- To explicitly prohibit any externally visible changes to a specific
-  Spicy type, export it through ``export TYPE_ID;``.
-
-- To prevent an individual ``unit`` or ``struct`` field from being
-  optimized out, add the ``&always-emit`` attribute to it.
+The ``&always-emit`` attribute still prevents a field from being
+optimized out. Use ``export`` to declare a host-facing field API.

@@ -42,6 +42,8 @@ public:
     auto isForwarding() const { return _is_forwarding; }
     auto isTransient() const { return _is_transient; }
     auto isAnonymous() const { return _is_anonymous; }
+    bool isExported() const { return _is_exported; }
+    void setExported() { _is_exported = true; }
     auto emitHook() const { return ! isAnonymous() || hooks().size(); }
 
     QualifiedType* originalType() const {
@@ -252,6 +254,7 @@ private:
 
     bool _is_forwarding = false;
     bool _is_transient = false;
+    bool _is_exported = false;
     bool _is_anonymous;
     bool _is_skip;
     std::optional<uint64_t> _index;

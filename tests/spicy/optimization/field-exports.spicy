@@ -1,0 +1,74 @@
+# @TEST-EXEC: spicyc -p parser.spicy > type-only.hlt
+# @TEST-EXEC: grep -E 'uint<8> sibling .*&no-emit' type-only.hlt
+# @TEST-EXEC: spicyc -p parser.spicy owner.spicy > owner.hlt
+# @TEST-EXEC: grep -E 'vector<Nested> children .*&always-emit' owner.hlt
+# @TEST-EXEC: grep -E 'uint<8> leaf .*&no-emit' owner.hlt
+# @TEST-EXEC: grep -E 'uint<8> sibling .*&no-emit' owner.hlt
+# @TEST-EXEC: spicyc -d -p parser.spicy > debug.hlt
+# @TEST-EXEC: grep -F 'uint<8> sibling &optional;' debug.hlt
+# @TEST-EXEC: ! grep -E '(vector<Nested> children|uint<8> sibling) .*&no-emit' debug.hlt
+# @TEST-EXEC: spicyc -x api parser.spicy owner.spicy leaf.spicy
+# @TEST-EXEC: spicyc -P api parser.spicy owner.spicy leaf.spicy -o api.h
+# @TEST-EXEC: "$(spicy-config --cxx)" -o host api_*.cc host.cc $(spicy-config --cxxflags --ldflags)
+# @TEST-EXEC: ./host
+# @TEST-EXEC: spicy-driver -l parser.spicy owner.spicy leaf.spicy > parsers
+# @TEST-EXEC: grep -F 'Parsers::Explicit' parsers
+# @TEST-EXEC: grep -F 'Parsers::Public' parsers
+# @TEST-EXEC: ! grep -E 'Parsers::(Nested|NonRoot)' parsers
+
+# @TEST-START-FILE parser.spicy
+module Parsers;
+
+type Nested = unit {
+    leaf: uint8;
+    other: uint8;
+};
+
+type Explicit = unit {
+    children: Nested[2];
+    sibling: uint8;
+};
+
+public type Public = unit { : uint8; };
+type NonRoot = unit { exposed: uint8; };
+
+export Explicit;
+export NonRoot::exposed;
+# @TEST-END-FILE
+
+# @TEST-START-FILE owner.spicy
+module OwnerExports;
+import Parsers;
+export Parsers::Explicit::children;
+export Parsers::Explicit::children;
+# @TEST-END-FILE
+
+# @TEST-START-FILE leaf.spicy
+module LeafExports;
+import Parsers;
+export Parsers::Nested::leaf;
+# @TEST-END-FILE
+
+# @TEST-START-FILE host.cc
+#include <hilti/rt/libhilti.h>
+#include <spicy/rt/libspicy.h>
+
+#include "api.h"
+
+static_assert(sizeof(hlt_api::Parsers::NonRoot::Type) > 0);
+static_assert(sizeof(hlt_api::Parsers::Nested::Type) > 0);
+
+int main() {
+    hilti::rt::init();
+    spicy::rt::init();
+    auto stream = hilti::rt::reference::make_value<hilti::rt::Stream>("abcde");
+    stream->freeze();
+    auto parsed = hilti::rt::reference::make_value<hlt_api::Parsers::Explicit::Type>();
+    hlt_api::Parsers::Explicit::parse2(parsed, stream, {}, {});
+    const bool ok = parsed->children && parsed->children->size() == 2 &&
+                    *(*parsed->children)[0].leaf == 'a' && *(*parsed->children)[1].leaf == 'c';
+    spicy::rt::done();
+    hilti::rt::done();
+    return ok ? 0 : 1;
+}
+# @TEST-END-FILE

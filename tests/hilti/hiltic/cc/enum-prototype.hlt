@@ -6,5 +6,6 @@
 module Test {
 
 public type E = enum { AA, BB, CCC };
+export E;
 
 }

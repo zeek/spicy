@@ -109,6 +109,15 @@ struct VisitorASTInfo : public visitor::PreOrder {
             info->units_with_references.insert(t->canonicalID());
     }
 
+    void operator()(hilti::declaration::Export* n) final {
+        if ( auto* target = n->resolvedDeclaration(cg->context()) ) {
+            const auto* module = target->parent<hilti::declaration::Module>();
+            if ( n->isFieldExport() ||
+                 (target->isA<hilti::declaration::Type>() && module && module->uid().parse_extension == ".spicy") )
+                info->lowered_exports.insert(n);
+        }
+    }
+
     void operator()(hilti::declaration::Parameter* n) final {
         if ( n->kind() == hilti::parameter::Kind::InOut ) {
             if ( auto* t = n->type()->type(); t->isA<type::Unit>() )
@@ -147,7 +156,19 @@ struct VisitorPass1 : public visitor::MutatingPostOrder {
         n->clearDependencies();
     }
 
+    void operator()(hilti::declaration::Export* n) final {
+        if ( info->lowered_exports.contains(n) )
+            removeNode(n, "lowered Spicy export");
+    }
+
     void operator()(hilti::declaration::Type* n) final {
+        // Public linkage keeps parser registration as before; only the type,
+        // not its layout, is guaranteed by a Spicy type export.
+        if ( n->linkage() == hilti::declaration::Linkage::Export ) {
+            n->setLinkage(hilti::declaration::Linkage::Public);
+            n->retainForAPI();
+        }
+
         auto* u = n->type()->type()->tryAs<type::Unit>();
         if ( ! u )
             return;

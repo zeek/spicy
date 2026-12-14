@@ -31,7 +31,7 @@ class Unit;
  * further options through auxiliary value/key mappings.
  */
 struct Options {
-    bool debug = false; /**< if true, generate non-optimized debug code */
+    bool debug = false; /**< if true, include debug instrumentation in generated code */
     bool debug_trace =
         false; /**< if true, generate code to log statements to debug stream "hilti-trace" (requires *debug*, too) */
     bool debug_flow = false; /**< if true, generate code to log function calls and returns to debug stream "hilti-flow"
@@ -52,19 +52,9 @@ struct Options {
     bool cxx_enable_dynamic_globals =
         false; /**< if true, allocate globals dynamically at runtime for (future) thread safety */
     bool global_optimizations = true;    /**< whether to run global HILTI optimizations on the generated code. */
+    bool keep_unused_fields = false;     /**< preserve storage for unused struct fields */
     bool import_standard_modules = true; /**< automatically import standard modules into the global namespace. this is
                                            required, turn off only for debugging. */
-
-    /** Option choices controlling whether to skip optimizations that change the public C++ API of generated code. */
-    enum class PublicAPIMode {
-        Strict, /**< skip optimizations that change the public C++ API of generated code.  [default in debug builds] */
-        NonStrict, /**< allow optimizations that change the public C++ API of generated code. [default in release
-                      builds] */
-        Default,   /**< will be replaced automatically before AST processing starts with either strict/non-strict, based
-                      on build mode */
-    };
-
-    PublicAPIMode public_api_mode = PublicAPIMode::Default;
 
     /**
      * Retrieves the value for an auxiliary option.

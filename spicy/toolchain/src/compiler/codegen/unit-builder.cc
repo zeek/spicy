@@ -52,6 +52,8 @@ struct FieldBuilder : public visitor::PreOrder {
 
         if ( auto* x = f->attributes()->find(attribute::kind::AlwaysEmit) )
             attrs->add(context(), x);
+        else if ( f->isExported() )
+            attrs->add(context(), builder()->attribute(attribute::kind::AlwaysEmit));
 
         if ( f->isAnonymous() )
             attrs->add(context(), builder()->attribute(attribute::kind::Anonymous));

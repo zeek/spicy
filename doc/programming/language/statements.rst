@@ -117,11 +117,20 @@ causes the remaining portion of the enclosing loop body to be skipped.
 ::
 
     export TYPE_ID;
+    export TYPE_ID::FIELD_ID;
 
-Prohibits the Spicy optimizer from applying certain aggressive
-optimizations to the given type that might change its externally
-visible properties, such as which fields are actually stored in the
-type's values. See :ref:`optimization` for more.
+The first form keeps the type available but does not preserve its unit
+fields. It does not change the existing parser registration rules: a
+public or explicitly exported unit can be a parser entry point.
+
+The second form preserves a named unit field, its owner, and the types
+needed to access the field. It does not preserve fields of those types
+or make either type a parser entry point. For example, if ``A::b`` has
+type ``B``, export ``B::c`` separately if the host needs ``c``.
+
+Exports can use qualified IDs and go in a separate module compiled with
+the parser, such as ``export Parsers::A::b;``. See :ref:`optimization`
+for more.
 
 .. _statement_for:
 

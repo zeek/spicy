@@ -296,7 +296,7 @@ struct GlobalsVisitor : hilti::visitor::PostOrder {
 
         auto t = cg->compile(n->type(), codegen::TypeUsage::Storage);
         if ( auto dt = cg->typeDeclaration(n->type()) ) {
-            if ( n->isPublic() )
+            if ( n->isPublic() || n->isRetainedForAPI() )
                 dt->public_ = true;
 
             unit->add(*dt);

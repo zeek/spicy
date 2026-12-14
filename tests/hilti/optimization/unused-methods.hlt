@@ -1,5 +1,5 @@
-# @TEST-EXEC: hiltic -d --no-strict-public-api -p %INPUT  >output
-# @TEST-EXEC: hiltic -d --no-strict-public-api -j %INPUT  >>output
+# @TEST-EXEC: hiltic -d -p %INPUT  >output
+# @TEST-EXEC: hiltic -d -j %INPUT  >>output
 # @TEST-EXEC: btest-diff output
 #
 # @TEST-DOC: Ensure the optimizer removes unused methods.

@@ -95,15 +95,9 @@ control the compilation process:
         streams.
 
     ``HILTI_OPTIMIZER_STRICT_PUBLIC_API``
-        Set to `1` to disallow any changes to the public C++ API of
-        generated code by the optimizer. Set to `0` to allow such
-        changes, which may, for example, remove storage for parsed
-        fields that are never accessed by any Spicy code.
-
-        If not set, the default is `0` for release builds and `1` for
-        debug builds. There are also command line options
-        ``--(no-)strict-public-api`` that override this environment
-        variable as well as any default.
+        Deprecated and ignored, as are ``--strict-public-api`` and
+        ``--no-strict-public-api``. To preserve fields for a host
+        application, use :ref:`field exports <statement_export>`.
 
 .. _spicy-driver:
 
@@ -275,6 +269,10 @@ and then at the end prints out the parsed information in either a
 readable, custom ASCII format, or as JSON (``--json`` or ``-J``). By
 default, ``spicy-dump`` disables showing the output of Spicy ``print``
 statements, ``--enable-print`` or ``-P`` reenables that.
+
+When compiling Spicy source, ``spicy-dump`` keeps field storage so it can
+show every parsed field. It cannot recover fields optimized out of a
+precompiled ``.hlto`` file.
 
 .. spicy-output:: usage-spicy-dump
     :exec: spicy-dump -h

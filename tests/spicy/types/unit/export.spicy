@@ -1,5 +1,14 @@
-# @TEST-EXEC: spicyc -d -p %INPUT | grep ^export >output
+# @TEST-EXEC: spicyc -p %INPUT > generated.hlt
+# @TEST-EXEC: grep -E '^public type S[12] = struct' generated.hlt >output
+# @TEST-EXEC: ! grep -F '&retain-type' generated.hlt
 # @TEST-EXEC: btest-diff output
+# @TEST-EXEC-FAIL: spicyc -p invalid.spicy 2>errors
+# @TEST-EXEC: grep -F 'invalid.spicy:2:' errors | grep -F 'syntax error'
+
+# @TEST-START-FILE invalid.spicy
+module Invalid;
+type T = struct {} &retain-type;
+# @TEST-END-FILE
 
 module Foo;
 

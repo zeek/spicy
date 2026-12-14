@@ -1,0 +1,9 @@
+# @TEST-EXEC: HILTI_OPTIMIZER_STRICT_PUBLIC_API=1 spicyc --strict-public-api --no-strict-public-api -p %INPUT >output 2>warnings
+# @TEST-EXEC: spicyc -p %INPUT >default
+# @TEST-EXEC: cmp output default
+# @TEST-EXEC: grep -F -- '--strict-public-api is deprecated and has no effect' warnings
+# @TEST-EXEC: grep -F -- '--no-strict-public-api is deprecated and has no effect' warnings
+# @TEST-EXEC: grep -F 'HILTI_OPTIMIZER_STRICT_PUBLIC_API is deprecated and has no effect' warnings
+
+module Test;
+public type A = unit { field: uint8; };

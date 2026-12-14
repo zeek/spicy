@@ -359,7 +359,7 @@ struct Mutator : public optimizer::visitor::Mutator {
 };
 
 bool run(Optimizer* optimizer) {
-    if ( optimizer->context()->compilerContext()->options().public_api_mode == Options::PublicAPIMode::Strict )
+    if ( optimizer->options().keep_unused_fields )
         return false;
 
     Collector collector(optimizer);

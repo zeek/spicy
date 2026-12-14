@@ -67,6 +67,11 @@ public type RequestLine = unit {
         print self.method, self.uri, self.version.number;
         }
 };
+
+export RequestLine::method;
+export RequestLine::uri;
+export RequestLine::version;
+export Version::number;
 // @TEST-END-FILE
 
 // @TEST-START-FILE data
