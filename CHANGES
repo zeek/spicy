@@ -1,3 +1,17 @@
+1.18.0-dev.134 | 2026-12-14 16:55:47 -0500
+
+  * GH-2607: Fix segfault from removing enclosing struct (Evan Typanski, Corelight)
+
+    Fixes #2607
+
+    dead-code-static did not have a case for named expressions referring to
+    types (like in `new S`). This meant that `S` was never used, so the pass
+    would remove it. But, it needs to stick around for other uses. This
+    ended up with a segfault in remove-unused-fields (when looking at the
+    now-removed-struct's field).
+
+    Fix just makes sure we mark type decl uses as used.
+
 1.18.0-dev.132 | 2026-12-09 14:43:56 -0500
 
   * Let derived drivers add long command-line options (Evan Typanski, Corelight)
