@@ -893,7 +893,7 @@ ctor          : CBOOL                            { $$ = builder->ctorBool($1, __
               | CNULL                            { $$ = builder->ctorNull(__loc__); }
 
               | CADDRESS                         { $$ = builder->ctorAddress(hilti::rt::Address($1), __loc__); }
-              | CADDRESS '/' CUINTEGER           { $$ = builder->ctorNetwork(hilti::rt::Network($1, $3), __loc__); }
+              | CADDRESS '/' CUINTEGER           { $$ = builder->ctorNetwork(hilti::rt::Network(hilti::rt::Address($1), $3), __loc__); }
               | CPORT                            { $$ = builder->ctorPort(hilti::rt::Port($1), __loc__); }
 
               /* There are more here that we could move into ctor_expr and have them use namedCtor.

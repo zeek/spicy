@@ -379,7 +379,7 @@ struct VisitorTypesInit {
             }
             case TypeInfo::Network: {
                 SEEN();
-                CHECK_EQ(type.network->get(v), Network("1.2.3.4", 16));
+                CHECK_EQ(type.network->get(v), Network(Address("1.2.3.4"), 16));
                 break;
             }
             case TypeInfo::Null: {

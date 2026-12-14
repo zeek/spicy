@@ -45,16 +45,6 @@ public:
         _mask();
     }
 
-    /** Constructs a network from prefix address and length.
-     *
-     * @param prefix prefix address, which's *length* lower bits will be masked out.
-     * @param length prefix length, which must be in the range from 0-32 for IPv4
-     *        addresses; and 0-128 for IPv6 addresses.
-     *
-     * @throws RuntimeError if it cannot parse the prefix into a valid IPv4 or IPv6 address.
-     * @throws InvalidArgument for invalid length values.
-     */
-    Network(const std::string& prefix, int length) : _prefix(prefix), _length(length) { _mask(); }
     Network(const Network&) = default;
     Network() = default;
     Network(Network&&) noexcept = default;

@@ -1116,7 +1116,7 @@ member_expr   : local_id                         { $$ = builder->expressionMembe
 /* Constants */
 
 ctor          : CADDRESS                         { $$ = builder->ctorAddress(hilti::rt::Address($1), __loc__); }
-              | CADDRESS '/' CUINTEGER           { $$ = builder->ctorNetwork(hilti::rt::Network($1, $3), __loc__); }
+              | CADDRESS '/' CUINTEGER           { $$ = builder->ctorNetwork(hilti::rt::Network(hilti::rt::Address($1), $3), __loc__); }
               | CBOOL                            { $$ = builder->ctorBool($1, __loc__); }
               | CBYTES                           { $$ = builder->ctorBytes(std::move($1), __loc__); }
               | CERROR                           { $$ = builder->ctorError(std::move($1), __loc__); }
