@@ -4,6 +4,9 @@
 #include <unordered_set>
 #include <utility>
 
+#include <hilti/rt/exception.h>
+#include <hilti/rt/types/network.h>
+
 #include <hilti/ast/ast-context.h>
 #include <hilti/ast/ctors/coerced.h>
 #include <hilti/ast/ctors/default.h>
@@ -11,6 +14,7 @@
 #include <hilti/ast/ctors/integer.h>
 #include <hilti/ast/ctors/list.h>
 #include <hilti/ast/ctors/map.h>
+#include <hilti/ast/ctors/network.h>
 #include <hilti/ast/ctors/set.h>
 #include <hilti/ast/ctors/tuple.h>
 #include <hilti/ast/ctors/vector.h>
@@ -482,6 +486,14 @@ struct VisitorPost : visitor::PreOrder, public validator::VisitorMixIn {
         if ( ! n->value().empty() &&
              (n->keyType()->type()->isA<type::Unknown>() || n->valueType()->type()->isA<type::Unknown>()) )
             error("map elements have inconsistent types", n);
+    }
+
+    void operator()(ctor::Network* n) final {
+        try {
+            rt::Network(n->prefix(), n->length());
+        } catch ( const rt::InvalidArgument& e ) {
+            error(std::string(e.description()), n);
+        }
     }
 
     void operator()(ctor::Null* n) final {}

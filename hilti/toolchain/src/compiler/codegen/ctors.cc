@@ -181,8 +181,7 @@ struct Visitor : hilti::visitor::PreOrder {
     }
 
     void operator()(ctor::Network* n) final {
-        result =
-            fmt("::hilti::rt::Network{::hilti::rt::Address{\"%s\"}, %u}", n->value().prefix(), n->value().length());
+        result = fmt("::hilti::rt::Network{::hilti::rt::Address{\"%s\"}, %u}", n->prefix(), n->length());
     }
 
     void operator()(ctor::Null* /*n*/) final { result = fmt("::hilti::rt::Null{}"); }

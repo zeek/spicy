@@ -1,0 +1,30 @@
+# @TEST-EXEC-FAIL: ${HILTIC} -j %INPUT >output 2>&1
+# @TEST-EXEC: btest-diff output
+#
+# @TEST-DOC: Test network constructors with an out-of-range prefix length.
+
+module Test {
+global n = 1.2.3.4/33;
+}
+
+@TEST-START-NEXT
+module Test {
+global n = 1.2.3.4/99;
+}
+
+@TEST-START-NEXT
+module Test {
+global n = [2001:db8::1]/129;
+}
+
+@TEST-START-NEXT
+module Test {
+# Must not wrap around to a valid length (2^32 + 24).
+global n = 1.2.3.4/4294967320;
+}
+
+@TEST-START-NEXT
+module Test {
+# Must not wrap around to a valid length (2^64 - 1 as signed int is -1).
+global n = 1.2.3.4/18446744073709551615;
+}
