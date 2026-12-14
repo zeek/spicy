@@ -4,6 +4,7 @@
 
 #include <arpa/inet.h>
 
+#include <cstdint>
 #include <string>
 
 #include <hilti/rt/exception.h>
@@ -27,14 +28,14 @@ public:
      *
      * @throws InvalidArgument for invalid length values.
      */
-    Network(const Address& prefix, int length) : _prefix(prefix), _length(length) {
+    Network(const Address& prefix, uint64_t length) : _prefix(prefix), _length(length) {
         switch ( _prefix.family().value() ) {
             case AddressFamily::IPv4:
-                if ( _length < 0 || _length > 32 )
+                if ( _length > 32 )
                     throw InvalidArgument(fmt("prefix length %s is invalid for IPv4 networks", _length));
                 break;
             case AddressFamily::IPv6:
-                if ( _length < 0 || _length > 128 )
+                if ( _length > 128 )
                     throw InvalidArgument(fmt("prefix length %s is invalid for IPv6 networks", _length));
                 break;
             case AddressFamily::Undef:
@@ -94,7 +95,7 @@ private:
     }
 
     Address _prefix;
-    int _length = 0;
+    uint64_t _length = 0;
 };
 
 namespace detail::adl {
