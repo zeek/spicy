@@ -1,3 +1,15 @@
+1.18.0-dev.147 | 2026-12-15 15:00:05 +0100
+
+  * Bump CodSpeedHQ/action from 5.8.0 to 5.8.1 (dependabot[bot])
+
+  * Bump softprops/action-gh-release from 3.0.4 to 3.0.5 (dependabot[bot])
+
+  * Bump 3rdparty/utfcpp from `3218d78` to `e8d9f67` (dependabot[bot])
+
+  * Bump 3rdparty/fiber from `1389585` to `cc6caea` (dependabot[bot])
+
+  * Bump hendrikmuhs/ccache-action from 1.2.26 to 1.2.27 (dependabot[bot])
+
 1.18.0-dev.141 | 2026-12-15 14:00:30 +0100
 
   * Correctly handle `Sink` data trimming for sinks without auto-trim (Benjamin Bannier, Corelight)
