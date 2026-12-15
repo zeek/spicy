@@ -10,6 +10,7 @@
 #include <hilti/base/timing.h>
 #include <hilti/compiler/context.h>
 #include <hilti/compiler/detail/constant-folder.h>
+#include <hilti/compiler/detail/optimizer/collector-callers.h>
 #include <hilti/compiler/detail/optimizer/pass.h>
 #include <hilti/compiler/detail/resolver.h>
 #include <hilti/compiler/detail/scope-builder.h>
@@ -228,6 +229,17 @@ std::string optimizer::to_string(bitmask<Guarantees> r) {
 
 Optimizer::Optimizer(Builder* builder, cfg::Cache* cfg_cache)
     : _builder(builder), _state(builder->context(), builder, cfg_cache) {}
+
+bool Optimizer::mayModify(const declaration::Function* f, const optimizer::CollectorCallers& callers) const {
+    if ( f->function()->attributes()->find(attribute::kind::Public) )
+        return false;
+
+    return mayRemove(f) && ! callers.usedAsValue(functionID(f));
+}
+
+bool Optimizer::mayModify(const declaration::Field* f, const optimizer::CollectorCallers& callers) const {
+    return mayModifyOrRemove(f) && ! callers.usedAsValue(functionID(f));
+}
 
 bool Optimizer::_runPass(const optimizer::PassInfo& pinfo, unsigned int round) {
     unsigned int iteration = 1;

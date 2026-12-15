@@ -1,3 +1,28 @@
+1.18.0-dev.151 | 2026-12-15 17:17:27 -0500
+
+  * Limit headers to host-facing prototypes (Evan Typanski, Corelight)
+
+    Prototypes were generated for a lot, so this cuts them down a bit. This
+    has a couple nuances (like the method workaround).
+
+  * Preserve unused extern functions (Evan Typanski, Corelight)
+
+    Free functions with extern, extern-no-suspend, and &cxxname all need to
+    stick around. This is the guarantee with calling something extern (at
+    least, it is now). The last one was already guaranteed, this preserves
+    the guarantee for the other two.
+
+  * Fix optimizer changing functions-as-values (Evan Typanski, Corelight)
+
+    There was a bug in hilti where if you have a struct with a function arg,
+    that could then be optimized, thus changing the signature. That means
+    C++ compilation would fail.
+
+    This came up with the new IR since the entry points are free functions.
+    It was not hit in HILTI/Spicy today since they're static methods.
+
+    Of course the Spicy IR impl might change, but regardless it's a bug.
+
 1.18.0-dev.147 | 2026-12-15 15:00:05 +0100
 
   * Bump CodSpeedHQ/action from 5.8.0 to 5.8.1 (dependabot[bot])

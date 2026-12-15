@@ -44,6 +44,14 @@ function tuple<uint<64>, uint<64>> flip(uint<64> p1, uint<64> p2) {
     return (p2, p1);
 }
 
+function tuple<uint<64>, uint<64>> stored_tuple(uint<64> p1, uint<64> p2) {
+    return (p1, p2);
+}
+
+type StoredFunction = struct { any f; };
+export StoredFunction;
+global StoredFunction stored = [$f = stored_tuple];
+
 type S = struct {
     bool b;
 
@@ -129,6 +137,10 @@ function void test() {
     # Flips the order of them so it shouldn't get optimized
     # CHECK: (x, y) ={{.*}}flip(x, y)
     (x, y) = flip(x, y);
+
+    # The stored function value also depends on the full return type.
+    # CHECK: (x, y) ={{.*}}stored_tuple(x, y)
+    (x, y) = stored_tuple(x, y);
 
     # Methods and passthroughs
     local S s = [$b = True];

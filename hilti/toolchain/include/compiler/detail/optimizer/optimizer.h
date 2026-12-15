@@ -26,6 +26,7 @@ class Optimizer;
 
 namespace optimizer {
 
+struct CollectorCallers;
 struct PassInfo;
 
 namespace visitor {
@@ -290,6 +291,12 @@ public:
      * @param f the function declaration to check
      */
     bool mayRemove(const declaration::Function* f) const {
+        auto calling_convention = f->function()->ftype()->callingConvention();
+        if ( f->linkage() != declaration::Linkage::Struct &&
+             (calling_convention == type::function::CallingConvention::Extern ||
+              calling_convention == type::function::CallingConvention::ExternNoSuspend) )
+            return false;
+
         if ( f->function()->attributes()->find(attribute::kind::AlwaysEmit) )
             return false;
 
@@ -316,13 +323,12 @@ public:
      * the function entirely, there's `mayRemove()` for that.
      *
      * @param f the function declaration to check
+     * @param callers collected call sites and function-value uses for the current AST
      */
-    bool mayModify(const declaration::Function* f) const {
-        if ( f->function()->attributes()->find(attribute::kind::Public) )
-            return false;
+    bool mayModify(const declaration::Function* f, const optimizer::CollectorCallers& callers) const;
 
-        return mayRemove(f);
-    }
+    /** Returns true if the optimizer may change the signature of a method declared as a struct field. */
+    bool mayModify(const declaration::Field* f, const optimizer::CollectorCallers& callers) const;
 
     /**
      * Returns true if the optimizer may modify a given struct field in ways that

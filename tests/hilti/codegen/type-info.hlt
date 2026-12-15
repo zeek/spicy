@@ -90,13 +90,13 @@ global Bytes = b"bytes";
 global Stream = stream(b"stream");
 global Bitfield bf = 255;
 
-public function tuple<TypeInfo, TypeInfo, TypeInfo> getThreeTypeInfos() {
+public function extern-no-suspend tuple<TypeInfo, TypeInfo, TypeInfo> getThreeTypeInfos() {
     # Test different expressions for retrieving type information.
     local Struct s;
     return (typeinfo(bytes), typeinfo(Struct), typeinfo(s));
 }
 
-public function tuple<strong_ref<TestTypes>, strong_ref<TestTypes>, TypeInfo> makeTestTypes() {
+public function extern-no-suspend tuple<strong_ref<TestTypes>, strong_ref<TestTypes>, TypeInfo> makeTestTypes() {
     local S = new Struct;
     S.s = "string";
     S.i = 42;
@@ -159,7 +159,7 @@ public function tuple<strong_ref<TestTypes>, strong_ref<TestTypes>, TypeInfo> ma
     return (x_, new TestTypes, typeinfo(TestTypes));
 }
 
-public function tuple<strong_ref<TestOptionals>, TypeInfo> makeTestOptionals() {
+public function extern-no-suspend tuple<strong_ref<TestOptionals>, TypeInfo> makeTestOptionals() {
     local TestOptionals x = [
         $opt_set = "yes"
     ];
@@ -181,9 +181,12 @@ public function tuple<strong_ref<TestOptionals>, TypeInfo> makeTestOptionals() {
 using namespace hilti::rt;
 
 namespace hlt_internal::Test {
-// Prototypes extracted from the output of "hiltic -P '' type-info.hlt"
 struct TestTypes;
 struct TestOptionals;
+} // namespace hlt_internal::Test
+
+namespace hlt::Test {
+// Prototypes extracted from the output of "hiltic -P '' type-info.hlt"
 
 extern auto makeTestTypes()
     -> Tuple<hilti::rt::StrongReference<hlt_internal::Test::TestTypes>,
@@ -195,7 +198,7 @@ extern auto makeTestOptionals()
 extern auto getThreeTypeInfos()
     -> Tuple<const ::hilti::rt::TypeInfo*, const ::hilti::rt::TypeInfo*, const ::hilti::rt::TypeInfo*>;
 
-} // namespace hlt_internal::Test
+} // namespace hlt::Test
 
 // Global counters for errors. Test will fail if this is non-zero at
 // termination.
@@ -663,14 +666,14 @@ int main(int argc, char** argv) {
     hilti::rt::init();
 
     // Check that retrieving typeinfo works.
-    auto ti = hlt_internal::Test::getThreeTypeInfos();
+    auto ti = hlt::Test::getThreeTypeInfos();
     CHECK_EQ(std::string(tuple::get<0>(ti)->display), std::string("bytes"));
     CHECK_EQ(std::string(tuple::get<1>(ti)->display), std::string("Test::Struct"));
     CHECK_EQ(std::string(tuple::get<2>(ti)->display), std::string("Test::Struct"));
 
     // Call HILTI code to create & initialize struct instances.
-    auto [x_init, x_default, ti_types] = hlt_internal::Test::makeTestTypes();
-    auto [x_optionals, ti_optionals] = hlt_internal::Test::makeTestOptionals();
+    auto [x_init, x_default, ti_types] = hlt::Test::makeTestTypes();
+    auto [x_optionals, ti_optionals] = hlt::Test::makeTestOptionals();
 
     // Test instance of TestTypes that has been initialized with known values.
     CHECK(ti_types->id);
