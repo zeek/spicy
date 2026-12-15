@@ -1,3 +1,25 @@
+1.18.0-dev.141 | 2026-12-15 14:00:30 +0100
+
+  * Correctly handle `Sink` data trimming for sinks without auto-trim (Benjamin Bannier, Corelight)
+
+    In a previous patch we fixed trimming in sinks if a trim point lands in
+    a middle of a chunk. Similar code existed for sinks without auto-trim,
+    but in a function confusingly named `_reportUndeliveredUpTo` which would
+    both set the data offset as well as report, but in contrast to plain
+    `_trim` not actually erase trimmed chunks. This patch folds
+    functionality from `_reportUndeliveredUpTo` into `_trim` so we reuse the
+    same underlying implementation, and whether data is erased is now
+    controlled with a parameter.
+
+  * GH-2572: Correctly handle `Sink` data trimming if trim point lands inside chunks (Benjamin Bannier, Corelight)
+
+    Previously, when a `Sink` trimmed data it had received, we would not
+    take where a trim point landed into account and incorrectly lose the
+    whole chunk. This patch fixes that so we now keep data beyond the trim
+    point around, even if it was in the same chunk.
+
+    Closes #2572.
+
 1.18.0-dev.138 | 2026-12-15 09:06:05 +0100
 
   * Introduce proper validator for network literals (Benjamin Bannier, Corelight)
