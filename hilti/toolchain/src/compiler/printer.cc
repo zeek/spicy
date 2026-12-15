@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <ranges>
 
+#include <hilti/rt/exception.h>
+#include <hilti/rt/types/network.h>
 #include <hilti/rt/util.h>
 
 #include <hilti/ast/all.h>
@@ -233,7 +235,16 @@ struct Printer : visitor::PreOrder {
         _out << "map(" << std::make_pair(util::toVector(elems), ", ") << ')';
     }
 
-    void operator()(ctor::Network* n) final { _out << n->value(); }
+    void operator()(ctor::Network* n) final {
+        // The data in the `ctor::Network` might not be validated so we are not
+        // guaranteed to be able to construct a proper `rt::Network` from it.
+        try {
+            _out << rt::Network(n->prefix(), n->length());
+        } catch ( const rt::InvalidArgument& ) {
+            // Fall back to printing back the data the user likely passed.
+            _out << util::fmt("%s/%" PRIu64, n->prefix(), n->length());
+        }
+    }
 
     void operator()(ctor::Null* /*n*/) final { _out << "Null"; }
 

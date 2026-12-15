@@ -42,11 +42,6 @@ TEST_CASE("construct") {
         CHECK_EQ(to_string(Network(addr, 16)), "1.2.0.0/16");
         CHECK_EQ(to_string(Network(addr, 32)), "1.2.3.4/32");
 
-        CHECK_EQ(Network(addr, 4), Network(to_string(addr), 4));
-
-        CHECK_THROWS_WITH_AS(to_string(Network(addr, -1)),
-                             "prefix length -1 is invalid for IPv4 networks",
-                             const InvalidArgument&);
         CHECK_THROWS_WITH_AS(to_string(Network(addr, 33)),
                              "prefix length 33 is invalid for IPv4 networks",
                              const InvalidArgument&);
@@ -65,50 +60,45 @@ TEST_CASE("construct") {
         CHECK_EQ(to_string(Network(addr, 64)), "2001:db8::/64");
         CHECK_EQ(to_string(Network(addr, 128)), "2001:db8::8a2e:370:7334/128");
 
-        CHECK_EQ(Network(addr, 4), Network(to_string(addr), 4));
-
-        CHECK_THROWS_WITH_AS(to_string(Network(addr, -1)),
-                             "prefix length -1 is invalid for IPv6 networks",
-                             const InvalidArgument&);
         CHECK_THROWS_WITH_AS(to_string(Network(addr, 129)),
                              "prefix length 129 is invalid for IPv6 networks",
                              const InvalidArgument&);
     }
 
     SUBCASE("string") {
-        CHECK_EQ(to_string(Network("1.2.3.4", 24)), "1.2.3.0/24");
-        CHECK_EQ(to_string(Network("2001:0db8:0000:0000:0000:8a2e:0370:7334", 24)), "2001:d00::/24");
-        CHECK_EQ(to_string(Network("::192.168.1.0", 24)), "192.168.1.0/24");
+        CHECK_EQ(to_string(Network(Address("1.2.3.4"), 24)), "1.2.3.0/24");
+        CHECK_EQ(to_string(Network(Address("2001:0db8:0000:0000:0000:8a2e:0370:7334"), 24)), "2001:d00::/24");
+        CHECK_EQ(to_string(Network(Address("::192.168.1.0"), 24)), "192.168.1.0/24");
     }
 
     SUBCASE("default") { CHECK_EQ(to_string(Network()), "<bad network>"); }
 }
 
 TEST_CASE("contains") {
-    CHECK(Network("255.255.255.255", 32).contains(Address("255.255.255.255")));
-    CHECK_FALSE(Network("255.255.255.255", 32).contains(Address("255.255.255.254")));
+    CHECK(Network(Address("255.255.255.255"), 32).contains(Address("255.255.255.255")));
+    CHECK_FALSE(Network(Address("255.255.255.255"), 32).contains(Address("255.255.255.254")));
 
-    CHECK(Network("255.255.255.255", 31).contains(Address("255.255.255.254")));
-    CHECK_FALSE(Network("255.255.255.255", 31).contains(Address("255.255.255.253")));
+    CHECK(Network(Address("255.255.255.255"), 31).contains(Address("255.255.255.254")));
+    CHECK_FALSE(Network(Address("255.255.255.255"), 31).contains(Address("255.255.255.253")));
 
-    CHECK(Network("255.255.255.255", 16).contains(Address("255.255.0.0")));
-    CHECK_FALSE(Network("255.255.255.255", 16).contains(Address("255.0.0.0")));
+    CHECK(Network(Address("255.255.255.255"), 16).contains(Address("255.255.0.0")));
+    CHECK_FALSE(Network(Address("255.255.255.255"), 16).contains(Address("255.0.0.0")));
 
-    CHECK(Network("255.255.255.255", 8).contains(Address("255.0.0.0")));
-    CHECK_FALSE(Network("255.255.255.255", 8).contains(Address("128.0.0.0")));
+    CHECK(Network(Address("255.255.255.255"), 8).contains(Address("255.0.0.0")));
+    CHECK_FALSE(Network(Address("255.255.255.255"), 8).contains(Address("128.0.0.0")));
 
-    CHECK(Network("255.255.255.255", 4).contains(Address("240.0.0.0")));
-    CHECK_FALSE(Network("255.255.255.255", 4).contains(Address("239.0.0.0")));
+    CHECK(Network(Address("255.255.255.255"), 4).contains(Address("240.0.0.0")));
+    CHECK_FALSE(Network(Address("255.255.255.255"), 4).contains(Address("239.0.0.0")));
 
-    CHECK(Network("255.255.255.255", 2).contains(Address("239.0.0.0")));
-    CHECK_FALSE(Network("255.255.255.255", 2).contains(Address("190.0.0.0")));
+    CHECK(Network(Address("255.255.255.255"), 2).contains(Address("239.0.0.0")));
+    CHECK_FALSE(Network(Address("255.255.255.255"), 2).contains(Address("190.0.0.0")));
 
-    CHECK(Network("255.255.255.255", 1).contains(Address("190.0.0.0")));
-    CHECK_FALSE(Network("255.255.255.255", 1).contains(Address("127.0.0.0")));
+    CHECK(Network(Address("255.255.255.255"), 1).contains(Address("190.0.0.0")));
+    CHECK_FALSE(Network(Address("255.255.255.255"), 1).contains(Address("127.0.0.0")));
 
-    CHECK(Network("255.255.255.255", 0).contains(Address("127.0.0.0")));
-    CHECK(Network("255.255.255.255", 0).contains(Address("64.0.0.0")));
-    CHECK(Network("255.255.255.255", 0).contains(Address("0.0.0.0")));
+    CHECK(Network(Address("255.255.255.255"), 0).contains(Address("127.0.0.0")));
+    CHECK(Network(Address("255.255.255.255"), 0).contains(Address("64.0.0.0")));
+    CHECK(Network(Address("255.255.255.255"), 0).contains(Address("0.0.0.0")));
 }
 
 TEST_CASE("family") {
@@ -116,7 +106,7 @@ TEST_CASE("family") {
     CHECK_EQ(Network(Address("2001:0db8:0000:0000:0000:8a2e:0370:7334"), 32).family(), AddressFamily::IPv6);
 }
 
-TEST_CASE("fmt") { CHECK_EQ(fmt("%s", Network("255.255.255.255", 12)), "255.240.0.0/12"); }
+TEST_CASE("fmt") { CHECK_EQ(fmt("%s", Network(Address("255.255.255.255"), 12)), "255.240.0.0/12"); }
 
 TEST_CASE("length") {
     SUBCASE("ipv4") {

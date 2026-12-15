@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <utility>
 
@@ -88,8 +89,8 @@ public:
     auto ctorMapElement(Expression* key, Expression* value, Meta meta = {}) {
         return hilti::ctor::map::Element::create(context(), key, value, std::move(meta));
     }
-    auto ctorNetwork(hilti::rt::Network v, const Meta& meta = {}) {
-        return hilti::ctor::Network::create(context(), v, meta);
+    auto ctorNetwork(hilti::rt::Address prefix, uint64_t length, const Meta& meta = {}) {
+        return hilti::ctor::Network::create(context(), prefix, length, meta);
     }
     auto ctorNull(const Meta& meta = {}) { return hilti::ctor::Null::create(context(), meta); }
     auto ctorOptional(Expression* expr, const Meta& meta = {}) {

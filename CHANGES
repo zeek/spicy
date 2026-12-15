@@ -1,3 +1,31 @@
+1.18.0-dev.138 | 2026-12-15 09:06:05 +0100
+
+  * Introduce proper validator for network literals (Benjamin Bannier, Corelight)
+
+    Using an invalid prefix length would error during parsing since we did
+    construct `rt::Network` values then as well. This patch shifts that into
+    a proper validator in that the AST now preserves the user-supplied
+    prefix and length and we work from that.
+
+    Test cases here are taken from https://github.com/zeek/spicy/pull/2610.
+
+    Storing the original prefix also fixes the `hilti.types.network.ops`
+    test where previously we would output an IPv4 prefix even though the
+    user passed an IPv6 one. This happened since we only had access to the
+    already masked address which in this case truncated to an IPv4 address.
+
+  * Do not accept signed integers for `rt::Network` prefix lengths (Benjamin Bannier, Corelight)
+
+    We never used signed integers for constructing from script code either,
+    so allowing signed integers modelled a scenario that can never happen.
+    Simply encode the >=0 requirement in the type.
+
+  * Drop incorrect and errorprone constructor for `Network` (Benjamin Bannier, Corelight)
+
+    As reported in #2610 this constructor was implemented incorrectly. At
+    the same time, we already provided a correct constructor, and we never
+    really needed this one, so instead of fixing it we simply drop it.
+
 1.18.0-dev.134 | 2026-12-14 16:55:47 -0500
 
   * GH-2607: Fix segfault from removing enclosing struct (Evan Typanski, Corelight)
