@@ -1,5 +1,5 @@
 // Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
-//
+
 // Functionality factored out from scope.h to avoid header loops.
 
 #pragma once

@@ -1,4 +1,6 @@
-/* Copyright (c) 2020-now by the Zeek Project. See LICENSE for details. */
+/*
+ * Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
+ */
 
 %{
 #include <string>

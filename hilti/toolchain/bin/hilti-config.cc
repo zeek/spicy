@@ -1,5 +1,5 @@
 // Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
-//
+
 // Outputs paths and flags for using HILTI.
 
 #include <filesystem.h>

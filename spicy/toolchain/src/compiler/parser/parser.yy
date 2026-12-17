@@ -1,3 +1,5 @@
+// Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
+
 /* Copyright (c) 2020-now by the Zeek Project. See LICENSE for details. */
 
 /* This grammar is written against the bison-3.3 API. If an older Bison version

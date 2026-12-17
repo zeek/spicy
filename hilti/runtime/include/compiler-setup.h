@@ -1,5 +1,5 @@
 // Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
-//
+
 // This file is included at the beginning of each generated
 // C++ file to setup compiler options.
 

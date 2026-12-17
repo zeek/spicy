@@ -1,5 +1,5 @@
 // Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
-//
+
 // @TEST-REQUIRES: using-build-directory
 // @TEST-EXEC: test-util >&2
 //

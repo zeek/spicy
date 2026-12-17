@@ -1,18 +1,10 @@
 # Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
-#
+
 # See https://pre-commit.com for more information
 # See https://pre-commit.com/hooks.html for more hooks
 repos:
 - repo: local
   hooks:
-  - id: license
-    name: Check for license headers
-    entry: ./tests/Scripts/license-header.py
-    language: python
-    stages: ["pre-commit"]
-    types: [text]
-    exclude: '^tests|NOTES|autogen|^(CHANGES|VERSION|scripts/ninja-build-stats|\.gitmodules|\.paths|.*\.(decl|json|rst|t2d|txt|md))$'
-
   - id: autogen-docs
     name: Check that generated documentation is up-to-date
     entry: ./doc/scripts/autogen-docs
@@ -30,7 +22,7 @@ repos:
     stages: ["pre-commit"]
 
 - repo: https://github.com/pre-commit/mirrors-clang-format
-  rev: e2b496dc2bd8340c2524cb9a2d2a943cde1bb6df  # frozen: v23.1.1
+  rev: 83fd2c08b5d8d02b304bb024983c775927ca13b3  # frozen: v23.1.8
   hooks:
   - id: clang-format
     types_or: ["c", "c++"]
@@ -71,12 +63,12 @@ repos:
     stages: ["pre-commit"]
 
 - repo: https://github.com/BlankSpruce/gersemi-pre-commit
-  rev: 28010ddd6016e1a0f7bd232acb6536ef996ae897  # frozen: 0.29.2
+  rev: e74e5d577a68ce7c68a01cdfa4ef78c1eae55073  # frozen: 0.30.0
   hooks:
   - id: gersemi
 
 - repo: https://github.com/crate-ci/typos
-  rev: 512fc24f32f44ab01972217aaaf3dc86ec234d53  # frozen: v1.50.2
+  rev: 530a344fe896d73d3051f14d9985d10463c95fba  # frozen: v1.53.0
   hooks:
   - id: typos
     exclude: 'tests/.*/regexp/.*|.clang-tidy'
@@ -89,21 +81,27 @@ repos:
     args: ["--force-exclude"]
 
 - repo: https://github.com/astral-sh/ruff-pre-commit
-  rev: e8f7d69b957a30acb2c875078d5fd012de24b64c  # frozen: v0.16.7
+  rev: 38633d9dcfcefeec97cfd6ca7d3466f08dd696d4  # frozen: v0.17.7
   hooks:
   - id: ruff-check
     args: [ --fix ]
   - id: ruff-format
 
 - repo: https://github.com/shellcheck-py/shellcheck-py
-  rev: a6564f5d57444e123433a5c9af733e3975c77229  # frozen: v0.11.0.1-1
+  rev: 8dc88d495a00d8777322d609d3bbeb32fe16bfda  # frozen: v0.12.0.1
   hooks:
   - id: shellcheck
 
 - repo: https://github.com/maxwinterstein/shfmt-py
-  rev: 259c873d8ebd3f0c90052cf29b5cb829391bc1b3  # frozen: v4.2.0
+  rev: 245d700036f97a6e7f8710b992e6c7c92f7a8124  # frozen: v4.3.0
   hooks:
   - id: shfmt
     args: ["-w", "-i", "4", "-ci"]
+
+- repo: https://github.com/fast/hawkeye
+  rev: 48b25d87e62985677c4c06aab8ff6f75dd57835c  # frozen: v7.3.0
+  hooks:
+    - id: hawkeye-format
+      name: Check for license headers
 
 exclude: 3rdparty/|doc/(autogen|.*examples)/|/Baseline/|(\.svg$)|(\.dat$)

@@ -1,0 +1,84 @@
+# Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
+
+[header]
+text = "Copyright (c) {{ props.inception_year }}-now by the Zeek Project. See LICENSE for details."
+
+[props]
+inception_year = "2020"
+
+[files]
+excludes = [
+  "tests/**",
+  "3rdparty/**",
+  "doc",
+  "**.rst",
+  "**.md",
+  "**.json",
+  "VERSION",
+  "CHANGES",
+  "LICENSE",
+  ".gitmodules",
+  "NOTES",
+]
+
+[[rules]]
+extensions = [
+  "cc",
+  "h",
+  "h.in",
+  "cc.in",
+  "yy",
+]
+style_out = "doubleslash"
+
+[[rules]]
+extensions = ["ll"]
+style_out = "slashstar"
+
+[[rules]]
+filenames = [
+  "Dockerfile.alpine-3.23",
+  "Dockerfile.centos-stream-10",
+  "Dockerfile.centos-stream-9",
+  "Dockerfile.debian-12",
+  "Dockerfile.debian-13",
+  "Dockerfile.fedora-42",
+  "Dockerfile.fedora-43",
+  "Dockerfile.opensuse-15.6",
+  "Dockerfile.ubuntu-22",
+  "Dockerfile.ubuntu-24",
+]
+style_out = "script"
+
+[[rules]]
+extensions = [
+  "cmake",
+  "cfg",
+  "spicy",
+  "hlt",
+  "clang-format",
+  "clang-tidy",
+  "clang-tidy.toolchain",
+  "dockerignore",
+  "gersemirc",
+  "gitignore",
+  "gitlint",
+]
+filenames = [
+  "configure",
+  "run-ci",
+  "docker-helper",
+  "ast-diff",
+  "ninja-build-stats",
+  "update-license-headers",
+  "spicy-build",
+]
+style_out = "script"
+
+[[rules]]
+extensions = ["cmd"]
+style_out = "coloncolon"
+
+[styles.coloncolon]
+kind = "line"
+prefix = ":: "

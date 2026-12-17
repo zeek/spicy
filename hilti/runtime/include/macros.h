@@ -1,5 +1,5 @@
 // Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
-//
+
 // Platform abstraction macros for compiler-specific attributes.
 // This is a lightweight header safe to include from anywhere without
 // pulling in heavy dependencies.

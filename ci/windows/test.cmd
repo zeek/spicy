@@ -1,8 +1,8 @@
-@echo on
 :: Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
-::
+
 :: Run Spicy unit tests on Windows.
 
+@echo on
 :: Import the MSVC compiler environment.
 call "%VSINSTALLDIR%VC\Auxiliary\Build\vcvarsall.bat" x86_amd64
 if %errorlevel% neq 0 exit /b %errorlevel%

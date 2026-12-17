@@ -1,5 +1,5 @@
 // Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
-//
+
 // Wrapper around functionality from 3rdparty's safe-math that we need. This
 // needs to be in a separate implementation file because one cannot include
 // both SafeInt.h and safe-math.h at the same time.
