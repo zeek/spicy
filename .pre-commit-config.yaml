@@ -1,5 +1,5 @@
 # Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
-#
+
 # See https://pre-commit.com for more information
 # See https://pre-commit.com/hooks.html for more hooks
 repos:
@@ -11,7 +11,7 @@ repos:
     language: python
     stages: ["pre-commit"]
     types: [text]
-    exclude: '^tests|NOTES|autogen|^(CHANGES|VERSION|scripts/ninja-build-stats|\.gitmodules|.*\.(decl|json|rst|t2d|txt|md))$'
+    exclude: '^tests|NOTES|autogen|^(CHANGES|VERSION|\.gitmodules|.*\.(json|rst|t2d|md))$'
 
   - id: autogen-docs
     name: Check that generated documentation is up-to-date

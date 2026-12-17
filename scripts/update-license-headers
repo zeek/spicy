@@ -1,4 +1,5 @@
 #! /bin/sh
+# Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
 
 find . -type d -mindepth 0 -maxdepth 0 | grep -E -v '^\.(/build.*|/\.git)(/|$)' | while read -r dir; do
     find "${dir}" -type f | while read -r file; do

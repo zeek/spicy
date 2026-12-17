@@ -1,5 +1,5 @@
 // Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
-//
+
 // Split out from fiber.h to avoid circular dependencies.
 
 #pragma once

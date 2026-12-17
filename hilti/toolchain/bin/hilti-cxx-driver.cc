@@ -1,5 +1,5 @@
 // Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
-//
+
 // Thin wrapper around the C++ compiler (MSVC cl.exe) that translates
 // GCC/Clang-style flags so that the documented invocation
 //

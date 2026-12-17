@@ -1,5 +1,5 @@
 # Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
-#
+
 # Custom triplet for MSVC compiler
 
 set(VCPKG_TARGET_ARCHITECTURE x64)

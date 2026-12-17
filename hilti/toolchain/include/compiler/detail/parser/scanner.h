@@ -1,5 +1,5 @@
 // Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
-//
+
 // This borrows from https://idlebox.net/2007/flex-bison-cpp-example.
 
 #pragma once

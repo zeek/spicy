@@ -1,7 +1,6 @@
 #! /usr/bin/env bash
-#
 # Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
-#
+
 # Runs selected stages of the CI pipeline. Each stage assumes the
 # preceesing one has been successfully executed already.
 #

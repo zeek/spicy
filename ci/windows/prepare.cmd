@@ -1,6 +1,6 @@
-@echo on
 :: Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
 
+@echo on
 :: Import the MSVC compiler environment. The path is hard-coded to the CI
 :: Docker image; adjust if running builds locally.
 call "%VSINSTALLDIR%VC\Auxiliary\Build\vcvarsall.bat" x86_amd64

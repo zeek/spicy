@@ -1,4 +1,5 @@
 // Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
+
 ///
 /// Implementation of main() which directly executes Main::run().
 ///

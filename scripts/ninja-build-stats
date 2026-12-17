@@ -1,5 +1,6 @@
 #!/usr/bin/env gawk -f
-#
+# Copyright (c) 2020-now by the Zeek Project. See LICENSE for details.
+
 # From https://github.com/ninja-build/ninja/issues/1080#issuecomment-255436851
 
 !/^#/ {
