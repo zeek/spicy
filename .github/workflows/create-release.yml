@@ -2,10 +2,9 @@
 
 on:
   push:
-    # Push events to matching v*, i.e. v1.0, v20.15.10. We exclude `-dev` tags.
+    # Release tags must match VERSION, e.g. v1.18.0.
     tags:
-      - 'v*'
-      - '!v*-dev'
+      - 'v[0-9]+.[0-9]+.[0-9]+'
 
 name: Create Release
 
@@ -24,7 +23,7 @@ jobs:
           persist-credentials: false
       - name: Prepare archive
         run: |
-          ./scripts/make-tarball.sh
+          ./scripts/make-tarball.sh --release-tag "$GITHUB_REF_NAME"
       - name: Upload Release Assets
         id: upload-release-assets
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5

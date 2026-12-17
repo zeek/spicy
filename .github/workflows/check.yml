@@ -65,6 +65,7 @@ jobs:
           file: ci/Dockerfile
           run: |
             ./ci/run-ci -b build -j "$NPROCS" configure release --cxx-compiler clang++
+            sh tests/Scripts/check-configured-version.sh build checkout
             ./ci/run-ci -b build -j "$NPROCS" build
             ./ci/run-ci -b build -j "$NPROCS" test-build
             ./ci/run-ci -b build -j "$NPROCS" install
@@ -100,6 +101,7 @@ jobs:
 
             cd /tmp/spicy-tarball/spicy-*
             ./configure --generator=Ninja --enable-ccache --prefix=/opt/spicy --enable-werror --with-hilti-compiler-launcher=ccache
+            sh tests/Scripts/check-configured-version.sh build tarball
 
             cd /tmp/spicy-tarball/spicy-*
             ninja -j "$NPROCS" -C build

@@ -41,7 +41,13 @@ if(APPLE AND CMAKE_VERSION VERSION_GREATER_EQUAL 4.0.0 AND NOT CMAKE_OSX_SYSROOT
     set(CMAKE_OSX_SYSROOT "macosx")
 endif()
 
-project(spicy LANGUAGES C CXX)
+set_property(
+    DIRECTORY
+    APPEND
+    PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION"
+)
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" SPICY_VERSION LIMIT_COUNT 1)
+project(spicy VERSION "${SPICY_VERSION}" LANGUAGES C CXX)
 
 if(MSVC)
     # When building Spicy as part of Zeek, libunistd may already exist.
@@ -309,31 +315,37 @@ set(HILTI_COMPILER_LAUNCHER "" CACHE STRING "C++ compiler launcher to use by def
 # Set up testing infrastructure.
 enable_testing()
 
-# Get project version.
-file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/VERSION SPICY_VERSION LIMIT_COUNT 1)
-set(CMAKE_PROJECT_VERSION ${SPICY_VERSION})
-
-# Get Spicy commit. If we cannot get the current commit (e.g., no .git
-# directory present for release tarballs), this will leave SPICY_COMMIT unset.
-execute_process(
-    COMMAND
-        ${CMAKE_COMMAND} -E env GIT_DIR=${CMAKE_CURRENT_SOURCE_DIR}/.git git rev-parse --short HEAD
-    OUTPUT_VARIABLE SPICY_COMMIT
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    ERROR_VARIABLE ignored
-)
-
-string(REGEX MATCH "([0-9]*)\.([0-9]*)\.([0-9]*).*" _ ${CMAKE_PROJECT_VERSION})
 math(
     EXPR
     SPICY_VERSION_NUMBER
-    "${CMAKE_MATCH_1} * 10000 + ${CMAKE_MATCH_2} * 100 + ${CMAKE_MATCH_3}"
+    "${spicy_VERSION_MAJOR} * 10000 + ${spicy_VERSION_MINOR} * 100 + ${spicy_VERSION_PATCH}"
 )
 
-if(NOT "${SPICY_COMMIT}" STREQUAL "")
-    set(SPICY_VERSION_LONG "${SPICY_VERSION} (${SPICY_COMMIT})")
-else()
-    set(SPICY_VERSION_LONG ${SPICY_VERSION})
+# Our tarballs record the commit so Git is only needed for checkouts. Look
+# for Spicy's own .git entry rather than a surrounding Git checkout.
+set(SPICY_COMMIT "")
+if(EXISTS "${PROJECT_SOURCE_DIR}/.git")
+    find_package(Git QUIET)
+    if(Git_FOUND)
+        execute_process(
+            COMMAND "${GIT_EXECUTABLE}" "--git-dir=${PROJECT_SOURCE_DIR}/.git" rev-parse HEAD
+            RESULT_VARIABLE _spicy_git_result
+            OUTPUT_VARIABLE SPICY_COMMIT
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            ERROR_QUIET
+        )
+        if(NOT _spicy_git_result STREQUAL "0")
+            set(SPICY_COMMIT "")
+        endif()
+    endif()
+elseif(EXISTS "${PROJECT_SOURCE_DIR}/GIT_COMMIT")
+    file(STRINGS "${PROJECT_SOURCE_DIR}/GIT_COMMIT" SPICY_COMMIT LIMIT_COUNT 1)
+endif()
+
+set(SPICY_VERSION_LONG "${SPICY_VERSION}")
+if(SPICY_COMMIT MATCHES "^[0-9a-f]+$")
+    string(SUBSTRING "${SPICY_COMMIT}" 0 12 SPICY_COMMIT_SHORT)
+    set(SPICY_VERSION_LONG "${SPICY_VERSION} (${SPICY_COMMIT_SHORT})")
 endif()
 
 # Add subdirectories.
@@ -429,26 +441,8 @@ if(SPICY_ENABLE_TESTS)
     add_custom_target(tests-build ALL DEPENDS tests COMMENT "Forcing test build")
 endif()
 
-# Packaging.
-# Check tags the HEAD commit corresponds to. If we cannot get the current
-# commit (e.g., no .git directory present for release tarballs), this will
-# leave SPICY_TAGS unset which is fine for users working from tarballs.
-execute_process(
-    COMMAND git tag --points-at HEAD v*
-    OUTPUT_VARIABLE SPICY_TAGS
-    ERROR_VARIABLE ignored
-)
-
-if("${SPICY_TAGS}" STREQUAL "")
-    # If the HEAD commit does not correspond to a tag it is not a release. Hide
-    # the version number in packaging artifacts so we can e.g., provide stable
-    # links to the latest version.
-    set(CPACK_PACKAGE_FILE_NAME "${CMAKE_PROJECT_NAME}-dev")
-else()
-    # If the HEAD commit corresponds to a tag it is a release and we expect a
-    # version number in packaging artifacts.
-    set(CPACK_PACKAGE_FILE_NAME "${CMAKE_PROJECT_NAME}-${CMAKE_PROJECT_VERSION}")
-endif()
+# Name packages after VERSION, whether or not HEAD is a release tag.
+set(CPACK_PACKAGE_FILE_NAME "${PROJECT_NAME}-${SPICY_VERSION}")
 
 set(CPACK_PACKAGE_CONTACT "info@zeek.org")
 

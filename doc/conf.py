@@ -24,7 +24,6 @@ project = "Spicy"
 copyright = "by the Zeek Project"
 author = "Zeek Project"
 
-version = open("../VERSION").readline()
 release = "1.17.0"  # most recent release version
 
 # -- General configuration ---------------------------------------------------
@@ -67,7 +66,7 @@ extlinks = {
 html_theme = "sphinx_rtd_theme"
 html_logo = "_static/spicy-logo.png"
 html_favicon = "_static/spicy-favicon.ico"
-html_title = "Spicy v" + version
+html_title = "Spicy"
 html_static_path = ["_static", "doxygen-output"]
 
 html_theme_options = {"style_external_links": True}

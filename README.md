@@ -12,8 +12,7 @@
   </tr>
   <tr>
     <td>Changelog</td>
-    <td align="center"><a href="https://docs.zeek.org/projects/spicy/en/latest/release-notes.html">Release Notes</td>
-    <td align="center"><a href="/CHANGES">CHANGES</a></td>
+    <td colspan="2" align="center"><a href="https://docs.zeek.org/projects/spicy/en/latest/release-notes.html">Release Notes</a></td>
   </tr>
   <tr>
     <td>Build status</td>

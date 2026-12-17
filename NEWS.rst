@@ -1,6 +1,5 @@
 This following summarizes the most important changes in recent Spicy releases.
-For an exhaustive list of all changes, see the :repo:`CHANGES` file coming with
-the distribution.
+For an exhaustive list of all changes, see the Git history.
 
 Version 1.18 (in progress)
 ==========================
