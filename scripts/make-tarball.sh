@@ -46,13 +46,9 @@ git submodule foreach --quiet 'cd $toplevel && tar rf '"${TARBALL}"' $sm_path'
 
 # Introduce a versioned top-level directory and compress the tarball.
 SCRATCH=$(mktemp -d)
+trap 'rm -rf "${SCRATCH}"' EXIT
 mkdir "${SCRATCH}/spicy-${version}"
-(
-    cd "${SCRATCH}/spicy-${version}" &&
-        tar xf "${TARBALL}" &&
-        printf '%s\n' "$head" >GIT_COMMIT &&
-        rm -f "${TARBALL}" &&
-        cd .. &&
-        tar czf "${TARBALL}.gz" "spicy-${version}"
-)
-rm -rf "${SCRATCH}"
+tar xf "${TARBALL}" -C "${SCRATCH}/spicy-${version}"
+printf '%s\n' "$head" >"${SCRATCH}/spicy-${version}/GIT_COMMIT"
+rm -f "${TARBALL}"
+tar czf "${TARBALL}.gz" -C "${SCRATCH}" "spicy-${version}"
