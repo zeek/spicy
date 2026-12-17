@@ -5,14 +5,6 @@
 repos:
 - repo: local
   hooks:
-  - id: license
-    name: Check for license headers
-    entry: ./tests/Scripts/license-header.py
-    language: python
-    stages: ["pre-commit"]
-    types: [text]
-    exclude: '^tests|NOTES|autogen|^(CHANGES|VERSION|\.gitmodules|.*\.(json|rst|t2d|md))$'
-
   - id: autogen-docs
     name: Check that generated documentation is up-to-date
     entry: ./doc/scripts/autogen-docs
@@ -105,5 +97,11 @@ repos:
   hooks:
   - id: shfmt
     args: ["-w", "-i", "4", "-ci"]
+
+- repo: https://github.com/fast/hawkeye
+  rev: 48b25d87e62985677c4c06aab8ff6f75dd57835c  # frozen: v7.3.0
+  hooks:
+    - id: hawkeye-format
+      name: Check for license headers
 
 exclude: 3rdparty/|doc/(autogen|.*examples)/|/Baseline/|(\.svg$)|(\.dat$)
