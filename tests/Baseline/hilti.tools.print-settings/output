@@ -7,6 +7,7 @@
                  debug_flow   false
              track_location   true
             skip_validation   false
+         keep_unused_fields   false
          addl library_paths   "x/x/x/x"
                               "y/y/y/y/y"
        cxx_namespace_extern   hlt

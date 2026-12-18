@@ -591,15 +591,30 @@ struct VisitorPass2 : visitor::MutatingPostOrder {
             else
                 id = n->id();
 
-            if ( auto resolved = scope::lookupID<Declaration>(std::move(id), scope_node, "declaration") ) {
+            if ( auto resolved =
+                     scope::lookupID<Declaration>(std::move(id), scope_node, "declaration", n->allPublicTypes()) ) {
                 auto index = context()->register_(resolved->first);
                 n->setResolvedDeclarationIndex(context(), index);
                 recordChange(n, util::fmt("set resolved declaration to %s", index));
 
-                if ( auto* type = resolved->first->tryAs<declaration::Type>() ) {
+                auto export_type = [this](declaration::Type* type) {
+                    if ( type->linkage() == declaration::Linkage::Export )
+                        return;
+
                     recordChange(type, util::fmt("setting linkage to export"));
                     type->setLinkage(declaration::Linkage::Export);
+                };
+
+                if ( n->allPublicTypes() ) {
+                    if ( auto* module = resolved->first->tryAs<declaration::Module>() ) {
+                        for ( auto* d : module->declarations() ) {
+                            if ( auto* type = d->tryAs<declaration::Type>(); type && type->isPublic() )
+                                export_type(type);
+                        }
+                    }
                 }
+                else if ( auto* type = resolved->first->tryAs<declaration::Type>() )
+                    export_type(type);
             }
         }
     }
@@ -1033,6 +1048,18 @@ struct VisitorPass2 : visitor::MutatingPostOrder {
         }
 
         n->addError("break statement outside of loop");
+    }
+
+    void operator()(statement::Goto* n) final {
+        // Unlinked gotos are reported by the validator.
+        statement::Label* label = nullptr;
+        if ( auto* f = n->parent<Function>(); f && f->body() )
+            label = statement::label::find(*f->body(), n->target());
+
+        if ( label != n->linkedLabel() ) {
+            recordChange(n, "recording the label for goto statement");
+            n->setLinkedLabel(label);
+        }
     }
 
     void operator()(statement::If* n) final {

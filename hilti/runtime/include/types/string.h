@@ -248,6 +248,21 @@ String fmt(const String& fmt_, const Args&... args) {
     return String(hilti::rt::fmt(fmt_.str(), args...));
 }
 
+namespace tuple {
+/**
+ * Formats the elements of a tuple into `format`, as the string modulo operator
+ * does for a tuple constructor. Throws if an element is unset.
+ *
+ * \note This lives here rather than in `tuple.h` because `string.h` includes `tuple.h`.
+ */
+template<typename... Ts>
+String fmt(const String& format, const Tuple<Ts...>& x) {
+    return [&]<std::size_t... Is>(std::index_sequence<Is...> /*unused*/) {
+        return rt::fmt(format, tuple::get<Is>(x)...);
+    }(std::index_sequence_for<Ts...>{});
+}
+} // namespace tuple
+
 /**
  * Returns the value of an environment variable as a String, if set.
  * Wrapper around the std::string-returning getenv that converts the result.

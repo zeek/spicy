@@ -20,6 +20,7 @@ using spicy::rt::fmt;
 
 constexpr int OptStrictPublicAPI = 1000;
 constexpr int OptNoStrictPublicAPI = 1001;
+constexpr int OptReportResult = 1002;
 
 static struct option long_driver_options[] = {
     {.name = "abort-on-exceptions", .has_arg = required_argument, .flag = nullptr, .val = 'A'},
@@ -37,6 +38,7 @@ static struct option long_driver_options[] = {
     {.name = "list-parsers", .has_arg = no_argument, .flag = nullptr, .val = 'l'},
     {.name = "parser", .has_arg = required_argument, .flag = nullptr, .val = 'p'},
     {.name = "parser-alias", .has_arg = required_argument, .flag = nullptr, .val = 'P'},
+    {.name = "report-result", .has_arg = no_argument, .flag = nullptr, .val = OptReportResult},
     {.name = "report-times", .has_arg = required_argument, .flag = nullptr, .val = 'R'},
     {.name = "show-backtraces", .has_arg = required_argument, .flag = nullptr, .val = 'B'},
     {.name = "skip-dependencies", .has_arg = no_argument, .flag = nullptr, .val = 'S'},
@@ -112,19 +114,14 @@ void SpicyDriver::usage() {
            "  -L | --library-path <path>          Add path to list of directories to search when importing modules.\n"
            "  -P | --parser-alias <alias>=<name>  Add alias name for parser of existing name.\n"
            "  -R | --report-times                 Report a break-down of compiler's execution time.\n"
+           "       --report-result                With -F, print each flow's outcome (end offset, waiting, or error) "
+           "when it ends.\n"
            "  -S | --skip-dependencies            Do not automatically compile dependencies during JIT.\n"
            "  -U | --report-resource-usage        Print summary of runtime resource usage.\n"
            "  -V | --skip-validation              Don't validate ASTs (for debugging only).\n"
            "  -X | --debug-addl <addl>            Implies -d and adds selected additional instrumentation "
            "(comma-separated; see 'help' for list).\n"
            "  -Z | --enable-profiling             Report profiling statistics after execution.\n"
-           "       --strict-public-api            Skip optimizations that change the public C++ API of generated "
-           "code.\n"
-           "       --strict-public-api            Skip optimizations that change the public C++ API of generated code. "
-           " [default in debug builds]\n"
-           "       --no-strict-public-api         Allow optimizations that change the public C++ API of generated "
-           "code. [default in release builds]\n"
-           "code.\n"
            "\n"
            "Environment variables:\n"
            "\n"
@@ -228,6 +225,8 @@ void SpicyDriver::parseOptions(int argc, char** argv) {
                 break;
             }
 
+            case OptReportResult: report_result = true; break;
+
             case 'i':
                 opt_increment = atoi(optarg); // NOLINT
                 break;
@@ -255,11 +254,9 @@ void SpicyDriver::parseOptions(int argc, char** argv) {
                 driver_options.enable_profiling = true;
                 break;
 
-            case OptStrictPublicAPI: compiler_options.public_api_mode = hilti::Options::PublicAPIMode::Strict; break;
+            case OptStrictPublicAPI: warnDeprecatedPublicAPIOption("--strict-public-api"); break;
 
-            case OptNoStrictPublicAPI:
-                compiler_options.public_api_mode = hilti::Options::PublicAPIMode::NonStrict;
-                break;
+            case OptNoStrictPublicAPI: warnDeprecatedPublicAPIOption("--no-strict-public-api"); break;
 
             case 'h': usage(); exit(0);
             case '?': [[fallthrough]];
@@ -344,6 +341,9 @@ int main(int argc, char** argv) try {
                 driver.fatalError(x.error());
         }
         else {
+            if ( driver.report_result )
+                driver.fatalError("--report-result requires a batch file (-F)");
+
             auto parser = driver.lookupParser(hilti::rt::String(driver.opt_parser));
             if ( ! parser )
                 driver.fatalError(parser.error());

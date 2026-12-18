@@ -194,6 +194,53 @@ struct Parser {
         _initProfiling();
     }
 
+    /** Constructs a parser that has an endpoint `parse1` but no `parse3` or context constructor. */
+    Parser(::hilti::rt::struct_::tag::Inits,
+           std::string_view name,
+           bool is_public,
+           Parse1Function parse1,
+           hilti::rt::any parse2,
+           hilti::rt::Null /* null */,
+           hilti::rt::Null /* null */,
+           const hilti::rt::TypeInfo* type,
+           hilti::rt::String description,
+           hilti::rt::Vector<MIMEType> mime_types,
+           hilti::rt::Vector<ParserPort> ports)
+        : name(name),
+          is_public(is_public),
+          parse1(parse1),
+          parse2(std::move(parse2)),
+          type_info(type),
+          description(std::move(description)),
+          mime_types(std::move(mime_types)),
+          ports(std::move(ports)) {
+        _initProfiling();
+    }
+
+    /** Constructs a parser that has an endpoint `parse1` and a context constructor, but no `parse3`. */
+    Parser(::hilti::rt::struct_::tag::Inits,
+           std::string_view name,
+           bool is_public,
+           Parse1Function parse1,
+           hilti::rt::any parse2,
+           hilti::rt::Null /* null */,
+           ContextNewFunction context_new,
+           const hilti::rt::TypeInfo* type,
+           hilti::rt::String description,
+           hilti::rt::Vector<MIMEType> mime_types,
+           hilti::rt::Vector<ParserPort> ports)
+        : name(name),
+          is_public(is_public),
+          parse1(parse1),
+          parse2(std::move(parse2)),
+          context_new(context_new),
+          type_info(type),
+          description(std::move(description)),
+          mime_types(std::move(mime_types)),
+          ports(std::move(ports)) {
+        _initProfiling();
+    }
+
     Parser(::hilti::rt::struct_::tag::Inits,
            std::string_view name,
            bool is_public,
@@ -410,6 +457,17 @@ public:
 
     ~ParseError() override; /* required to create vtable, see hilti::rt::Exception */
 };
+
+namespace detail {
+
+// Rejects a context that a parser cannot use. A parser compiled by the experimental Spicy IR that declares no
+// `%context` refuses one that the runtime hands to it.
+inline void rejectUnitContext(const hilti::rt::Optional<UnitContext>& ctx) {
+    if ( ctx )
+        throw ParseError("unit contexts are not supported by this parser");
+}
+
+} // namespace detail
 
 /**
  * Exception triggering backtracking to the most recent ``&try``. Derived from
@@ -708,6 +766,23 @@ void expectBytesLiteral(hilti::rt::ValueReference<hilti::rt::Stream>& data,
                         const hilti::rt::Bytes& literal,
                         std::string_view location,
                         const hilti::rt::StrongReference<spicy::rt::filter::detail::Filters>& filters);
+
+/**
+ * Returns the length of the longest run of bytes at the start of a stream view whose members are in a set. The run
+ * ends at the first byte outside the set, or where the input ends, after waiting for more input while the run reaches
+ * the end of what is available.
+ *
+ * @param data current input data
+ * @param cur view of *data* that's being parsed
+ * @param set the set as 32 bytes, in which byte *b* is a member if bit `b % 8` of byte `b / 8` is set
+ * @param filters filter state associated with current unit instance (which may be null)
+ * @returns the number of bytes in the run
+ * @throws hilti::rt::MissingData if the run reaches a gap
+ */
+uint64_t scanBytes(hilti::rt::ValueReference<hilti::rt::Stream>& data,
+                   const hilti::rt::stream::View& cur,
+                   const hilti::rt::Bytes& set,
+                   const hilti::rt::StrongReference<spicy::rt::filter::detail::Filters>& filters);
 
 } // namespace detail
 } // namespace spicy::rt

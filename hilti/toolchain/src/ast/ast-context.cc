@@ -333,7 +333,7 @@ declaration::Module* ASTContext::newModule(Builder* builder,
                                            const hilti::rt::filesystem::path& process_extension) {
     auto uid = declaration::module::UID(std::move(id), process_extension, process_extension);
     auto* m = builder->declarationModule(uid);
-    _addModuleToAST(m);
+    addModuleToAST(m);
     return module(uid);
 }
 
@@ -420,7 +420,7 @@ Result<declaration::module::UID> ASTContext::_parseSource(
         (*module)->setUID(std::move(uid));
     }
 
-    return _addModuleToAST(*module);
+    return addModuleToAST(*module);
 }
 
 void ASTContext::updateModuleUID(const declaration::module::UID& old_uid, const declaration::module::UID& new_uid) {
@@ -573,7 +573,7 @@ UnqualifiedType* ASTContext::lookup(ast::TypeIndex index) {
     return _types_by_index.at(index.value());
 }
 
-declaration::module::UID ASTContext::_addModuleToAST(declaration::Module* module) {
+declaration::module::UID ASTContext::addModuleToAST(declaration::Module* module) {
     assert(! _modules_by_uid.contains(module->uid()));
     assert(! module->hasParent()); // don't want to end up copying the whole AST
     auto uid = module->uid();

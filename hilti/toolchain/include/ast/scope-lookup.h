@@ -17,7 +17,10 @@
 namespace hilti::scope {
 namespace detail {
 /** Internal backend to `hilti::lookupID()`. */
-std::pair<bool, Result<std::pair<Declaration*, ID>>> lookupID(const ID& id, const Node* n, const Node* orig_node);
+std::pair<bool, Result<std::pair<Declaration*, ID>>> lookupID(const ID& id,
+                                                              const Node* n,
+                                                              const Node* orig_node,
+                                                              bool allow_modules);
 } // namespace detail
 
 /**
@@ -29,17 +32,18 @@ std::pair<bool, Result<std::pair<Declaration*, ID>>> lookupID(const ID& id, cons
  * @param id id to look up
  * @param n AST position where to start the lookup; we'll traverse up the AST from there
  * @param what textual description of what we're looking for (i.e., of *D*); used in error messages
+ * @param allow_modules whether an ID may resolve to a module declaration
  * @return node if resolved, or an appropriate error if not
  */
 template<typename D>
-Result<std::pair<D*, ID>> lookupID(ID id, Node* n, const std::string_view& what) {
+Result<std::pair<D*, ID>> lookupID(ID id, Node* n, const std::string_view& what, bool allow_modules = false) {
     const auto* orig_node = n; // remember node where we started the lookup, so we can pass it down to the backend
 
     if ( id.empty() )
         logger().internalError("lookupID() called with empty ID");
 
     while ( n ) {
-        auto [stop, resolved] = detail::lookupID(id, n, orig_node);
+        auto [stop, resolved] = detail::lookupID(id, n, orig_node, allow_modules);
         if ( resolved ) {
             if ( ! resolved->first )
                 // null pointer means a forced not found.

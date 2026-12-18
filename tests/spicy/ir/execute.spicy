@@ -1,0 +1,76 @@
+# @TEST-EXEC: ${SCRIPTS}/ir-execute -l -r 'constructed [0-9]+ function|parser.repeat_to_bound|parser.parse_subunit|core.vector_append' -f 's/error.*/error/' %INPUT
+# @TEST-EXEC: grep -Fxq '@data resume 0' cases.dat && btest-diff route
+# @TEST-EXEC: btest-diff output
+# @TEST-EXEC: btest-diff legacy
+
+# @TEST-DOC: Compiles parser roots through the experimental Spicy IR path (construct the IR, verify, fold constants, verify
+# again, lower to a synthetic HILTI module, run the normal HILTI pipeline) and runs them through `spicy-driver`. The
+# smallest root exercises the outcomes of `parser.read_integer`: successful publication of a byte (also when the byte
+# arrives after a first empty chunk), `UnexpectedEod` on a frozen empty input, and `Gap` on a declared one-byte gap.
+# Byte-bounded subunit repetition covers suspension, EOD, gaps, and overflow, and a two-byte child crosses a three-byte
+# local bound without consuming the outer sentinel. The output is the same with HILTI-side optimizations disabled and
+# matches legacy up to error text.
+
+module Test;
+
+public type OneByte = unit {
+    value: uint8 { print "value", $$; }
+};
+
+type Pair = unit {
+    first: uint8;
+    second: uint8;
+
+    on %done { print "pair", self.first, self.second; }
+};
+
+public type Different = unit {
+    prefix: uint8;
+    bytes_in_pairs: uint64;
+    pairs: Pair[] &size=self.bytes_in_pairs;
+
+    on %done { print "prefix", self.prefix; }
+};
+
+type InnerSize = unit {
+    b: uint8;
+
+    on %done { print "inner", self.b; }
+};
+
+public type UnitVectorSize = unit {
+    length: uint64;
+    inner: InnerSize[] &size=self.length;
+    end_: bytes &size=3;
+
+    on %done { print "outer", self.length, self.end_; }
+};
+
+@TEST-START-FILE inputs.py
+def be(n):
+    return n.to_bytes(8, "big")
+
+
+P = "Test::UnitVectorSize"
+cases = [
+    ("Test::OneByte", "success", b"*", 0),
+    ("Test::OneByte", "resume", [b"", b"*"], 0),
+    ("Test::OneByte", "frozen-empty", b"", 0),
+    ("Test::OneByte", "gap", [1], 0),
+    ("Test::Different", "window-4", b"P" + bytes(7) + b"\x04ABCDZ", 0),
+    ("Test::Different", "window-3", b"P" + bytes(7) + b"\x03ABCDZ", 0),
+    (P, "zero", be(0) + b"END"),
+    (P, "four", be(4) + b"AAAAEND"),
+    (P, "header-eod", be(4)[:3]),
+    (P, "vector-eod", be(4) + b"AA"),
+    (P, "trailing-eod", be(0) + b"EN"),
+    (P, "overflow", be(2**64 - 1)),
+    # Delivered in pieces, so that the parser suspends in between.
+    (P, "suspend-0", [be(4)[:4], be(4)[4:] + b"AAAAEND"], 0),
+    (P, "suspend-1", [be(4) + b"AA", b"AAEND"], 0),
+    (P, "suspend-2", [be(1) + b"AEN", b"D"], 0),
+    (P, "header-gap", [be(4)[:2], 2, be(4)[4:] + b"AAAAEND"]),
+    (P, "vector-gap", [be(4), 1, b"AAAEND"]),
+    (P, "trailing-gap", [be(0) + b"E", 1, b"D"]),
+]
+@TEST-END-FILE

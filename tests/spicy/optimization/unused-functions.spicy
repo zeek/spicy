@@ -1,7 +1,7 @@
-# @TEST-EXEC: spicyc %INPUT --strict-public-api -p -o noopt.hlt -g
+# @TEST-EXEC: spicyc %INPUT -p -o noopt.hlt -g
 # @TEST-EXEC: btest-diff noopt.hlt
 
-# @TEST-EXEC: spicyc %INPUT --strict-public-api -p -o opt.hlt -D optimizer 2>&1 | sort >log
+# @TEST-EXEC: spicyc %INPUT -p -o opt.hlt -D optimizer 2>&1 | sort >log
 # @TEST-EXEC: btest-diff opt.hlt
 # @TEST-EXEC: btest-diff log
 
@@ -12,13 +12,17 @@ module foo;
 # Unused private functions should be removed.
 function f1() {}
 
-# Unused public functions should be kept.
+# Unused public functions should also be removed.
 public function f2() {}
+
+# Extern functions should be kept.
+public function "extern" f3() {}
 # Unused members of private units should removed.
 type A = unit {};
 
-# For public units we should only removed unimplemented hooks.
+# For exported units, only unimplemented hooks should be removed.
 public type B = unit {};
+export B;
 
 # Any unused members of of used private units should be removed.
 type C = unit {};

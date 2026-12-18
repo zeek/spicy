@@ -270,6 +270,14 @@ public:
     /** Records a debug message to the `spicy-driver` runtime debug stream. */
     void debug(const std::string& msg);
 
+    /**
+     * If true, `processPreBatchedInput()` prints one line per flow when it
+     * ends: `<id>: ok offset=<n>`, `<id>: waiting`, or `<id>: error <class>: <message>`.
+     * Errors are then not printed when they occur. A flow that never ends
+     * is not reported.
+     */
+    bool report_result = false;
+
 private:
     void _debugStats(const hilti::rt::ValueReference<hilti::rt::Stream>& data);
     void _debugStats(size_t current_flows, size_t current_connections);

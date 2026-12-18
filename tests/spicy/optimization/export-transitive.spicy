@@ -1,0 +1,30 @@
+# @TEST-EXEC: spicyc -p p.spicy >without-export
+# @TEST-EXEC: spicyc -p p.spicy exports.spicy >with-export
+# @TEST-EXEC: grep -E '^[[:space:]]+uint<8> (b|x|y) .*&no-emit' without-export >fields
+# @TEST-EXEC: test "$(wc -l <fields)" -eq 3
+# @TEST-EXEC: ! grep -E '^[[:space:]]+uint<8> (b|x|y) .*&no-emit' with-export
+# @TEST-EXEC: grep -E '^[[:space:]]+uint<8> (b|x|y) ' with-export >fields
+# @TEST-EXEC: test "$(wc -l <fields)" -eq 3
+
+@TEST-START-FILE p.spicy
+module P;
+
+type Inner = unit {
+    x: uint8;
+    y: uint8;
+};
+
+public type Msg = unit {
+    a: uint8;
+    b: uint8;
+    inner: Inner;
+
+    on %done { print self.a; }
+};
+@TEST-END-FILE
+
+@TEST-START-FILE exports.spicy
+module Ex;
+import P;
+export P::Msg;
+@TEST-END-FILE

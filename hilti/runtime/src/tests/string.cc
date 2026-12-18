@@ -108,6 +108,14 @@ TEST_CASE("upper") {
                          const RuntimeError&);
 }
 
+TEST_CASE("tuple-fmt") {
+    CHECK_EQ(tuple::fmt("none"_hs, tuple::make()), "none"_hs);
+    CHECK_EQ(tuple::fmt("%s-%d"_hs, tuple::make("a"_hs, 42)), "a-42"_hs);
+
+    auto x = tuple::make_from_optionals(Optional<int>(1), Optional<int>());
+    CHECK_THROWS_AS(tuple::fmt("%d %d"_hs, x), UnsetTupleElement);
+}
+
 TEST_CASE("to_string") {
     CHECK_EQ(to_string("abc"_hs), "\"abc\"");
     CHECK_EQ(to_string(std::string_view("abc")), "\"abc\"");

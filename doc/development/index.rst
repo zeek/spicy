@@ -12,4 +12,5 @@ Developer's Manual
    testing
    debugging
    coding-style
+   ir/index
    doxygen

@@ -346,7 +346,10 @@ struct Printer : visitor::PreOrder {
     }
 
     void operator()(declaration::Export* n) final {
-        _out << "export " << n->id() << ';';
+        _out << "export " << n->id();
+        if ( n->allPublicTypes() )
+            _out << "::*";
+        _out << ';';
         _out.endLine();
     }
 
@@ -662,6 +665,12 @@ struct Printer : visitor::PreOrder {
         _out.endLine();
     }
 
+    void operator()(statement::Goto* n) final {
+        _out.beginLine();
+        _out << "goto " << n->target() << ";";
+        _out.endLine();
+    }
+
     void operator()(statement::If* n) final {
         _out.emptyLine();
         _out.beginLine();
@@ -685,6 +694,12 @@ struct Printer : visitor::PreOrder {
             _out << "else " << n->false_();
         }
 
+        _out.endLine();
+    }
+
+    void operator()(statement::Label* n) final {
+        _out.beginLine();
+        _out << n->id() << ":";
         _out.endLine();
     }
 

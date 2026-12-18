@@ -56,6 +56,23 @@ set(SOURCES_COMPILER
     src/compiler/driver.cc
     src/compiler/init.cc
     src/compiler/parser/driver.cc
+    src/compiler/ir/analyses/field-use.cc
+    src/compiler/ir/builder.cc
+    src/compiler/ir/cfg.cc
+    src/compiler/ir/publication.cc
+    src/compiler/ir/internal-error.cc
+    src/compiler/ir/package.cc
+    src/compiler/ir/printer.cc
+    src/compiler/ir/reachability.cc
+    src/compiler/ir/source.cc
+    src/compiler/ir/verifier.cc
+    src/compiler/ir/backends/hilti/backend.cc
+    src/compiler/ir/backends/hilti/coverage.cc
+    src/compiler/ir/grammar-check.cc
+    src/compiler/ir/lowerer.cc
+    src/compiler/ir/passes/constant-fold.cc
+    src/compiler/ir/passes/specialize-regexp.cc
+    src/compiler/ir/ir.cc
     src/compiler/plugin.cc
     src/compiler/printer.cc
     src/compiler/resolver.cc
@@ -219,7 +236,19 @@ install(CODE "file(REMOVE \"\$ENV\{DESTDIR\}${CMAKE_INSTALL_FULL_INCLUDEDIR}/spi
 
 ## Tests
 
-add_executable(spicy-toolchain-tests EXCLUDE_FROM_ALL tests/main.cc tests/grammar.cc)
+add_executable(
+    spicy-toolchain-tests
+    EXCLUDE_FROM_ALL
+    tests/main.cc
+    tests/grammar.cc
+    tests/ir/borrow.cc
+    tests/ir/diagnostic.cc
+    tests/ir/ir-core.cc
+    tests/ir/opcode.cc
+    tests/ir/source.cc
+    tests/ir/backends/hilti/coverage.cc
+    tests/ir/backends/hilti/backend.cc
+)
 spicy_link_executable_in_tree(spicy-toolchain-tests PRIVATE)
 target_link_libraries(spicy-toolchain-tests PRIVATE doctest::doctest)
 if(NOT MSVC)
